@@ -10,6 +10,8 @@ export default defineConfig({
     testTimeout: 60_000,
     hookTimeout: 600_000,
     include: ["src/**/*.test.ts"],
+    pool: "forks",
+    poolOptions: { forks: { maxForks: 3, minForks: 1 } }, // many parallel mongod instances race on startup
     env: {
       JWT_SECRET: "test-secret",
       AI_CACHE_ONLY: "true",
