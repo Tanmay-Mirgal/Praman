@@ -17,6 +17,8 @@ import {
   DialogContent,
   DialogTrigger,
   Empty,
+  Journey,
+  Ladder,
   Loading,
   Select,
   StateBadge,
@@ -27,6 +29,8 @@ interface ImportResult {
   skillsLinked: number;
   evidenceRows: number;
 }
+
+const STATE_ORDER = { verified: 0, evidence_linked: 1, expired: 2, claimed: 3 } as const;
 
 export default function StudentHome() {
   const router = useRouter();
@@ -53,6 +57,7 @@ export default function StudentHome() {
     onSuccess: (r) => {
       setImportResult(r);
       refresh();
+      toast(`Import finished: ${r.skillsLinked} skill(s) linked from ${r.repos.filter((x) => x.accepted).length} repo(s).`, "success");
     },
   });
   const revoke = useMutation({
@@ -61,7 +66,7 @@ export default function StudentHome() {
       setImportResult(null);
       setConsentChecked(false);
       refresh();
-      toast("Evidence and viva data deleted. GitHub-sourced skills reverted to claimed.", "success");
+      toast("Deleted your evidence and viva data. GitHub-sourced skills are back to claimed.", "success");
     },
   });
   const claim = useMutation({
@@ -78,24 +83,36 @@ export default function StudentHome() {
 
   const user = me.data?.user;
   const consented = Boolean(user?.consentAt && !user.consentRevokedAt);
+  const list = [...(skills.data?.skills ?? [])].sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state] || a.label.localeCompare(b.label));
+  const hasEvidence = list.some((s) => s.evidence.length > 0);
+  const hasVerified = list.some((s) => s.state === "verified");
 
   return (
     <>
+      <Journey
+        steps={[
+          { title: "Give consent", hint: "Allow Praman to read your public repos.", done: consented },
+          { title: "Import your repos", hint: "Skills are linked to commits you authored.", done: hasEvidence },
+          { title: "Defend and get verified", hint: "Answer 5 questions about your code.", done: hasVerified },
+        ]}
+      />
+
       <Card>
         <CardHeader>
-          <CardTitle>Connect GitHub</CardTitle>
+          <CardTitle>GitHub evidence</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
-          <p className="text-slate-600">
-            Praman reads only your public repos, and only commits authored by you count as evidence.
-          </p>
+          <p className="text-claim">Only public repositories are read, and only commits authored by you count. Forks you never committed to are rejected.</p>
           {!consented ? (
             <label className="flex items-start gap-2">
-              <input type="checkbox" checked={consentChecked} onChange={(e) => setConsentChecked(e.target.checked)} className="mt-1" />
+              <input type="checkbox" checked={consentChecked} onChange={(e) => setConsentChecked(e.target.checked)} className="mt-1 h-4 w-4" />
               <span>I consent to Praman reading my public GitHub repositories to link skill evidence.</span>
             </label>
           ) : (
-            <p>Consent given on {fmtDate(user?.consentAt)}.</p>
+            <p>
+              Consent given on <b>{fmtDate(user?.consentAt)}</b>.
+              {user?.githubLogin && <> Signed in as <b>@{user.githubLogin}</b>.</>}
+            </p>
           )}
           <div className="flex flex-wrap gap-2">
             {!consented && (
@@ -110,57 +127,63 @@ export default function StudentHome() {
             )}
             {consented && user?.githubConnected && (
               <Button disabled={doImport.isPending} onClick={() => doImport.mutate()}>
-                {doImport.isPending ? "Importing..." : "Import my repos"}
+                {doImport.isPending ? "Reading your repos..." : "Import my repos"}
               </Button>
             )}
             <Button asChild variant="outline">
-              <a href={`${API_URL}/resume`}>Download resume (PDF)</a>
+              <a href={`${API_URL}/resume`}>Download resume PDF</a>
             </Button>
             <Dialog>
               <DialogTrigger asChild>
-                <Button variant="destructive">Revoke &amp; delete</Button>
+                <Button variant="ghost" className="text-alarm hover:bg-alarm-soft">
+                  Revoke and delete my data
+                </Button>
               </DialogTrigger>
-              <DialogContent title="Revoke consent and delete data?">
-                <p className="mb-4 text-sm">
-                  This deletes all evidence and viva sessions and reverts GitHub-sourced skills to claimed. This cannot be undone.
+              <DialogContent title="Revoke consent and delete your data?">
+                <p className="mb-4 text-sm text-claim">
+                  This deletes all evidence and viva sessions and sets GitHub-sourced skills back to claimed. It cannot be undone.
                 </p>
                 <div className="flex justify-end gap-2">
                   <DialogClose asChild>
-                    <Button variant="outline">Cancel</Button>
+                    <Button variant="outline">Keep my data</Button>
                   </DialogClose>
                   <DialogClose asChild>
                     <Button variant="destructive" onClick={() => revoke.mutate()}>
-                      Revoke &amp; delete
+                      Revoke and delete
                     </Button>
                   </DialogClose>
                 </div>
               </DialogContent>
             </Dialog>
           </div>
+
           {importResult && (
-            <div className="space-y-1 rounded border border-slate-200 p-3">
+            <div className="space-y-2 rounded-lg border border-line bg-paper p-3">
               <p className="font-medium">
-                {importResult.skillsLinked} skill(s) linked, {importResult.evidenceRows} evidence file(s).
+                {importResult.skillsLinked} skill(s) linked from {importResult.evidenceRows} evidence file(s).
               </p>
-              {importResult.repos.map((r) => (
-                <p key={r.repo} className={r.accepted ? "text-green-700" : "text-red-700"}>
-                  <a href={r.repo} target="_blank" rel="noreferrer" className="underline">
-                    {r.repo.replace("https://github.com/", "")}
-                  </a>{" "}
-                  — {r.message}
-                  {r.skills.length > 0 && ` Skills: ${r.skills.join(", ")}`}
-                </p>
-              ))}
+              <ul className="space-y-1.5">
+                {importResult.repos.map((r) => (
+                  <li key={r.repo} className="flex flex-wrap items-baseline gap-x-2">
+                    <Badge tone={r.accepted ? "green" : "orange"}>{r.accepted ? "Accepted" : "Skipped"}</Badge>
+                    <a href={r.repo} target="_blank" rel="noreferrer" className="font-medium underline decoration-line underline-offset-2">
+                      {r.repo.replace("https://github.com/", "")}
+                    </a>
+                    <span className="text-claim">{r.message.replace(/^(Accepted|Rejected|Skipped): /, "")}</span>
+                    {r.skills.length > 0 && <span className="w-full pl-0 text-claim">Skills found: {r.skills.join(", ")}</span>}
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader className="flex items-center justify-between">
-          <CardTitle>My skills</CardTitle>
+        <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle>Skills on your ladder</CardTitle>
           <div className="flex gap-2">
-            <Select value={claimId} onChange={(e) => setClaimId(e.target.value)}>
+            <Select value={claimId} onChange={(e) => setClaimId(e.target.value)} aria-label="Skill to claim">
               <option value="">Claim a skill...</option>
               {catalog.data?.skills.map((s) => (
                 <option key={s._id} value={s._id}>
@@ -168,43 +191,50 @@ export default function StudentHome() {
                 </option>
               ))}
             </Select>
-            <Button disabled={!claimId || claim.isPending} onClick={() => claim.mutate()}>
+            <Button variant="outline" disabled={!claimId || claim.isPending} onClick={() => claim.mutate()}>
               Claim
             </Button>
           </div>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent>
           {skills.isLoading && <Loading />}
-          {skills.data?.skills.length === 0 && <Empty>No skills yet. Claim one or import your GitHub repos.</Empty>}
-          {skills.data?.skills.map((s) => (
-            <div key={s.id} className="rounded border border-slate-200 p-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-medium">{s.label}</span>
-                <StateBadge state={s.state} />
-                {s.state === "verified" && <Badge>expires {fmtDate(s.expiresAt)}</Badge>}
-                {s.state === "evidence_linked" && (
-                  <Button className="ml-auto" disabled={startViva.isPending} onClick={() => startViva.mutate(s.id)}>
-                    Defend your repo
-                  </Button>
-                )}
-              </div>
-              {s.evidence.length > 0 && (
-                <ul className="mt-2 space-y-0.5 text-xs text-slate-600">
-                  {s.evidence.map((e) => (
-                    <li key={e.id}>
-                      <a className="underline" href={e.fileUrl} target="_blank" rel="noreferrer">
-                        {e.filePath}
-                      </a>{" "}
-                      @{" "}
-                      <a className="font-mono underline" href={e.commitUrl} target="_blank" rel="noreferrer">
-                        {e.commitSha.slice(0, 7)}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          ))}
+          {skills.data && list.length === 0 && <Empty>No skills yet. Import your GitHub repos above, or claim a skill to start its ladder.</Empty>}
+          <ul className="divide-y divide-line">
+            {list.map((s) => (
+              <li key={s.id} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-base font-semibold">{s.label}</span>
+                    <StateBadge state={s.state} />
+                    {s.state === "verified" && <span className="text-xs text-claim">valid until {fmtDate(s.expiresAt)}</span>}
+                  </div>
+                  {s.evidence.length > 0 && (
+                    <ul className="space-y-0.5 text-xs text-claim">
+                      {s.evidence.map((e) => (
+                        <li key={e.id} className="truncate">
+                          <a className="underline decoration-line underline-offset-2" href={e.fileUrl} target="_blank" rel="noreferrer">
+                            {e.filePath}
+                          </a>{" "}
+                          in{" "}
+                          <a className="font-mono underline decoration-line underline-offset-2" href={e.commitUrl} target="_blank" rel="noreferrer">
+                            {e.commitSha.slice(0, 7)}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
+                  <Ladder state={s.state} />
+                  {s.state === "evidence_linked" && (
+                    <Button disabled={startViva.isPending} onClick={() => startViva.mutate(s.id)}>
+                      Defend your repo
+                    </Button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
         </CardContent>
       </Card>
     </>

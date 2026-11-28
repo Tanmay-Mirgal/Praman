@@ -25,6 +25,15 @@ interface FileHit {
   blobSha: string;
 }
 
+/** Plain-words reason for a per-repo GitHub failure. */
+export function describeGithubError(err: unknown): string {
+  const status = (err as { status?: number }).status;
+  if (status === 409) return "Skipped: this repository is empty (no commits yet).";
+  if (status === 403 || status === 429) return "Skipped: GitHub rate limit reached. Try again in a few minutes.";
+  if (status === 404) return "Skipped: GitHub could not find this repository.";
+  return `Skipped: GitHub could not read this repository${status ? ` (HTTP ${status})` : ""}.`;
+}
+
 export async function importRepos(octokit: OctokitLike, userId: string): Promise<{
   repos: RepoResult[];
   skillsLinked: number;
@@ -57,6 +66,7 @@ export async function importRepos(octokit: OctokitLike, userId: string): Promise
     const owner = repo.owner.login;
     const name = repo.name;
     const repoUrl = repo.html_url;
+    try {
 
     // Only commits authored by the student count.
     const { data: commits } = await octokit.repos.listCommits({
@@ -161,6 +171,10 @@ export async function importRepos(octokit: OctokitLike, userId: string): Promise
       authoredCommits: authored,
       skills: repoSkills,
     });
+    } catch (err) {
+      // One unreadable repo (empty, blocked, rate limited) must never fail the whole import.
+      results.push({ repo: repoUrl, accepted: false, message: describeGithubError(err), authoredCommits: 0, skills: [] });
+    }
   }
 
   // Counts only: never code content.

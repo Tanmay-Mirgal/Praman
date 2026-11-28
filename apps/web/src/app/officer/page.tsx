@@ -1,7 +1,7 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { Card, CardContent, CardHeader, CardTitle, Empty, Loading, Table, Td, Th } from "@/components/ui/primitives";
+import { Card, CardContent, CardHeader, CardTitle, Empty, Loading, Stat, Table, Td, Th } from "@/components/ui/primitives";
 
 interface Heat {
   states: string[];
@@ -15,22 +15,12 @@ interface Metrics {
 }
 
 const cellColor = (state: string, n: number): string => {
-  if (n === 0) return "bg-slate-50 text-slate-300";
-  const tone = { claimed: "bg-slate-200", evidence_linked: "bg-blue-200", verified: "bg-green-300", expired: "bg-orange-200" }[state];
-  return `${tone ?? ""} font-medium`;
+  if (n === 0) return "bg-paper text-claim/40";
+  const tone = { claimed: "bg-claim-soft text-claim", evidence_linked: "bg-evid-soft text-evid", verified: "bg-seal-soft text-seal", expired: "bg-lapse-soft text-lapse" }[state];
+  return `${tone ?? ""} font-semibold`;
 };
 
-function Metric({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
-  return (
-    <Card>
-      <CardContent>
-        <p className="text-xs uppercase text-slate-500">{label}</p>
-        <p className="text-3xl font-semibold">{value}</p>
-        {sub && <p className="text-xs text-slate-500">{sub}</p>}
-      </CardContent>
-    </Card>
-  );
-}
+const Metric = Stat;
 
 export default function OfficerDashboard() {
   const heat = useQuery({ queryKey: ["heatmap"], queryFn: () => api<Heat>("/dashboard/heatmap") });
@@ -43,12 +33,12 @@ export default function OfficerDashboard() {
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Metric label="Students with ≥1 verified skill" value={metrics.data?.studentsWithVerifiedSkill ?? "-"} />
+        <Metric label="Students with a verified skill" value={metrics.data?.studentsWithVerifiedSkill ?? "-"} />
         <Metric label="Total verified skills" value={metrics.data?.totalVerifiedSkills ?? "-"} />
         <Metric
           label="Eligible per drive"
           value={metrics.data?.eligiblePerDrive.map((d) => d.eligible).join(" / ") || "-"}
-          sub={metrics.data?.eligiblePerDrive.map((d) => d.company).join(" / ")}
+          hint={metrics.data?.eligiblePerDrive.map((d) => d.company).join(" / ")}
         />
         <Metric label="Open appeals" value={metrics.data?.openAppeals ?? "-"} />
       </div>
@@ -59,7 +49,7 @@ export default function OfficerDashboard() {
         </CardHeader>
         <CardContent>
           {heat.isLoading && <Loading />}
-          {heat.data && heat.data.rows.length === 0 && <Empty>No skill data yet.</Empty>}
+          {heat.data && heat.data.rows.length === 0 && <Empty>No skill data yet. Once students claim or import skills, they appear here.</Empty>}
           {heat.data && heat.data.rows.length > 0 && (
             <div
               className="grid gap-1 text-sm"
@@ -67,8 +57,8 @@ export default function OfficerDashboard() {
             >
               <div />
               {heat.data.states.map((s) => (
-                <div key={s} className="text-center text-xs font-medium text-slate-600">
-                  {s.replace("_", " ")}
+                <div key={s} className="text-center text-xs font-medium text-claim">
+                  {s === "evidence_linked" ? "linked" : s}
                 </div>
               ))}
               {heat.data.rows.map((r) => (
@@ -92,7 +82,7 @@ export default function OfficerDashboard() {
         </CardHeader>
         <CardContent>
           {ds.data && ds.data.rows.length === 0 ? (
-            <Empty>No approved JDs yet.</Empty>
+            <Empty>No approved job descriptions yet. Paste one in the JD profiler and approve it to see demand.</Empty>
           ) : (
             <Table>
               <thead>
@@ -107,7 +97,7 @@ export default function OfficerDashboard() {
                   <tr key={r.skillId}>
                     <Td>{r.label}</Td>
                     <Td>{r.demand}</Td>
-                    <Td className={r.demand > r.supply ? "font-medium text-red-700" : ""}>{r.supply}</Td>
+                    <Td className={r.demand > r.supply ? "font-medium text-alarm" : ""}>{r.supply}</Td>
                   </tr>
                 ))}
               </tbody>

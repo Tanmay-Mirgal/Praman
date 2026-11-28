@@ -4,36 +4,66 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Me } from "@/lib/api";
-import { Button, Loading } from "@/components/ui/primitives";
+import { Button, Loading, PageHeader } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 
 export const SYNTHETIC_BANNER = "Synthetic data. Fairness numbers are illustrative.";
 
 export function Banner() {
+  return <div className="bg-lapse-soft px-4 py-1.5 text-center text-xs font-medium text-lapse">{SYNTHETIC_BANNER}</div>;
+}
+
+/** The mark: a seal with a check, the product in one shape. */
+export function SealMark({ className }: { className?: string }) {
   return (
-    <div className="bg-amber-100 px-4 py-1 text-center text-xs font-medium text-amber-900">{SYNTHETIC_BANNER}</div>
+    <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+      <circle cx="16" cy="16" r="14" fill="none" stroke="currentColor" strokeWidth="2" />
+      <circle cx="16" cy="16" r="10" fill="#0B7A5B" />
+      <path d="M11 16.5l3.4 3.4L21.5 12.5" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 
 const NAV: Record<Me["user"]["role"], Array<[string, string]>> = {
   student: [
-    ["/student", "Skills"],
+    ["/student", "My skills"],
     ["/student/drives", "Drives"],
     ["/student/gap", "Skill gap"],
     ["/student/privacy", "Privacy"],
   ],
   officer: [
-    ["/officer", "Dashboard"],
+    ["/officer", "Overview"],
     ["/officer/rules", "Rules"],
     ["/officer/drives", "Drives"],
     ["/officer/approvals", "Approvals"],
     ["/officer/appeals", "Appeals"],
     ["/officer/jd", "JD profiler"],
-    ["/officer/audit", "Audit"],
+    ["/officer/audit", "Audit log"],
   ],
-  mentor: [["/mentor", "Approvals & attest"]],
-  recruiter: [["/recruiter", "Search"]],
+  mentor: [["/mentor", "Mentor desk"]],
+  recruiter: [["/recruiter", "Find talent"]],
 };
+
+const PAGE_META: Record<string, [string, string]> = {
+  "/student": ["Your skills", "Link evidence from your own GitHub repos, defend it, and get it verified."],
+  "/student/drives": ["Placement drives", "Whether you are eligible for each drive, and exactly which rule decided it."],
+  "/student/gap": ["Skill gap", "Pick a target role to see which verified skills you still need."],
+  "/student/privacy": ["Privacy and consent", "What Praman can read from GitHub, and how to delete it."],
+  "/officer": ["Placement overview", "Where your cohort stands on verified skills and drives."],
+  "/officer/rules": ["Eligibility rules", "Draft a change, see who it affects and the fairness impact, then publish a new version."],
+  "/officer/drives": ["Drives", "Schedule drives. Each one uses the active rule set."],
+  "/officer/approvals": ["Approvals", "Vivas and attestations waiting for a human decision."],
+  "/officer/appeals": ["Appeals", "Students contesting a not-eligible decision."],
+  "/officer/jd": ["JD profiler", "Turn a job description into catalog skills, then approve the extraction."],
+  "/officer/audit": ["Audit log", "Every state change is hash-chained. Verify the chain, or break it on purpose for the demo."],
+  "/mentor": ["Mentor desk", "Attest skills you have seen first-hand, and review pending viva results."],
+  "/recruiter": ["Find verified talent", "Search by skill. Only verified skills with evidence appear here."],
+};
+
+function metaFor(path: string): [string, string] | undefined {
+  if (path.startsWith("/student/viva")) return ["Defend your repo", "Answer questions about code you wrote. Each grade quotes the exact lines it relies on."];
+  return PAGE_META[path];
+}
 
 export function AppShell({ role, children }: { role: Me["user"]["role"]; children: ReactNode }) {
   const router = useRouter();
@@ -50,7 +80,9 @@ export function AppShell({ role, children }: { role: Me["user"]["role"]; childre
     return (
       <>
         <Banner />
-        <Loading />
+        <div className="p-6">
+          <Loading />
+        </div>
       </>
     );
   }
@@ -60,34 +92,59 @@ export function AppShell({ role, children }: { role: Me["user"]["role"]; childre
     qc.clear();
     router.replace("/login");
   };
+  const meta = metaFor(path);
 
   return (
-    <div className="min-h-screen">
-      <Banner />
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-4 px-4 py-2">
-          <span className="font-bold tracking-tight">Praman</span>
-          <span className="rounded bg-slate-100 px-2 py-0.5 text-xs">
-            {me.data.user.role} · {me.data.tenant?.name ?? "no tenant"}
-          </span>
-          <nav className="flex flex-wrap gap-1">
-            {NAV[role].map(([href, label]) => (
+    <div className="min-h-screen md:grid md:grid-cols-[15rem_1fr]">
+      <aside className="bg-ink text-white md:sticky md:top-0 md:flex md:h-screen md:flex-col">
+        <div className="flex items-center gap-2.5 px-4 py-3 md:px-5 md:py-5">
+          <SealMark className="h-8 w-8 text-white" />
+          <span className="font-display text-2xl font-semibold tracking-tight">Praman</span>
+        </div>
+        <nav aria-label="Main" className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-1 md:flex-col md:gap-0.5 md:overflow-visible md:pb-0">
+          {NAV[role].map(([href, label]) => {
+            const active = path === href;
+            return (
               <Link
                 key={href}
                 href={href}
-                className={cn("rounded px-2 py-1 text-sm hover:bg-slate-100", path === href && "bg-slate-200 font-medium")}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors",
+                  active ? "bg-white/15 font-medium text-white" : "text-white/70 hover:bg-white/10 hover:text-white",
+                )}
               >
                 {label}
               </Link>
-            ))}
-          </nav>
-          <span className="ml-auto text-sm text-slate-600">{me.data.user.name}</span>
+            );
+          })}
+        </nav>
+        <div className="hidden border-t border-white/10 p-4 md:block">
+          <p className="truncate font-medium">{me.data.user.name}</p>
+          <p className="text-sm text-white/60">
+            {me.data.user.role} at {me.data.tenant?.name ?? "no college"}
+          </p>
+          <Button variant="outline" className="mt-3 w-full border-white/25 bg-transparent text-white hover:bg-white/10" onClick={logout}>
+            Log out
+          </Button>
+        </div>
+      </aside>
+
+      <div className="min-w-0">
+        <Banner />
+        <div className="flex items-center justify-between gap-2 border-b border-line bg-white px-4 py-2 text-sm md:hidden">
+          <span className="truncate">
+            {me.data.user.name} ({me.data.user.role}, {me.data.tenant?.name})
+          </span>
           <Button variant="outline" onClick={logout}>
             Log out
           </Button>
         </div>
-      </header>
-      <main className="mx-auto max-w-6xl space-y-4 p-4">{children}</main>
+        <main className="mx-auto max-w-5xl space-y-5 p-4 md:p-8">
+          {meta && <PageHeader title={meta[0]} hint={meta[1]} />}
+          {children}
+        </main>
+      </div>
     </div>
   );
 }

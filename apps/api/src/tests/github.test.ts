@@ -41,6 +41,11 @@ describe("github import", () => {
       expect(forked.message).toBe("Rejected: 0 commits authored by you.");
       expect(await Evidence.countDocuments({ repoUrl: /forked-lib/ })).toBe(0);
 
+      // an empty repo (GitHub 409) is skipped with a clear message, not a crash
+      const empty = result.repos.find((r) => r.repo.endsWith("/empty-repo"))!;
+      expect(empty.accepted).toBe(false);
+      expect(empty.message).toMatch(/empty/);
+
       const mine = result.repos.find((r) => r.repo.endsWith("/my-api"))!;
       expect(mine.accepted).toBe(true);
       expect(mine.skills).toEqual(expect.arrayContaining(["TypeScript", "Express", "MongoDB", "Node.js"]));

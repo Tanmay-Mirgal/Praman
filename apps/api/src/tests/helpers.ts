@@ -40,8 +40,10 @@ export function mockOctokit(login: string): OctokitLike {
   });
   const mock = {
     repos: {
-      listForUser: vi.fn(async () => ({ data: [repo("forked-lib"), repo("my-api")] })),
+      listForUser: vi.fn(async () => ({ data: [repo("empty-repo"), repo("forked-lib"), repo("my-api")] })),
       listCommits: vi.fn(async (p: { repo: string; path?: string }) => {
+        // GitHub answers 409 "Git Repository is empty" for repos without commits.
+        if (p.repo === "empty-repo") throw Object.assign(new Error("Git Repository is empty."), { status: 409 });
         if (p.repo === "forked-lib") return { data: [] };
         if (p.path) return { data: [{ sha: "a".repeat(40) }] };
         return { data: [{ sha: "a".repeat(40) }, { sha: "b".repeat(40) }] };
