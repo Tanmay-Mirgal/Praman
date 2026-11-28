@@ -1,4 +1,5 @@
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api";
+// In production the browser talks to /api on the same domain (next.config.mjs forwards it to the backend), so the login cookie stays first-party.
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? (process.env.NODE_ENV === "production" ? "/api" : "http://localhost:4000/api");
 
 export class ApiError extends Error {
   constructor(
