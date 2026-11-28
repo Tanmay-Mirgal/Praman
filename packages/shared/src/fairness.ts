@@ -51,6 +51,7 @@ export interface CohortStudent {
   backlogs?: number | null;
   branch?: string | null;
   gender?: string | null;
+  category?: string | null;
   verifiedSkillIds: string[];
 }
 
@@ -58,7 +59,7 @@ export interface SimulationResult {
   current: { eligible: number; total: number };
   draft: { eligible: number; total: number };
   flips: Array<{ id: string; name: string; from: boolean; to: boolean; direction: "lost" | "gained" }>;
-  fairness: { gender: GroupStat[]; branch: GroupStat[] };
+  fairness: { gender: GroupStat[]; category: GroupStat[]; branch: GroupStat[] };
 }
 
 /** Pure: evaluate the whole cohort under current vs draft rules. Writes nothing. */
@@ -87,12 +88,12 @@ export function simulate(
     }
     draftRows.push({ s, eligible: after });
   }
-  const by = (key: "gender" | "branch") =>
+  const by = (key: "gender" | "category" | "branch") =>
     groupStats(draftRows.map((r) => ({ group: r.s[key] || "unknown", selected: r.eligible })));
   return {
     current: { eligible: curEligible, total: cohort.length },
     draft: { eligible: draftEligible, total: cohort.length },
     flips,
-    fairness: { gender: by("gender"), branch: by("branch") },
+    fairness: { gender: by("gender"), category: by("category"), branch: by("branch") },
   };
 }

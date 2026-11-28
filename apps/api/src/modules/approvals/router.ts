@@ -107,6 +107,6 @@ attestationsRouter.post("/", async (req, res) => {
 
 // Mentor helper: list students to attest for
 attestationsRouter.get("/students", async (_req, res) => {
-  const students = await User.find({ role: "student" }).select("name branch").sort({ name: 1 }).limit(500).lean();
+  const students = await User.find({ role: "student", isPreviousBatch: { $ne: true } }).select("name branch").sort({ name: 1 }).limit(500).lean();
   res.json({ students });
 });

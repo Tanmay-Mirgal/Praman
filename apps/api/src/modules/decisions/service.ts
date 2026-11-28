@@ -11,6 +11,9 @@ import { Decision, Drive, RuleSet, StudentSkill, User } from "../../db/models";
 import { append } from "../audit/audit";
 import { notFound } from "../../util/errors";
 
+/** Current-batch students only (past-batch synthetic alumni are used for outcomes/forecasting). */
+export const CURRENT_STUDENTS = { role: "student", isPreviousBatch: { $ne: true } } as const;
+
 export function parseDefinition(def: unknown): RuleSetDefinition {
   return ruleSetDefinitionSchema.parse(def);
 }
@@ -28,7 +31,7 @@ export async function verifiedSkillIdsByUser(userIds?: Types.ObjectId[]): Promis
 }
 
 export async function loadCohort(): Promise<CohortStudent[]> {
-  const students = await User.find({ role: "student" }).lean();
+  const students = await User.find(CURRENT_STUDENTS).lean();
   const verified = await verifiedSkillIdsByUser();
   return students.map((s) => ({
     id: String(s._id),
@@ -37,6 +40,7 @@ export async function loadCohort(): Promise<CohortStudent[]> {
     backlogs: s.backlogs,
     branch: s.branch,
     gender: s.gender,
+    category: s.category,
     verifiedSkillIds: verified.get(String(s._id)) ?? [],
   }));
 }
@@ -96,7 +100,7 @@ export async function getOrCreateDecision(
 /** Re-evaluate every drive for the whole cohort against its current rule set (used on publish). */
 export async function reevaluateAllDrives(actor: string): Promise<number> {
   const drives = await Drive.find();
-  const students = await User.find({ role: "student" }).lean();
+  const students = await User.find(CURRENT_STUDENTS).lean();
   const verified = await verifiedSkillIdsByUser();
   let written = 0;
   for (const drive of drives) {

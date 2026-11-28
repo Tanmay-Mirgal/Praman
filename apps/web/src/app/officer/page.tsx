@@ -1,4 +1,5 @@
 "use client";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle, Empty, Loading, Stat, Table, Td, Th } from "@/components/ui/primitives";
@@ -6,12 +7,26 @@ import { Card, CardContent, CardHeader, CardTitle, Empty, Loading, Stat, Table, 
 interface Heat {
   states: string[];
   rows: Array<Record<string, string | number>>;
+  branches: string[];
+  branch: string | null;
 }
+interface Pipeline {
+  students: number;
+  placedStudents: number;
+  placementRate: number | null;
+  verifiedSkillCoverage: number | null;
+  gapClosureRate: number | null;
+  shortlistToOfferRatio: number | null;
+  avgTimeToShortlistDays: number | null;
+  recruiterEngagement: number | null;
+}
+const pct = (v: number | null | undefined) => (v === null || v === undefined ? "n/a" : `${(v * 100).toFixed(0)}%`);
 interface Metrics {
   studentsWithVerifiedSkill: number;
   totalVerifiedSkills: number;
   eligiblePerDrive: Array<{ driveId: string; company: string; roleTitle: string; eligible: number; total: number }>;
   openAppeals: number;
+  pipeline: Pipeline;
 }
 
 const cellColor = (state: string, n: number): string => {
@@ -23,7 +38,11 @@ const cellColor = (state: string, n: number): string => {
 const Metric = Stat;
 
 export default function OfficerDashboard() {
-  const heat = useQuery({ queryKey: ["heatmap"], queryFn: () => api<Heat>("/dashboard/heatmap") });
+  const [branch, setBranch] = useState("");
+  const heat = useQuery({
+    queryKey: ["heatmap", branch],
+    queryFn: () => api<Heat>(`/dashboard/heatmap${branch ? `?branch=${encodeURIComponent(branch)}` : ""}`),
+  });
   const metrics = useQuery({ queryKey: ["metrics"], queryFn: () => api<Metrics>("/dashboard/metrics") });
   const ds = useQuery({
     queryKey: ["demand-supply"],
@@ -43,9 +62,29 @@ export default function OfficerDashboard() {
         <Metric label="Open appeals" value={metrics.data?.openAppeals ?? "-"} />
       </div>
 
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <Metric label="Placement rate" value={pct(metrics.data?.pipeline.placementRate)} hint={`${metrics.data?.pipeline.placedStudents ?? 0} of ${metrics.data?.pipeline.students ?? 0} students have an offer`} />
+        <Metric label="Verified skill coverage" value={pct(metrics.data?.pipeline.verifiedSkillCoverage)} hint="Students with at least one verified skill" />
+        <Metric label="Skill-gap closure" value={pct(metrics.data?.pipeline.gapClosureRate)} hint="Verified share of skills their target roles need" />
+        <Metric label="Shortlist to offer" value={pct(metrics.data?.pipeline.shortlistToOfferRatio)} hint="Offers per shortlisted candidate" />
+        <Metric label="Time to shortlist" value={metrics.data?.pipeline.avgTimeToShortlistDays == null ? "n/a" : `${metrics.data.pipeline.avgTimeToShortlistDays.toFixed(1)} d`} hint="Average days from application" />
+        <Metric label="Recruiter engagement" value={metrics.data?.pipeline.recruiterEngagement == null ? "n/a" : metrics.data.pipeline.recruiterEngagement.toFixed(1)} hint="Feedback notes per shortlisted candidate" />
+      </div>
+
       <Card>
         <CardHeader>
-          <CardTitle>Skill heatmap (skills × states)</CardTitle>
+          <CardTitle>Where each skill sits on the ladder</CardTitle>
+          <label className="mt-2 flex items-center gap-2 text-sm">
+            <span className="text-claim">Branch</span>
+            <select className="rounded-lg border border-line bg-white px-2 py-1" value={branch} onChange={(e) => setBranch(e.target.value)}>
+              <option value="">All branches</option>
+              {heat.data?.branches.map((b) => (
+                <option key={b} value={b}>
+                  {b}
+                </option>
+              ))}
+            </select>
+          </label>
         </CardHeader>
         <CardContent>
           {heat.isLoading && <Loading />}

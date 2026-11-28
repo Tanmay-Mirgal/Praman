@@ -21,6 +21,8 @@ import { jdRouter } from "./modules/jd/router";
 import { recruiterRouter } from "./modules/recruiter/router";
 import { resumeRouter } from "./modules/resume/router";
 import { gapRouter } from "./modules/gap/router";
+import { pipelineRouter } from "./modules/pipeline/router";
+import { reportsRouter } from "./modules/reports/router";
 
 export function createApp() {
   const app = express();
@@ -40,6 +42,8 @@ export function createApp() {
   app.use("/api/attestations", attestationsRouter);
   app.use("/api", gapRouter); // /roles, /me/gap
   app.use("/api", drivesRouter); // /drives, /me/drives
+  app.use("/api", pipelineRouter); // /me/applications, /drives/:id/pipeline, /applications/*
+  app.use("/api/reports", reportsRouter);
   app.use("/api/decisions", decisionsRouter);
   app.use("/api/appeals", appealsRouter);
   app.use("/api/rules", rulesRouter);

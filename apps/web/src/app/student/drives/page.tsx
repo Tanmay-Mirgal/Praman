@@ -20,6 +20,39 @@ import {
   Textarea,
 } from "@/components/ui/primitives";
 
+interface Application {
+  id: string;
+  driveId: string;
+  stage: string;
+  offer?: { ctc?: number; status?: string };
+}
+
+const STAGE_FLOW = ["applied", "shortlisted", "interviewed", "offered", "joined"];
+
+function StageTracker({ app }: { app: Application }) {
+  const exited = ["rejected", "withdrawn"].includes(app.stage);
+  const at = STAGE_FLOW.indexOf(app.stage);
+  return (
+    <div className="space-y-1.5">
+      <div className="flex gap-1">
+        {STAGE_FLOW.map((st, i) => (
+          <div key={st} className={`h-1.5 flex-1 rounded-full ${exited ? "bg-line" : i <= at ? "bg-seal" : "bg-line"}`} title={st} />
+        ))}
+      </div>
+      <p className="text-sm">
+        {exited ? (
+          <span className="text-alarm">Application {app.stage}.</span>
+        ) : (
+          <>
+            Stage: <b>{app.stage}</b>
+            {app.offer?.ctc && <> - offer {app.offer.ctc} LPA</>}
+          </>
+        )}
+      </p>
+    </div>
+  );
+}
+
 interface DriveRow {
   drive: { id: string; company: string; roleTitle: string; date: string };
   decision: { id: string; eligible: boolean; ruleVersion: number; reasons: Reason[]; overrideReason: string | null };
@@ -61,7 +94,17 @@ function AppealDialog({ decisionId }: { decisionId: string }) {
 }
 
 export default function StudentDrives() {
+  const qc = useQueryClient();
+  const toast = useToast();
   const q = useQuery({ queryKey: ["my-drives"], queryFn: () => api<{ drives: DriveRow[] }>("/me/drives") });
+  const apps = useQuery({ queryKey: ["my-applications"], queryFn: () => api<{ applications: Application[] }>("/me/applications") });
+  const apply = useMutation({
+    mutationFn: (driveId: string) => api("/me/applications", { body: { driveId } }),
+    onSuccess: () => {
+      toast("Applied. The placement officer will review your application.", "success");
+      qc.invalidateQueries({ queryKey: ["my-applications"] });
+    },
+  });
   if (q.isLoading) return <Loading />;
   if (!q.data?.drives.length) return <Empty>No drives scheduled yet.</Empty>;
   return (
@@ -92,6 +135,15 @@ export default function StudentDrives() {
               </p>
             )}
             {!decision.eligible && appeal?.status !== "open" && <AppealDialog decisionId={decision.id} />}
+            {(() => {
+              const mine = apps.data?.applications.find((a) => a.driveId === drive.id);
+              if (mine) return <StageTracker app={mine} />;
+              return decision.eligible ? (
+                <Button variant="seal" disabled={apply.isPending} onClick={() => apply.mutate(drive.id)}>
+                  Apply to this drive
+                </Button>
+              ) : null;
+            })()}
           </CardContent>
         </Card>
       ))}

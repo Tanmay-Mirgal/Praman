@@ -26,7 +26,7 @@ interface Sim {
   current: { eligible: number; total: number };
   draft: { eligible: number; total: number };
   flips: Array<{ id: string; name: string; direction: "lost" | "gained" }>;
-  fairness: { gender: GroupStat[]; branch: GroupStat[] };
+  fairness: { gender: GroupStat[]; category: GroupStat[]; branch: GroupStat[] };
 }
 
 function FairnessTable({ title, rows }: { title: string; rows: GroupStat[] }) {
@@ -196,6 +196,7 @@ export default function RulesPage() {
               </div>
             )}
             <FairnessTable title="By gender (synthetic attribute)" rows={sim.fairness.gender} />
+            <FairnessTable title="By category (synthetic attribute)" rows={sim.fairness.category} />
             <FairnessTable title="By branch" rows={sim.fairness.branch} />
             <p className="text-xs text-slate-500">Impact ratio = group selection rate / highest group rate; flagged below 0.8. Synthetic data, illustrative only.</p>
           </CardContent>

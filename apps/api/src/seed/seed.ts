@@ -18,6 +18,7 @@ import {
 } from "../db/models";
 import { append } from "../modules/audit/audit";
 import { SAMPLE_JDS, SKILL_CATALOG, TARGET_ROLES } from "./catalog";
+import { seedExtras } from "./extras";
 
 export interface SeedOptions {
   studentsPerTenant?: number;
@@ -72,6 +73,7 @@ export async function seedDatabase(opts: SeedOptions = {}) {
         });
       }
     }
+    await seedExtras(log);
     return { credentials, seeded: false };
   }
 
@@ -216,6 +218,7 @@ export async function seedDatabase(opts: SeedOptions = {}) {
     });
     log(`Seeded ${t.name}.`);
   }
+  await seedExtras(log);
   return { credentials, seeded: true };
 }
 

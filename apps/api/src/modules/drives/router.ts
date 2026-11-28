@@ -64,3 +64,34 @@ drivesRouter.get("/me/drives", requireRole("student"), async (req, res) => {
   }
   res.json({ drives: out });
 });
+
+// Calendar export (.ics): works with any calendar app, no OAuth needed.
+const icsText = (t: string) =>
+  t
+    .replace(/\\/g, "\\\\")
+    .replace(/[,;]/g, (m) => `\\${m}`)
+    .replace(/\n/g, "\\n");
+
+drivesRouter.get("/drives/:id/calendar.ics", async (req, res) => {
+  const drive = await Drive.findById(parseObjectId(req.params.id, "Drive")).lean();
+  if (!drive) throw notFound("Drive");
+  const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, "");
+  const next = new Date(drive.date.getTime() + 24 * 3600 * 1000);
+  const body = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Praman//Placement drives//EN",
+    "BEGIN:VEVENT",
+    `UID:${drive._id}@praman`,
+    `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, "").slice(0, 15)}Z`,
+    `DTSTART;VALUE=DATE:${ymd(drive.date)}`,
+    `DTEND;VALUE=DATE:${ymd(next)}`,
+    `SUMMARY:${icsText(`${drive.company} placement drive`)}`,
+    `DESCRIPTION:${icsText(`Role: ${drive.roleTitle}`)}`,
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ].join("\r\n");
+  res.setHeader("Content-Type", "text/calendar; charset=utf-8");
+  res.setHeader("Content-Disposition", 'attachment; filename="drive.ics"');
+  res.send(body);
+});

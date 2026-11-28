@@ -4,15 +4,19 @@ import { Appeal, Drive, Jd, RuleSet, Skill, StudentSkill, User } from "../../db/
 import { requireAuth } from "../../middleware/auth";
 import { requireRole } from "../../middleware/rbac";
 import { loadCohort, parseDefinition } from "../decisions/service";
+import { loadPlacementMetrics } from "../pipeline/metrics";
 
 export const dashboardRouter = Router();
 dashboardRouter.use(requireAuth, requireRole("officer"));
 
 const STATES = ["claimed", "evidence_linked", "verified", "expired"] as const;
 
-dashboardRouter.get("/heatmap", async (_req, res) => {
+dashboardRouter.get("/heatmap", async (req, res) => {
+  const branch = typeof req.query.branch === "string" && req.query.branch ? req.query.branch : null;
+  const userIds = branch ? (await User.find({ role: "student", branch }).select("_id").lean()).map((u) => u._id) : null;
   const [rows, skills] = await Promise.all([
     StudentSkill.aggregate<{ _id: { skillId: unknown; state: string }; n: number }>([
+      ...(userIds ? [{ $match: { userId: { $in: userIds } } }] : []),
       { $group: { _id: { skillId: "$skillId", state: "$state" }, n: { $sum: 1 } } },
     ]),
     Skill.find().lean(),
@@ -29,7 +33,8 @@ dashboardRouter.get("/heatmap", async (_req, res) => {
       return { skillId: s._id, label: s.label, ...Object.fromEntries(STATES.map((st) => [st, c[st] ?? 0])) };
     })
     .sort((a, b) => String(a.label).localeCompare(String(b.label)));
-  res.json({ states: STATES, rows: heat });
+  const branches = (await User.distinct("branch", { role: "student", isPreviousBatch: { $ne: true } })).filter(Boolean).sort();
+  res.json({ states: STATES, rows: heat, branches, branch });
 });
 
 dashboardRouter.get("/metrics", async (_req, res) => {
@@ -57,6 +62,7 @@ dashboardRouter.get("/metrics", async (_req, res) => {
     totalVerifiedSkills: verifiedRows.length,
     eligiblePerDrive,
     openAppeals,
+    pipeline: await loadPlacementMetrics(),
   });
 });
 
@@ -81,5 +87,5 @@ dashboardRouter.get("/demand-supply", async (_req, res) => {
       supply: sup.get(String(s._id)) ?? 0,
     }))
     .sort((a, b) => b.demand - a.demand || a.label.localeCompare(b.label));
-  res.json({ rows, totalStudents: await User.countDocuments({ role: "student" }) });
+  res.json({ rows, totalStudents: await User.countDocuments({ role: "student", isPreviousBatch: { $ne: true } }) });
 });

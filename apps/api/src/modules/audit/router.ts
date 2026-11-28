@@ -12,13 +12,15 @@ auditRouter.use(requireAuth, requireRole("officer"));
 
 auditRouter.get("/", async (req, res) => {
   const { page, limit } = paginationSchema.parse(req.query);
+  const prefix = typeof req.query.prefix === "string" ? req.query.prefix.replace(/[^a-z._-]/gi, "") : "";
+  const filter = prefix ? { action: { $regex: `^${prefix.replace(/\./g, "\\.")}` } } : {};
   const [items, total] = await Promise.all([
-    AuditLog.find()
+    AuditLog.find(filter)
       .sort({ seq: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
       .lean(),
-    AuditLog.countDocuments(),
+    AuditLog.countDocuments(filter),
   ]);
   res.json({ items, total, page, limit });
 });

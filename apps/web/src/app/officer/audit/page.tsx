@@ -22,10 +22,11 @@ export default function AuditPage() {
   const qc = useQueryClient();
   const toast = useToast();
   const [page, setPage] = useState(1);
+  const [aiOnly, setAiOnly] = useState(false);
   const [result, setResult] = useState<Verify | null>(null);
   const q = useQuery({
-    queryKey: ["audit", page],
-    queryFn: () => api<{ items: Entry[]; total: number; limit: number }>(`/audit?page=${page}&limit=25`),
+    queryKey: ["audit", page, aiOnly],
+    queryFn: () => api<{ items: Entry[]; total: number; limit: number }>(`/audit?page=${page}&limit=25${aiOnly ? "&prefix=agent." : ""}`),
   });
   const verify = useMutation({ mutationFn: () => api<Verify>("/audit/verify"), onSuccess: setResult });
   const tamper = useMutation({
@@ -47,6 +48,15 @@ export default function AuditPage() {
         </Button>
         <Button variant="destructive" onClick={() => tamper.mutate()} disabled={tamper.isPending}>
           Tamper (demo)
+        </Button>
+        <Button
+          variant={aiOnly ? "default" : "outline"}
+          onClick={() => {
+            setAiOnly((v) => !v);
+            setPage(1);
+          }}
+        >
+          {aiOnly ? "Showing AI activity" : "AI activity only"}
         </Button>
         {result && (
           <Badge tone={result.valid ? "green" : "red"}>

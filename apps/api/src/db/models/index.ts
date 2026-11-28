@@ -14,3 +14,4 @@ export { Jd } from "./Jd";
 export { AuditLog, AuditCounter } from "./AuditLog";
 export { LlmCache } from "./LlmCache";
 export { TargetRole } from "./Role";
+export { Application } from "./Application";

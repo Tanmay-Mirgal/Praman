@@ -18,6 +18,13 @@ const schema = new Schema(
     branch: String,
     gender: String, // synthetic attribute for the fairness demo
     isSynthetic: { type: Boolean, default: false },
+    category: String, // synthetic attribute (fairness: gender, category, branch)
+    batchYear: Number,
+    isPreviousBatch: { type: Boolean, default: false }, // past batch: used for outcomes/forecasting only
+    targetRoleId: { type: Schema.Types.ObjectId, ref: "Role" },
+    higherStudies: { type: Boolean, default: false },
+    atRiskConfirmedAt: Date, // set only by an officer; never inferred by the model alone
+    mentorId: { type: Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true },
 );

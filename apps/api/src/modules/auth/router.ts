@@ -50,6 +50,7 @@ authRouter.get("/me", requireAuth, async (req, res) => {
       consentAt: user.consentAt,
       consentRevokedAt: user.consentRevokedAt,
       githubConnected: Boolean(claims.ghToken),
+      targetRoleId: user.targetRoleId ?? null,
     },
     tenant: tenant ? { id: tenant._id, name: tenant.name } : null,
   });

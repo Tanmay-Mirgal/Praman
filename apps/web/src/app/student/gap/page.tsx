@@ -1,8 +1,9 @@
 "use client";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useToast } from "@/components/providers";
 import { api, type SkillState } from "@/lib/api";
-import { Card, CardContent, CardHeader, CardTitle, Empty, Loading, Select, StateBadge, Badge } from "@/components/ui/primitives";
+import { Button, Card, CardContent, CardHeader, CardTitle, Empty, Loading, Select, StateBadge, Badge } from "@/components/ui/primitives";
 
 interface Gap {
   role: { id: string; title: string };
@@ -12,6 +13,15 @@ interface Gap {
 
 export default function GapPage() {
   const [roleId, setRoleId] = useState("");
+  const qc = useQueryClient();
+  const toast = useToast();
+  const setTarget = useMutation({
+    mutationFn: () => api("/me/target-role", { body: { roleId } }),
+    onSuccess: () => {
+      toast("Saved as your target role. It feeds your cohort's gap-closure numbers.", "success");
+      qc.invalidateQueries({ queryKey: ["me"] });
+    },
+  });
   const roles = useQuery({ queryKey: ["roles"], queryFn: () => api<{ roles: Array<{ _id: string; title: string }> }>("/roles") });
   const gap = useQuery({
     queryKey: ["gap", roleId],
@@ -34,7 +44,14 @@ export default function GapPage() {
               </option>
             ))}
           </Select>
-          <p className="mt-2 text-xs text-slate-500">Gap = required skills minus your verified skills.</p>
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <p className="text-xs text-claim">Gap = required skills minus your verified skills.</p>
+            {roleId && (
+              <Button variant="outline" disabled={setTarget.isPending} onClick={() => setTarget.mutate()}>
+                Make this my target role
+              </Button>
+            )}
+          </div>
         </CardContent>
       </Card>
       {gap.isLoading && <Loading />}

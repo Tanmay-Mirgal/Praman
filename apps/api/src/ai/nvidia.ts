@@ -3,6 +3,8 @@ import type { ZodType } from "zod";
 import { config } from "../config";
 import { AppError } from "../util/errors";
 import { cacheKey, readCache, writeCache } from "./cache";
+import { getTenantId } from "../db/context";
+import { append } from "../modules/audit/audit";
 import { fixtureResponse, type AiTask, type FixtureContext } from "./fixtures";
 import { promptHash, type Prompt } from "./prompts";
 
@@ -58,8 +60,13 @@ export async function generateJson<T>(
   const model = config.nvidiaModel;
   const hash = promptHash(prompt);
   const key = cacheKey(model, prompt.system, prompt.user);
-  const log = (source: string) =>
+  // Every agent action is logged to the console AND to the tamper-evident audit chain (never code or answers).
+  const log = (source: string) => {
     console.log(`[ai] task=${task} model=${model} prompt=${hash.slice(0, 12)} source=${source}`);
+    if (getTenantId()) {
+      void append(`agent:${task}`, "agent.action", { task, model, promptHash: hash, source }).catch(() => undefined);
+    }
+  };
 
   // 1. cache first
   const cached = await readCache(key);
