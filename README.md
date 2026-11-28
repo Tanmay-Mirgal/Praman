@@ -11,7 +11,7 @@ replayable and appealable. Hackathon MVP. **No Docker anywhere.**
 1. A skill can never be `verified` without >=1 evidence row **or** a mentor attestation, **and** an approved check (`apps/api/src/modules/skills/stateMachine.ts`).
 2. A failed viva never lowers any state; the skill stays `evidence_linked` and the student can retry.
 3. We do **not** detect AI-generated code. We test understanding of the student's own repo.
-4. AI is used only for viva question generation, viva answer grading and JD -> skills extraction. Never for eligibility, state transitions, impact ratios or the audit chain.
+4. AI is used only for viva questions and grading, JD -> skills extraction, mock-interview questions and grading, and extracting proposed dates from company replies. Never for eligibility, state transitions, impact ratios, predictions or the audit chain. Every AI call is written to the audit log as `agent.action`.
 
 ## Prerequisites
 
@@ -80,6 +80,14 @@ Students log in with GitHub; the first GitHub login creates a student in Demo Co
 7. Officer -> **Audit**: **Verify chain** = valid -> **Tamper (demo)** -> Verify = broken at seq N.
 8. Officer dashboard heatmap; paste a JD in **JD profiler** and approve the extraction; recruiter searches a verified skill and sees evidence.
 9. Log in as `officer.b@demo.test`: tenant A data is not visible anywhere.
+
+10. Student -> **Apply** to a drive (only when eligible); officer -> **Drives** -> pipeline board: shortlist, interview, offer (CTC), joined. Recruiters leave feedback.
+11. Officer overview shows placement rate, verified-skill coverage, gap closure, shortlist-to-offer, time-to-shortlist and recruiter engagement. **Reports** exports the NAAC/NIRF style PDF and Excel. **Drives** exports a `.ics` calendar file.
+12. Student -> **Mock drive**: 30 aptitude questions (different for every student), a coding round that runs in a browser worker, and an AI interview. The report lists where marks were lost and feeds the **Skill gap** learning path. Officer -> **Mock drive**: bank, averages, weak topics, retake improvement; AI interview questions appear in **Approvals** for review.
+13. Officer -> **At-risk forecast**: batch placement estimate and students who may need support (CGPA, backlogs, verified coverage, mock score, evidence confidence; never gender or category). Send to **Approvals**; confirming assigns a mentor and gives the student a support plan. Nothing is shown to the student before that.
+14. A language GitHub reports without authored files becomes **Observed**. Linked skills show an evidence confidence breakdown and neutral "needs a closer look" prompts for unusual commit patterns; these never block verification.
+15. Officer -> **Company mail**: queue a simulated campaign, paste a company reply with a date, approve the slot in **Approvals** to create the drive (clashes are refused).
+16. Student -> verified skill -> **Create public proof**: a signed `/verify/<id>` page anyone can open (no login), plus QR codes on the resume PDF. **Privacy** has purposes, a full data export and account erasure.
 
 Set `AI_CACHE_ONLY=true` to run the whole script without NVIDIA (deterministic fixtures stand in for the model).
 

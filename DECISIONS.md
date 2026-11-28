@@ -15,3 +15,16 @@ Where the spec was ambiguous I chose the simplest option that satisfies the hard
 - **Skill detection** is purely deterministic (`modules/github/mapping.ts`): extensions, `package.json`, `requirements.txt`, `pom.xml`, `Dockerfile`, workflow files. `contentHash` is sha256 of path + git blob SHA (no file download needed for evidence).
 - **Test DB location.** `mongodb-memory-server` binaries and temp files are kept in `.cache/` (gitignored) because the system drive can be full.
 - **UI components** are hand-written shadcn-style primitives (Radix Dialog/Tabs + Tailwind) rather than generated through the shadcn CLI, to keep installs non-interactive.
+
+## v2 decisions
+
+- **Hard rule 4 widened (deliberately).** AI may also write and grade mock-interview answers and extract proposed dates from a company reply. Output is zod-validated, cached and logged as `agent.action`. AI still never touches eligibility, skill state, impact ratios, predictions or the audit chain, and mock results never feed eligibility or verification.
+- **Mock interview questions are reviewed after the fact.** They are generated on demand and queued as an `interview_questions` approval so an officer can reject a bad set, rather than blocking the student on a human.
+- **Machine test runs in the student's browser** (Web Worker, 3s timeout). No untrusted code runs on the server. The result is self-reported, clamped to the real test count, labelled practice, and never used for eligibility.
+- **Bulk mail is simulated.** Nothing is sent. The outbox shows what would be sent, replies are pasted in, and an approved date creates a drive only if the day is still free.
+- **Predictions suggest, humans decide.** A logistic regression is fit on previous-batch alumni (synthetic outcomes stored on `User.pastOutcome` / `pastFeatures`, because those students pre-date the platform). Gender and category are excluded. A student is at-risk only after an officer confirms an `at_risk_review`; students see a support plan, never a score.
+- **Observed state** sits between claimed and evidence_linked. It comes from GitHub's language list for a repo the student authored in, without authored files for that skill. It never counts toward eligibility.
+- **Confidence and coherence flags** (`packages/shared/src/confidence.ts`) only describe evidence strength. Flags such as "few commits for the amount of code" lower the number and prompt a closer look; they never block verification and never claim AI use.
+- **Public proofs** are opt-in per verified skill, Ed25519 signed with a key derived from `JWT_SECRET` (HKDF). The public endpoint is explicitly unscoped, returns first name plus last initial only, and shows live status (valid, expired, revoked, no longer verified).
+- **Erasure** deletes a student's skills, evidence, vivas, mock attempts, applications and proofs and clears personal fields. An anonymous user row stays so past decisions and the audit chain remain replayable.
+- **Test workers are limited to 3** because many parallel `mongod` starts race on this machine.
