@@ -1,0 +1,22 @@
+{
+  "name": "praman",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "dev": "concurrently -n api,web -c blue,green \"npm run dev -w @praman/api\" \"npm run dev -w @praman/web\"",
+    "seed": "npm run seed -w @praman/api --",
+    "test": "npm run test -w @praman/api && npm run test -w @praman/shared",
+    "typecheck": "npm run typecheck -w @praman/shared && npm run typecheck -w @praman/api && npm run typecheck -w @praman/web",
+    "lint": "eslint .",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.0.0",
+    "concurrently": "^9.0.0",
+    "eslint": "^9.0.0",
+    "prettier": "^3.0.0",
+    "typescript": "^5.6.0",
+    "typescript-eslint": "^8.0.0"
+  }
+}
