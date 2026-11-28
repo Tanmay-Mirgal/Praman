@@ -68,6 +68,12 @@ export function fixtureResponse(task: AiTask, ctx: FixtureContext): unknown {
       const slots: Array<{ date: string; note: string }> = [];
       const iso = text.match(/(20\d{2}-\d{2}-\d{2})/g) ?? [];
       for (const d of iso) slots.push({ date: d, note: "Date found in reply" });
+      const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+      const pad = (n: number) => String(n).padStart(2, "0");
+      const dmy = /(\d{1,2})(?:st|nd|rd|th)?\s+(january|february|march|april|may|june|july|august|september|october|november|december)\s*,?\s+(20\d{2})/gi;
+      const mdy = /(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2})(?:st|nd|rd|th)?\s*,?\s+(20\d{2})/gi;
+      for (const m of text.matchAll(dmy)) slots.push({ date: `${m[3]}-${pad(MONTHS.indexOf(m[2].toLowerCase()) + 1)}-${pad(Number(m[1]))}`, note: "Date found in reply" });
+      for (const m of text.matchAll(mdy)) slots.push({ date: `${m[3]}-${pad(MONTHS.indexOf(m[1].toLowerCase()) + 1)}-${pad(Number(m[2]))}`, note: "Date found in reply" });
       return { slots };
     }
     case "jd": {

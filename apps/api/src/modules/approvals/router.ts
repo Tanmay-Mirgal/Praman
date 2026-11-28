@@ -1,7 +1,9 @@
 import { Router } from "express";
 import { z } from "zod";
 import { Types } from "mongoose";
-import { ApprovalItem, Attestation, Jd, MockAttempt, StudentSkill, User } from "../../db/models";
+import { ApprovalItem, Attestation, Drive, Jd, MockAttempt, StudentSkill, User } from "../../db/models";
+import { activeRuleSet } from "../decisions/service";
+import { findClashes } from "../drives/clash";
 import { requireAuth } from "../../middleware/auth";
 import { requireRole } from "../../middleware/rbac";
 import { AppError, notFound, parseObjectId } from "../../util/errors";
@@ -42,6 +44,17 @@ approvalsRouter.post("/:id/decide", async (req, res) => {
 
   const actorId = req.user!.id;
   const payload = item.payload as { studentSkillId?: string };
+
+  // A slot proposed by email becomes a drive only on approval, and only if the day is still free.
+  let createdDrive: { _id: Types.ObjectId } | null = null;
+  if (item.kind === "drive_slot" && approve) {
+    const slot = item.payload as { company: string; date: string; roleTitle?: string };
+    const date = new Date(`${slot.date}T00:00:00Z`);
+    const { day, clashes, text } = await findClashes(date);
+    if (clashes.length) throw new AppError(409, "drive_clash", `Another drive is already on ${day}: ${text}`);
+    createdDrive = await Drive.create({ company: slot.company, roleTitle: slot.roleTitle ?? "Campus hiring drive", date, ruleSetId: (await activeRuleSet())._id });
+    await append(actorId, "drive.created", { driveId: String(createdDrive._id), company: slot.company, via: "email_slot" });
+  }
 
   if (item.kind === "attestation") {
     const att = await Attestation.findById(item.refId);
@@ -86,7 +99,7 @@ approvalsRouter.post("/:id/decide", async (req, res) => {
     kind: item.kind,
     note: note ?? null,
   });
-  res.json({ item });
+  res.json({ item, driveId: createdDrive ? String(createdDrive._id) : undefined });
 });
 
 // Mentor attestation (non-repo route)

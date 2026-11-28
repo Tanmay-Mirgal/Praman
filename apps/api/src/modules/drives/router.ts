@@ -7,11 +7,10 @@ import { requireRole } from "../../middleware/rbac";
 import { AppError, notFound, parseObjectId } from "../../util/errors";
 import { append } from "../audit/audit";
 import { activeRuleSet, getOrCreateDecision, verifiedSkillIdsByUser } from "../decisions/service";
+import { findClashes } from "./clash";
 
 export const drivesRouter = Router();
 drivesRouter.use(requireAuth);
-
-const dayStart = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 
 drivesRouter.get("/drives", requireRole("officer"), async (_req, res) => {
   res.json({ drives: await Drive.find().sort({ date: 1 }).lean() });
@@ -26,13 +25,8 @@ const createSchema = z.object({
 
 drivesRouter.post("/drives", requireRole("officer"), async (req, res) => {
   const body = createSchema.parse(req.body);
-  const start = dayStart(body.date);
-  const end = new Date(start.getTime() + 24 * 3600 * 1000);
-  const clashes = await Drive.find({ date: { $gte: start, $lt: end } }).lean();
-  if (clashes.length) {
-    const list = clashes.map((c) => `${c.company} (${c.roleTitle})`).join(", ");
-    throw new AppError(409, "drive_clash", `Another drive is already on ${start.toISOString().slice(0, 10)}: ${list}`);
-  }
+  const { day, clashes, text } = await findClashes(body.date);
+  if (clashes.length) throw new AppError(409, "drive_clash", `Another drive is already on ${day}: ${text}`);
   const ruleSetId = body.ruleSetId ? parseObjectId(body.ruleSetId, "Rule set") : (await activeRuleSet())._id;
   const drive = await Drive.create({ company: body.company, roleTitle: body.roleTitle, date: body.date, ruleSetId });
   await append(req.user!.id, "drive.created", { driveId: String(drive._id), company: body.company });

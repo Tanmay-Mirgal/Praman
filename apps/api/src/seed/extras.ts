@@ -1,5 +1,5 @@
 import { Types } from "mongoose";
-import { Application, Drive, Evidence, MockAttempt, MockQuestion, StudentSkill, TargetRole, Tenant, User } from "../db/models";
+import { Application, Company, Drive, Evidence, MockAttempt, MockQuestion, StudentSkill, TargetRole, Tenant, User } from "../db/models";
 import { buildReport, computeConfidence, scoreAptitude, scoreMachine, selectQuestions } from "@praman/shared";
 import { APTITUDE, MACHINE } from "./mockBank";
 import { runWithTenant } from "../db/context";
@@ -81,6 +81,17 @@ export async function seedExtras(log: (m: string) => void = () => undefined): Pr
           }
         }
         if (n) log(`${t.name}: marked ${n} synthetic skills as observed.`);
+      }
+
+      // 1a-2. Companies for the simulated bulk mailer (.test addresses never resolve)
+      if ((await Company.countDocuments()) === 0) {
+        const names: Array<[string, string]> = [
+          ["Northwind Systems", "Software"], ["Bluepeak Analytics", "Data"], ["Orbit Payments", "Fintech"], ["Kestrel Labs", "Robotics"],
+          ["Lumen Health", "Healthtech"], ["Paperplane Cloud", "Cloud"], ["Granite Logistics", "Logistics"], ["Sable Security", "Security"],
+          ["Tidal Commerce", "E-commerce"], ["Quartz Semiconductors", "Hardware"], ["Meridian Media", "Media"], ["Harbor Insurance Tech", "Insurtech"],
+        ];
+        await Company.insertMany(names.map(([name, sector]) => ({ name, sector, contactName: "Talent team", contactEmail: `hr@${name.toLowerCase().replace(/[^a-z]+/g, "")}.test` })));
+        log(`${t.name}: seeded ${names.length} companies.`);
       }
 
       // 1b. Mock Drive question bank (per tenant)

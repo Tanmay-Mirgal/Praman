@@ -25,6 +25,7 @@ import { pipelineRouter } from "./modules/pipeline/router";
 import { reportsRouter } from "./modules/reports/router";
 import { mockRouter } from "./modules/mock/router";
 import { predictRouter } from "./modules/predict/router";
+import { mailRouter } from "./modules/mail/router";
 
 export function createApp() {
   const app = express();
@@ -46,6 +47,7 @@ export function createApp() {
   app.use("/api", drivesRouter); // /drives, /me/drives
   app.use("/api", pipelineRouter); // /me/applications, /drives/:id/pipeline, /applications/*
   app.use("/api/reports", reportsRouter);
+  app.use("/api/mail", mailRouter);
   app.use("/api", mockRouter); // /mock/*, /me/mock
   app.use("/api", predictRouter); // /predict/*, /me/support-plan, /mentor/support-students
   app.use("/api/decisions", decisionsRouter);
