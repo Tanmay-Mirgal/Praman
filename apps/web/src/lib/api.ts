@@ -5,9 +5,30 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     message: string,
+    public details?: unknown,
   ) {
     super(message);
   }
+}
+
+async function parse<T>(res: Response): Promise<T> {
+  if (!res.ok) {
+    let code = "error";
+    let message = `Request failed (${res.status})`;
+    let details: unknown;
+    try {
+      const j = (await res.json()) as { error?: { code: string; message: string; details?: unknown } };
+      if (j.error) {
+        code = j.error.code;
+        message = j.error.message;
+        details = j.error.details;
+      }
+    } catch {
+      /* non-JSON error */
+    }
+    throw new ApiError(res.status, code, message, details);
+  }
+  return (await res.json()) as T;
 }
 
 /** All data comes from the Express API; the session cookie is httpOnly, hence credentials: include. */
@@ -18,87 +39,161 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     headers: init.body === undefined ? undefined : { "Content-Type": "application/json" },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
   });
-  if (!res.ok) {
-    let code = "error";
-    let message = `Request failed (${res.status})`;
-    try {
-      const j = (await res.json()) as { error?: { code: string; message: string } };
-      if (j.error) {
-        code = j.error.code;
-        message = j.error.message;
-      }
-    } catch {
-      /* non-JSON error */
-    }
-    throw new ApiError(res.status, code, message);
-  }
-  return (await res.json()) as T;
+  return parse<T>(res);
 }
 
-// ---- shared response shapes used by the UI ----
+/** Resume upload: the raw PDF bytes, not multipart. */
+export async function uploadPdf<T>(path: string, file: File): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/pdf", "x-filename": encodeURIComponent(file.name) },
+    body: file,
+  });
+  return parse<T>(res);
+}
 
-export type SkillState = "claimed" | "observed" | "evidence_linked" | "verified" | "expired";
+// ---- response shapes used by the UI ----
+
+export type SkillStatus = "self_declared" | "evidence_linked" | "verified";
+export const STATUS_LABEL: Record<SkillStatus, string> = {
+  self_declared: "Unverified",
+  evidence_linked: "In Progress",
+  verified: "Verified",
+};
 
 export interface Me {
   user: {
     id: string;
     name: string;
-    role: "student" | "officer" | "recruiter" | "mentor";
+    role: "student" | "officer";
     email?: string;
     githubLogin?: string;
     githubConnected: boolean;
     consentAt?: string | null;
     consentRevokedAt?: string | null;
+    onboardingDone: boolean;
   };
   tenant: { id: string; name: string } | null;
 }
 
-export interface Evidence {
+export interface SkillView {
+  name: string;
+  category: "language" | "framework" | "database" | "tool" | "concept";
+  status: SkillStatus;
+  support: Array<{ type: string; label: string }>;
+}
+
+export interface RepoInfo {
+  fullName: string;
+  url: string;
+  description: string | null;
+  language: string | null;
+  languages: string[];
+  detectedSkills: string[];
+}
+export interface ProjectView {
   id: string;
-  repoUrl: string;
-  filePath: string;
-  commitSha: string;
-  commitUrl: string;
-  fileUrl: string;
+  title: string;
+  description: string;
+  contribution: string;
+  skills: string[];
+  link: string;
+  origin: "manual" | "github";
+  repo: RepoInfo | null;
 }
-
-export interface MySkill {
+export interface AchievementView {
   id: string;
-  skillId: string;
-  label: string;
-  category?: string;
-  state: SkillState;
-  source: string;
-  verifiedAt?: string;
-  expiresAt?: string;
-  confidence?: number | null;
-  confidenceFactors?: Array<{ key: string; label: string; value: number; weight: number; note: string }> | null;
-  coherenceFlags?: Array<{ code: string; label: string; detail: string }>;
-  evidence: Evidence[];
+  kind: string;
+  title: string;
+  organization: string;
+  date: string;
+  description: string;
+  link: string;
+  skills: string[];
 }
 
-export interface Reason {
-  ruleId: string;
-  message: string;
-  passed: boolean;
+export interface ProfileView {
+  user: {
+    id: string;
+    name: string;
+    email: string | null;
+    collegeEmail: string | null;
+    branch: string | null;
+    gradYear: number | null;
+    targetRole: string | null;
+    githubLogin: string | null;
+    academics: {
+      entered: { cgpa: number | null; backlogs: number | null };
+      confirmed: { cgpa: number | null; backlogs: number | null; at: string } | null;
+    };
+  };
+  onboarding: { step: number; done: boolean; stepsDone: number[]; total: number; roadmapStatus: "ready" | "failed" | null };
+  resume: { filename: string; size: number; uploadedAt: string; extraction: "ok" | "empty" | "failed" } | null;
+  skills: SkillView[];
+  readiness: { percent: number; verified: number; total: number; next: string | null };
+  projects: ProjectView[];
+  achievements: AchievementView[];
 }
 
-export interface GroupStat {
-  group: string;
-  n: number;
-  selected: number;
-  rate: number;
-  impactRatio: number | null;
-  flagged: boolean;
-  warning?: string;
+export interface Milestone {
+  id: string;
+  index: number;
+  skill: string;
+  evidenceState: "no_evidence_yet" | "self_declared" | "has_evidence";
+  whyItMatters: string;
+  evidenceUsed: string[];
+  task: { title: string; deliverable: string };
+  completionCheck: string;
+  done: boolean;
+  level: "beginner" | "deepen";
+  topics: Array<{ key: string; title: string; done: boolean }>;
+  resources: Array<{ title: string; url: string; kind: "docs" | "roadmap" | "course" | "video" | "practice" | "article"; provider: string; verified: boolean }>;
+}
+export interface RoadmapView {
+  resourcesStatus: "pending" | "ready" | "partial";
+  status: "ready" | "failed";
+  error: string | null;
+  targetRole: string;
+  summary: string;
+  source: "ai" | "cache" | "template";
+  generatedAt: string;
+  updateAvailable: boolean;
+  progress: { done: number; total: number; percent: number };
+  currentMilestoneId: string | null;
+  milestones: Milestone[];
 }
 
-export interface ApprovalItem {
-  _id: string;
-  kind: "viva_grade" | "jd_skills" | "low_confidence" | "attestation" | "interview_questions" | "at_risk_review" | "drive_slot";
-  status: "pending" | "approved" | "rejected";
-  payload: Record<string, unknown>;
-  skillInsight?: { confidence: number | null; flags: Array<{ label: string }> };
-  note?: string;
-  createdAt: string;
+export interface SkillMatch {
+  skill: string;
+  matched: boolean;
+  status: SkillStatus | null;
+}
+export interface Eligibility {
+  verdict: "eligible" | "not_eligible" | "needs_confirmation";
+  summary: string;
+  reasons: Array<{ ruleId: string; label: string; status: "met" | "not_met" | "needs_confirmation"; message: string }>;
+  required: SkillMatch[];
+  preferred: SkillMatch[];
+}
+export interface DriveCard {
+  id: string;
+  company: string;
+  roleTitle: string;
+  jdText: string;
+  deadline: string | null;
+  status: "draft" | "published";
+  requiredSkills: string[];
+  preferredSkills: string[];
+  minCgpa: number | null;
+  maxBacklogs: number | null;
+  interviewMinutes: number;
+  interviewer: string;
+  availability: Array<{ start: string; end: string }>;
+}
+export interface StudentDrive extends DriveCard {
+  open: boolean;
+  eligibility: Eligibility;
+  application: { id: string; stage: string } | null;
+  interviews: Array<{ id: string; start: string; end: string; interviewer: string }>;
 }

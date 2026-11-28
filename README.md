@@ -1,23 +1,28 @@
 # Praman
 
-Verified skill proof for college placements. Every skill sits on an evidence ladder
-(`claimed -> evidence_linked -> verified -> expired`); every eligibility decision is explainable,
-replayable and appealable. Hackathon MVP. **No Docker anywhere.**
+A campus placement MVP with exactly two roles.
 
-> Synthetic data. Fairness numbers are illustrative.
+> A student builds their profile once, gets a roadmap based on their own work, and sees which campus drives they qualify for.
+> The Placement Officer manages those drives, shortlists and interviews in one place.
 
-## Hard rules (enforced in code, covered by tests)
+- **Student**: guided 7-step onboarding (one screen per step, progress saved), a dashboard built from their own saved data, a personal AI roadmap, practice assessments, and campus drives with a plain-language eligibility explanation.
+- **Placement Officer**: publishes drives from a pasted JD (AI suggests skills, the officer reviews), confirms academic records, approves shortlists, schedules conflict-free interviews, and tracks cohort progress.
 
-1. A skill can never be `verified` without >=1 evidence row **or** a mentor attestation, **and** an approved check (`apps/api/src/modules/skills/stateMachine.ts`).
-2. A failed viva never lowers any state; the skill stays `evidence_linked` and the student can retry.
-3. We do **not** detect AI-generated code. We test understanding of the student's own repo.
-4. AI is used only for viva questions and grading, JD -> skills extraction, mock-interview questions and grading, and extracting proposed dates from company replies. Never for eligibility, state transitions, impact ratios, predictions or the audit chain. Every AI call is written to the audit log as `agent.action`.
+No Docker anywhere.
+
+## Rules the code enforces (covered by tests)
+
+1. Skill labels are only **Self-declared**, **Evidence linked** or **Verified**. A resume mention, repository language, dependency or AI inference never verifies a skill. Verified needs a scored assessment that meets the rubric (5+ items, 70%+) or a Placement Officer's confirmation.
+2. GitHub: nothing is selected for the student. Ownership and `fork === false` are validated on the server for the picker, direct `owner/repo` submission and any GitHub link typed into a project. Repository contents are read only after the student confirms the selection.
+3. Eligibility uses published drive rules and officer-confirmed academic records. A missing record is "Needs confirmation". Preferred skills never filter anyone. A practice attempt never affects eligibility.
+4. Every query is scoped to the user's college (`tenantPlugin`). Officers cannot see another college's students, drives or resumes.
+5. AI is used for roadmap writing, JD skill suggestions and mock-interview questions/grading. It never decides eligibility or verification. Without a model key the roadmap is built from an offline template and the UI says so.
 
 ## Prerequisites
 
-- Node 20+ (built on Node 22) and npm 10+
-- MongoDB: a free **MongoDB Atlas** cluster, or a locally installed `mongod`
-- Tests need no database setup: `mongodb-memory-server` downloads a `mongod` binary on first run (~300 MB; it is cached in `.cache/` inside the repo).
+- Node 20+ and npm 10+
+- MongoDB: an Atlas cluster or a local `mongod`
+- Tests need no setup: `mongodb-memory-server` downloads a `mongod` binary on first run into `.cache/` (set `MONGOMS_MD5_CHECK=false` is already configured in `apps/api/vitest.config.ts`).
 
 ## Setup
 
@@ -30,73 +35,34 @@ Copy-Item .env.example .env   # then fill it in
 | --- | --- |
 | `MONGODB_URI` | Atlas connection string, or `mongodb://127.0.0.1:27017/praman` |
 | `JWT_SECRET` | any long random string (also derives the key that encrypts the GitHub token claim) |
-| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | from your GitHub OAuth app (below) |
-| `GITHUB_CALLBACK_URL` | `http://localhost:4000/api/auth/github/callback` |
-| `NVIDIA_API_KEY` / `NVIDIA_MODEL` | see below |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` / `GITHUB_CALLBACK_URL` | GitHub OAuth app, no scopes (public data only). Optional: without them students use manual projects |
+| `NVIDIA_API_KEY` / `NVIDIA_MODEL` | optional. Without a key the roadmap and JD suggestions use labelled offline templates |
 | `WEB_ORIGIN` / `API_PORT` | `http://localhost:3000` / `4000` |
-| `AI_CACHE_ONLY` | `true` = never call NVIDIA; use `LlmCache` + deterministic fixtures (demo safety) |
-| `VIVA_RETRY_MINUTES` | retry cooldown after a failed viva (default 60; use `0` to demo retries) |
-
-### GitHub OAuth app
-
-1. GitHub -> Settings -> Developer settings -> OAuth Apps -> **New OAuth App**.
-2. Homepage URL: `http://localhost:3000`. Authorization callback URL: `http://localhost:4000/api/auth/github/callback`.
-3. Copy the Client ID, generate a Client secret, put both in `.env`.
-4. No scopes are requested: Praman only reads **public** data.
-
-### NVIDIA NIM key
-
-Create a key at <https://build.nvidia.com>, put it in `NVIDIA_API_KEY`. Default model is
-`meta/llama-3.3-70b-instruct`; verify the id exists on build.nvidia.com and change `NVIDIA_MODEL` if not.
-Temperature is 0 and all output is validated with zod (one retry, then a clear error).
+| `AI_CACHE_ONLY` | `true` = never call NVIDIA, use cache and offline templates |
 
 ## Run
 
 ```powershell
-npm run seed          # idempotent; add `-- --reset` to drop and reseed
+npm run seed          # idempotent: only adds what is missing. `-- --reset` is the only way it drops data
 npm run dev           # API on :4000 and web on :3000
-npm test              # vitest (api + shared); no network
+npm test              # vitest (api + shared)
 npm run typecheck
-npm run lint
+npm run build -w @praman/web
 ```
 
-Staff accounts (password `demo1234`):
+The seed never runs automatically and never resets a database unless you pass `--reset`.
+Demo logins (password `demo1234`): `officer.a@demo.test`, `officer.b@demo.test`, and a brand-new student `student.a@demo.test` for walking through onboarding. Students can also register themselves on the login page.
 
-| Tenant | Officer | Mentor | Recruiter |
-| --- | --- | --- | --- |
-| Demo College A | `officer.a@demo.test` | `mentor.a@demo.test` | `recruiter.a@demo.test` |
-| Demo College B | `officer.b@demo.test` | `mentor.b@demo.test` | `recruiter.b@demo.test` |
+## Existing data
 
-Students log in with GitHub; the first GitHub login creates a student in Demo College A.
-
-## Demo script
-
-1. Log in with GitHub as the demo student -> tick consent -> **Import my repos**. Skills become `evidence_linked` with commit links.
-2. A forked repo (0 commits authored by you) is rejected: "Rejected: 0 commits authored by you."
-3. Click **Defend your repo** on a skill -> 5 code-grounded questions -> answer -> grades show quoted lines -> `passed_pending_review`.
-4. Log in as mentor/officer -> **Approvals** -> approve -> the skill is `verified` (green) and appears in the resume PDF.
-5. Officer -> **Rules**: edit CGPA/skill rule -> **Simulate** (flips + impact ratios, red flag < 0.8) -> **Publish** v2.
-6. Student -> **Drives**: "Not eligible: <failed rule>, rule v2" -> **Appeal** -> officer upholds in **Appeals** -> decision updated, original preserved.
-7. Officer -> **Audit**: **Verify chain** = valid -> **Tamper (demo)** -> Verify = broken at seq N.
-8. Officer dashboard heatmap; paste a JD in **JD profiler** and approve the extraction; recruiter searches a verified skill and sees evidence.
-9. Log in as `officer.b@demo.test`: tenant A data is not visible anywhere.
-
-10. Student -> **Apply** to a drive (only when eligible); officer -> **Drives** -> pipeline board: shortlist, interview, offer (CTC), joined. Recruiters leave feedback.
-11. Officer overview shows placement rate, verified-skill coverage, gap closure, shortlist-to-offer, time-to-shortlist and recruiter engagement. **Reports** exports the NAAC/NIRF style PDF and Excel. **Drives** exports a `.ics` calendar file.
-12. Student -> **Mock drive**: 30 aptitude questions (different for every student), a coding round that runs in a browser worker, and an AI interview. The report lists where marks were lost and feeds the **Skill gap** learning path. Officer -> **Mock drive**: bank, averages, weak topics, retake improvement; AI interview questions appear in **Approvals** for review.
-13. Officer -> **At-risk forecast**: batch placement estimate and students who may need support (CGPA, backlogs, verified coverage, mock score, evidence confidence; never gender or category). Send to **Approvals**; confirming assigns a mentor and gives the student a support plan. Nothing is shown to the student before that.
-14. A language GitHub reports without authored files becomes **Observed**. Linked skills show an evidence confidence breakdown and neutral "needs a closer look" prompts for unusual commit patterns; these never block verification.
-15. Officer -> **Company mail**: queue a simulated campaign, paste a company reply with a date, approve the slot in **Approvals** to create the drive (clashes are refused).
-16. Student -> verified skill -> **Create public proof**: a signed `/verify/<id>` page anyone can open (no login), plus QR codes on the resume PDF. **Privacy** has purposes, a full data export and account erasure.
-
-Set `AI_CACHE_ONLY=true` to run the whole script without NVIDIA (deterministic fixtures stand in for the model).
+The redesign is compatible with existing databases. Old students open the wizard at their first missing step. Skills they already had are carried over as Self-declared entries. Old collections (viva sessions, attestations, mail, credentials and so on) are left untouched but no longer used. Mentor and recruiter accounts remain in the database but can no longer sign in.
 
 ## Layout
 
 ```
-packages/shared   zod schemas, pure rules evaluator, fairness maths, canonical hash
-apps/api          Express + Mongoose (tenant plugin, audit chain, modules/*), NVIDIA gateway in src/ai
-apps/web          Next.js App Router UI (no API routes), Tailwind, TanStack Query
+packages/shared   pure logic: skill status, eligibility, shortlist, slots, resume extraction, roadmap template
+apps/api          Express + Mongoose (tenant plugin, decision history, modules/*), AI gateway in src/ai
+apps/web          Next.js App Router UI (wizard, student dashboard, officer pages)
 ```
 
-See `DECISIONS.md` for choices made where the spec was ambiguous.
+See `DECISIONS.md` for design choices and `ARCHITECTURE.md` for how the pieces fit.

@@ -1,8 +1,9 @@
 import { canonicalJson, sha256 } from "@praman/shared";
-import { Types } from "mongoose";
 import { AuditCounter, AuditLog } from "../../db/models";
 import { getTenantId } from "../../db/context";
 
+// The hash-chained decision history. It is kept as an internal record of who decided what;
+// there is no tamper demo or public audit page any more.
 export const GENESIS_HASH = "0".repeat(64);
 
 export function computeHash(
@@ -29,11 +30,7 @@ export function append(actor: string, action: string, payload: Record<string, un
   const tenantId = getTenantId();
   if (!tenantId) return Promise.reject(new Error("Tenant context required for audit.append"));
   const run = async () => {
-    const counter = await AuditCounter.findOneAndUpdate(
-      {},
-      { $inc: { seq: 1 } },
-      { upsert: true, new: true, setDefaultsOnInsert: true },
-    );
+    const counter = await AuditCounter.findOneAndUpdate({}, { $inc: { seq: 1 } }, { upsert: true, new: true, setDefaultsOnInsert: true });
     const seq = counter.seq;
     const prev = seq > 1 ? await AuditLog.findOne({ seq: seq - 1 }) : null;
     const prevHash = prev ? prev.hash : GENESIS_HASH;
@@ -56,27 +53,10 @@ export async function verifyChain(): Promise<{ valid: boolean; brokenAtSeq?: num
   let prevHash = GENESIS_HASH;
   let expectedSeq = 1;
   for (const e of entries) {
-    const ok =
-      e.seq === expectedSeq &&
-      e.prevHash === prevHash &&
-      e.hash === computeHash(prevHash, { ...e, tenantId, payload: e.payload });
+    const ok = e.seq === expectedSeq && e.prevHash === prevHash && e.hash === computeHash(prevHash, { ...e, tenantId, payload: e.payload });
     if (!ok) return { valid: false, brokenAtSeq: e.seq };
     prevHash = e.hash;
     expectedSeq++;
   }
   return { valid: true };
-}
-
-/** Demo only: edits an old entry payload straight in Mongo (bypassing hooks). */
-export async function tamperOldEntry(): Promise<{ seq: number } | null> {
-  const tenantId = getTenantId();
-  if (!tenantId) throw new Error("Tenant context required");
-  const second = await AuditLog.findOne().sort({ seq: 1 }).skip(1).lean();
-  const entry = second ?? (await AuditLog.findOne().sort({ seq: 1 }).lean());
-  if (!entry) return null;
-  await AuditLog.collection.updateOne(
-    { _id: entry._id, tenantId: new Types.ObjectId(tenantId) },
-    { $set: { payload: { ...(entry.payload as object), tampered: true } } },
-  );
-  return { seq: entry.seq };
 }

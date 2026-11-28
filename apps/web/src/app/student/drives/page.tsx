@@ -1,151 +1,157 @@
 "use client";
-import { useState } from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type Reason } from "@/lib/api";
-import { fmtDate } from "@/lib/utils";
+import { api, type SkillMatch, type StudentDrive } from "@/lib/api";
 import { useToast } from "@/components/providers";
-import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogTrigger,
-  Empty,
-  Loading,
-  Textarea,
-} from "@/components/ui/primitives";
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Empty, Loading, PageHeader, SkillBadge } from "@/components/ui/primitives";
+import { fmtDate, fmtDay } from "@/components/wizard";
 
-interface Application {
-  id: string;
-  driveId: string;
-  stage: string;
-  offer?: { ctc?: number; status?: string };
-}
+const VERDICT = {
+  eligible: { text: "You qualify", tone: "green" },
+  needs_confirmation: { text: "Needs confirmation", tone: "orange" },
+  not_eligible: { text: "Not eligible", tone: "red" },
+} as const;
+const STAGE: Record<string, string> = {
+  applied: "Applied. Waiting for the officer's shortlist",
+  shortlisted: "Shortlisted. Interview time coming soon",
+  interview_scheduled: "Interview scheduled",
+  rejected: "Not selected",
+  withdrawn: "Withdrawn",
+};
 
-const STAGE_FLOW = ["applied", "shortlisted", "interviewed", "offered", "joined"];
-
-function StageTracker({ app }: { app: Application }) {
-  const exited = ["rejected", "withdrawn"].includes(app.stage);
-  const at = STAGE_FLOW.indexOf(app.stage);
+function Matches({ title, items }: { title: string; items: SkillMatch[] }) {
+  if (!items.length) return null;
   return (
-    <div className="space-y-1.5">
-      <div className="flex gap-1">
-        {STAGE_FLOW.map((st, i) => (
-          <div key={st} className={`h-1.5 flex-1 rounded-full ${exited ? "bg-line" : i <= at ? "bg-seal" : "bg-line"}`} title={st} />
+    <div>
+      <p className="text-xs font-medium text-claim">{title}</p>
+      <ul className="mt-1 flex flex-wrap gap-1.5">
+        {items.map((m) => (
+          <li key={m.skill} className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs ${m.matched ? "border-seal/40 bg-seal-soft" : "border-line bg-white text-claim"}`}>
+            <span aria-hidden>{m.matched ? "✓" : "✗"}</span>
+            <span className="sr-only">{m.matched ? "Matched:" : "Missing:"}</span>
+            {m.skill}
+            {m.status && <SkillBadge status={m.status} />}
+          </li>
         ))}
-      </div>
-      <p className="text-sm">
-        {exited ? (
-          <span className="text-alarm">Application {app.stage}.</span>
-        ) : (
-          <>
-            Stage: <b>{app.stage}</b>
-            {app.offer?.ctc && <> - offer {app.offer.ctc} LPA</>}
-          </>
-        )}
-      </p>
+      </ul>
     </div>
   );
 }
 
-interface DriveRow {
-  drive: { id: string; company: string; roleTitle: string; date: string };
-  decision: { id: string; eligible: boolean; ruleVersion: number; reasons: Reason[]; overrideReason: string | null };
-  appeal: { id: string; status: "open" | "upheld" | "rejected"; officerNote?: string } | null;
+interface GapReport {
+  officerNote: string | null;
+  gaps: Array<{ skill: string; kind: "required" | "preferred"; state: "missing" | "self_declared"; fix: string }>;
+  records: string[];
 }
 
-function AppealDialog({ decisionId }: { decisionId: string }) {
-  const qc = useQueryClient();
-  const toast = useToast();
-  const [reason, setReason] = useState("");
-  const [open, setOpen] = useState(false);
-  const m = useMutation({
-    mutationFn: () => api("/appeals", { body: { decisionId, reason } }),
-    onSuccess: () => {
-      setOpen(false);
-      setReason("");
-      toast("Appeal filed", "success");
-      qc.invalidateQueries({ queryKey: ["my-drives"] });
-    },
-  });
+function GapReportBox({ applicationId }: { applicationId: string }) {
+  const q = useQuery({ queryKey: ["gap-report", applicationId], queryFn: () => api<GapReport>(`/me/applications/${applicationId}/gap-report`) });
+  if (!q.data) return <Loading />;
+  const r = q.data;
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="outline">Appeal</Button>
-      </DialogTrigger>
-      <DialogContent title="Appeal this decision">
-        <Textarea rows={4} placeholder="Why should this decision be reviewed? (min 5 characters)" value={reason} onChange={(e) => setReason(e.target.value)} />
-        <div className="mt-3 flex justify-end gap-2">
-          <DialogClose asChild>
-            <Button variant="outline">Cancel</Button>
-          </DialogClose>
-          <Button disabled={reason.trim().length < 5 || m.isPending} onClick={() => m.mutate()}>
-            Submit appeal
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <div className="space-y-2 rounded-lg border border-lapse/30 bg-lapse-soft p-3">
+      <p className="font-medium">Gap report: what to fix before the next drive</p>
+      {r.officerNote && <p>Officer note: {r.officerNote}</p>}
+      {r.gaps.length === 0 && r.records.length === 0 && <p className="text-claim">No skill gaps found against this drive. Ask your officer for feedback.</p>}
+      <ul className="space-y-1">
+        {r.gaps.map((g) => (
+          <li key={g.skill}>
+            <b>{g.skill}</b> <span className="text-claim">({g.kind}, {g.state === "missing" ? "missing" : "unproven"}).</span> {g.fix}
+          </li>
+        ))}
+        {r.records.map((m) => (
+          <li key={m}>{m}</li>
+        ))}
+      </ul>
+      <div className="flex gap-2">
+        <Button asChild variant="outline">
+          <Link href="/student/roadmap">Open my roadmap</Link>
+        </Button>
+        <Button asChild variant="outline">
+          <Link href="/student/skills">Take skill tests</Link>
+        </Button>
+      </div>
+    </div>
   );
 }
 
-export default function StudentDrives() {
+function DriveItem({ d }: { d: StudentDrive }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const q = useQuery({ queryKey: ["my-drives"], queryFn: () => api<{ drives: DriveRow[] }>("/me/drives") });
-  const apps = useQuery({ queryKey: ["my-applications"], queryFn: () => api<{ applications: Application[] }>("/me/applications") });
+  const e = d.eligibility;
   const apply = useMutation({
-    mutationFn: (driveId: string) => api("/me/applications", { body: { driveId } }),
+    mutationFn: () => api("/me/applications", { body: { driveId: d.id } }),
     onSuccess: () => {
-      toast("Applied. The placement officer will review your application.", "success");
-      qc.invalidateQueries({ queryKey: ["my-applications"] });
+      toast(`Applied to ${d.company}`, "success");
+      qc.invalidateQueries({ queryKey: ["my-drives"] });
     },
   });
-  if (q.isLoading) return <Loading />;
-  if (!q.data?.drives.length) return <Empty>No drives scheduled yet.</Empty>;
+  const v = VERDICT[e.verdict];
+  const blocked = e.verdict === "not_eligible" || !d.open;
+  return (
+    <Card>
+      <CardHeader className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <CardTitle>
+            {d.company} <span className="font-normal text-claim">· {d.roleTitle}</span>
+          </CardTitle>
+          <p className="text-sm text-claim">
+            Apply by <b className="text-ink">{fmtDay(d.deadline)}</b>
+            {!d.open && " (closed)"}
+          </p>
+        </div>
+        <Badge tone={v.tone}>{v.text}</Badge>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        <p>{e.summary}</p>
+        <Matches title="Required skills" items={e.required} />
+        <Matches title="Preferred skills (these never block you)" items={e.preferred} />
+        <ul className="space-y-1">
+          {e.reasons.map((r) => (
+            <li key={r.ruleId} className="flex gap-2">
+              <span aria-hidden>{r.status === "met" ? "✓" : r.status === "not_met" ? "✗" : "?"}</span>
+              <span>
+                <b>{r.label}.</b> <span className="text-claim">{r.message}</span>
+              </span>
+            </li>
+          ))}
+          {e.reasons.length === 0 && <li className="text-claim">This drive has no published requirements.</li>}
+        </ul>
+
+        {d.interviews.map((i) => (
+          <p key={i.id} className="rounded-lg bg-evid-soft p-2 text-evid">
+            Interview: <b>{fmtDate(i.start)}</b> to {new Date(i.end).toLocaleTimeString(undefined, { timeStyle: "short" })}
+            {i.interviewer && ` with ${i.interviewer}`}
+          </p>
+        ))}
+
+        {d.application && d.application.stage === "rejected" && <GapReportBox applicationId={d.application.id} />}
+
+        <div className="flex flex-wrap items-center gap-3">
+          {d.application ? (
+            <Badge tone="blue">{STAGE[d.application.stage] ?? d.application.stage}</Badge>
+          ) : (
+            <Button variant="seal" disabled={blocked || apply.isPending} onClick={() => apply.mutate()}>
+              {apply.isPending ? "Applying..." : e.verdict === "needs_confirmation" ? "Apply (officer will confirm records)" : "Apply"}
+            </Button>
+          )}
+          {!d.application && e.verdict === "not_eligible" && <span className="text-xs text-claim">Update your profile if you do have the missing skills.</span>}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+export default function DrivesPage() {
+  const q = useQuery({ queryKey: ["my-drives"], queryFn: () => api<{ drives: StudentDrive[] }>("/me/drives") });
+  const upcoming = (q.data?.drives ?? []).filter((d) => d.open || d.application);
   return (
     <>
-      {q.data.drives.map(({ drive, decision, appeal }) => (
-        <Card key={drive.id}>
-          <CardHeader className="flex flex-wrap items-center gap-2">
-            <CardTitle>
-              {drive.company} - {drive.roleTitle}
-            </CardTitle>
-            <span className="text-sm text-slate-500">{fmtDate(drive.date)}</span>
-            <Badge tone={decision.eligible ? "green" : "red"}>{decision.eligible ? "Eligible" : "Not eligible"}</Badge>
-            <Badge>rule v{decision.ruleVersion}</Badge>
-            {decision.overrideReason && <Badge tone="blue">{decision.overrideReason.replace("_", " ")}</Badge>}
-          </CardHeader>
-          <CardContent className="space-y-2 text-sm">
-            <ul className="space-y-1">
-              {decision.reasons.map((r) => (
-                <li key={r.ruleId} className={r.passed ? "text-green-700" : "font-medium text-red-700"}>
-                  {r.passed ? "✓" : "✗"} {r.message}
-                </li>
-              ))}
-            </ul>
-            {appeal && (
-              <p className="text-slate-600">
-                Appeal: <b>{appeal.status}</b>
-                {appeal.officerNote && ` - ${appeal.officerNote}`}
-              </p>
-            )}
-            {!decision.eligible && appeal?.status !== "open" && <AppealDialog decisionId={decision.id} />}
-            {(() => {
-              const mine = apps.data?.applications.find((a) => a.driveId === drive.id);
-              if (mine) return <StageTracker app={mine} />;
-              return decision.eligible ? (
-                <Button variant="seal" disabled={apply.isPending} onClick={() => apply.mutate(drive.id)}>
-                  Apply to this drive
-                </Button>
-              ) : null;
-            })()}
-          </CardContent>
-        </Card>
+      <PageHeader title="Placement drives" hint="Upcoming drives at your college, which requirements you meet and why. Practice results never decide eligibility." />
+      {q.isLoading && <Loading />}
+      {q.data && upcoming.length === 0 && <Empty>No upcoming drives right now. Your Placement Officer publishes them here.</Empty>}
+      {upcoming.map((d) => (
+        <DriveItem key={d.id} d={d} />
       ))}
     </>
   );

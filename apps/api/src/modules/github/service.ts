@@ -1,250 +1,161 @@
-import { Types } from "mongoose";
-import { CI_PATH, TEST_PATH, coherenceFlags, computeConfidence, sha256, type CoherenceFlag } from "@praman/shared";
-import { Evidence, Skill, StudentSkill, User } from "../../db/models";
-import { append } from "../audit/audit";
-import { linkEvidence, observeSkill } from "../skills/stateMachine";
+import { SKILL_CATALOG, canonicalLabel, normSkill } from "@praman/shared";
 import { AppError } from "../../util/errors";
-import { MANIFEST_NAMES, detectFromManifest, detectFromPath, isIgnoredPath } from "./mapping";
 import type { OctokitLike } from "./octokit";
 
-const MAX_REPOS = 10;
-const MAX_TREE_FILES = 400;
-const MAX_MANIFESTS = 5;
-const MAX_FILES_PER_SKILL = 3;
-
-export interface RepoResult {
+export interface RepoRef {
+  owner: string;
   repo: string;
-  accepted: boolean;
-  message: string;
-  authoredCommits: number;
-  skills: string[];
-  observed?: string[];
-  flags?: string[];
 }
 
-interface FileHit {
-  path: string;
-  blobSha: string;
+/** Accepts "owner/repo" or any github.com URL that points at a repository. */
+export function parseRepoRef(input: string): RepoRef | null {
+  const s = input.trim();
+  const url = s.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?(?:[/?#].*)?$/i);
+  if (url) return { owner: url[1], repo: url[2] };
+  const short = s.match(/^([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)$/);
+  if (short && !s.includes("://")) return { owner: short[1], repo: short[2].replace(/\.git$/i, "") };
+  return null;
 }
 
-/** Plain-words reason for a per-repo GitHub failure. */
-export function describeGithubError(err: unknown): string {
-  const status = (err as { status?: number }).status;
-  if (status === 409) return "Skipped: this repository is empty (no commits yet).";
-  if (status === 403 || status === 429) return "Skipped: GitHub rate limit reached. Try again in a few minutes.";
-  if (status === 404) return "Skipped: GitHub could not find this repository.";
-  return `Skipped: GitHub could not read this repository${status ? ` (HTTP ${status})` : ""}.`;
+export const isGithubUrl = (s: string): boolean => /^(?:https?:\/\/)?(?:www\.)?github\.com\//i.test(s.trim());
+
+/** The only metadata the picker needs. */
+export interface RepoSummary {
+  id: number;
+  name: string;
+  fullName: string;
+  description: string | null;
+  language: string | null;
+  url: string;
+  pushedAt: string | null;
 }
 
-export async function importRepos(octokit: OctokitLike, userId: string): Promise<{
-  repos: RepoResult[];
-  skillsLinked: number;
-  skillsObserved: number;
-  evidenceRows: number;
-}> {
-  const user = await User.findById(userId);
-  if (!user) throw new AppError(404, "not_found", "User not found");
-  if (!user.consentAt || user.consentRevokedAt) {
-    throw new AppError(403, "consent_required", "Give consent before importing from GitHub");
-  }
-  if (!user.githubLogin) throw new AppError(400, "no_github", "No GitHub account linked");
-  const login = user.githubLogin;
+interface RawRepo {
+  id: number;
+  name: string;
+  full_name: string;
+  description?: string | null;
+  language?: string | null;
+  html_url: string;
+  pushed_at?: string | null;
+  fork?: boolean;
+  owner?: { login?: string } | null;
+}
 
-  const catalog = await Skill.find().lean();
-  const skillByLabel = new Map(catalog.map((s) => [s.label, s._id as Types.ObjectId]));
+const summarise = (r: RawRepo): RepoSummary => ({
+  id: r.id,
+  name: r.name,
+  fullName: r.full_name,
+  description: r.description ?? null,
+  language: r.language ?? null,
+  url: r.html_url,
+  pushedAt: r.pushed_at ?? null,
+});
 
-  const { data: allRepos } = await octokit.repos.listForUser({
-    username: login,
-    sort: "pushed",
-    direction: "desc",
-    per_page: 30,
+const PER_PAGE = 30;
+
+/**
+ * One page of repositories owned by the connected account. Forks are dropped using GitHub's own `fork`
+ * field and ownership is re-checked, so the picker can never offer a fork or someone else's repo.
+ */
+export async function listOwnedRepos(octokit: OctokitLike, login: string, page: number) {
+  const res = await octokit.repos.listForAuthenticatedUser({
+    affiliation: "owner",
+    sort: "updated",
+    per_page: PER_PAGE,
+    page,
   });
-  const repos = allRepos.filter((r) => !r.archived).slice(0, MAX_REPOS);
+  const raw = res.data as unknown as RawRepo[];
+  const repos = raw.filter((r) => r.fork === false && r.owner?.login?.toLowerCase() === login.toLowerCase()).map(summarise);
+  return { repos, page, hasMore: raw.length >= PER_PAGE };
+}
 
-  const results: RepoResult[] = [];
-  const linkedSkillIds = new Set<string>();
-  const observedSkillIds = new Set<string>();
-  let evidenceRows = 0;
-  // Per-skill evidence aggregate across accepted repos -> confidence
-  const agg = new Map<string, { commits: number; files: number; repos: Set<string>; last: number; tests: boolean; ci: boolean; flagSets: CoherenceFlag[][] }>();
+export interface AnalysedRepo {
+  fullName: string;
+  url: string;
+  description: string | null;
+  language: string | null;
+  languages: string[];
+  dependencies: string[];
+  topics: string[];
+  stars: number;
+  pushedAt: Date | null;
+  detectedSkills: string[];
+}
 
-  for (const repo of repos) {
-    const owner = repo.owner.login;
-    const name = repo.name;
-    const repoUrl = repo.html_url;
+/** Dependency names we can map to a catalog skill. Detection only suggests; it never verifies. */
+const DEP_SKILLS: Record<string, string> = {
+  express: "Express", react: "React", next: "Next.js", vue: "Vue", "@angular/core": "Angular", mongoose: "MongoDB", mongodb: "MongoDB",
+  pg: "PostgreSQL", mysql: "MySQL", mysql2: "MySQL", redis: "Redis", ioredis: "Redis", sqlite3: "SQLite", "better-sqlite3": "SQLite",
+  typescript: "TypeScript", jest: "Testing", vitest: "Testing", mocha: "Testing", pytest: "Testing", tailwindcss: "Tailwind CSS",
+  django: "Django", flask: "Flask", fastapi: "FastAPI", pandas: "Pandas", tensorflow: "TensorFlow", torch: "PyTorch", "spring-boot": "Spring Boot",
+};
+
+/**
+ * Validates a repository against the connected account, independent of whatever the client says,
+ * and only then reads its contents. Throws a typed error for forks, foreign repos and missing repos.
+ */
+export async function validateAndAnalyse(octokit: OctokitLike, login: string, ref: RepoRef): Promise<AnalysedRepo> {
+  let data: RawRepo & { topics?: string[]; stargazers_count?: number };
+  try {
+    data = (await octokit.repos.get({ owner: ref.owner, repo: ref.repo })).data as unknown as typeof data;
+  } catch (e) {
+    const status = (e as { status?: number }).status;
+    if (status === 404) throw new AppError(404, "repo_not_found", `${ref.owner}/${ref.repo} was not found or is private`);
+    throw new AppError(502, "github_unavailable", "GitHub could not be reached. You can still add this project manually.");
+  }
+  if (data.owner?.login?.toLowerCase() !== login.toLowerCase()) {
+    throw new AppError(403, "repo_not_owned", `${data.full_name} belongs to ${data.owner?.login ?? "someone else"}, not to your connected GitHub account`);
+  }
+  if (data.fork !== false) {
+    throw new AppError(422, "repo_is_fork", `${data.full_name} is a fork. Only repositories you created can be added`);
+  }
+
+  // Contents are read only now that the selection is validated and confirmed.
+  const owner = data.owner.login;
+  const repo = data.name;
+  let languages: string[] = [];
+  try {
+    const l = (await octokit.repos.listLanguages({ owner, repo })).data as Record<string, number>;
+    languages = Object.entries(l).sort((a, b) => b[1] - a[1]).map(([k]) => k).slice(0, 6);
+  } catch {
+    /* optional */
+  }
+  const deps = new Set<string>();
+  for (const file of ["package.json", "requirements.txt"]) {
     try {
-
-    // Only commits authored by the student count.
-    const { data: commits } = await octokit.repos.listCommits({
-      owner,
-      repo: name,
-      author: login,
-      per_page: 100,
-    });
-    const authored = commits.length;
-    if (authored === 0) {
-      results.push({
-        repo: repoUrl,
-        accepted: false,
-        message: "Rejected: 0 commits authored by you.",
-        authoredCommits: 0,
-        skills: [],
-      });
-      continue;
-    }
-
-    const commitDates = commits.map((c) => (c as { commit?: { author?: { date?: string } } }).commit?.author?.date);
-    const lastCommit = Math.max(0, ...commitDates.map((d) => (d ? new Date(d).getTime() : 0)));
-    const branch = repo.default_branch ?? "main";
-    const { data: tree } = await octokit.git.getTree({
-      owner,
-      repo: name,
-      tree_sha: branch,
-      recursive: "true",
-    });
-    const blobs = tree.tree
-      .filter((t) => t.type === "blob" && t.path && !isIgnoredPath(t.path))
-      .slice(0, MAX_TREE_FILES);
-
-    const hasTests = blobs.some((b) => TEST_PATH.test(b.path!));
-    const hasCI = blobs.some((b) => CI_PATH.test(b.path!));
-    const flags = coherenceFlags({ commitDates, fileCount: blobs.length, commitCount: authored });
-
-    // label -> files that evidence it
-    const hits = new Map<string, FileHit[]>();
-    const addHit = (label: string, f: FileHit) => {
-      const list = hits.get(label) ?? [];
-      if (!list.some((x) => x.path === f.path)) list.push(f);
-      hits.set(label, list);
-    };
-
-    for (const b of blobs) {
-      const hit = { path: b.path!, blobSha: b.sha ?? "" };
-      for (const label of detectFromPath(b.path!)) addHit(label, hit);
-    }
-
-    const manifests = blobs
-      .filter((b) => MANIFEST_NAMES.includes(b.path!.split("/").pop() ?? ""))
-      .slice(0, MAX_MANIFESTS);
-    for (const m of manifests) {
-      try {
-        const { data } = await octokit.repos.getContent({ owner, repo: name, path: m.path!, ref: branch });
-        if (!Array.isArray(data) && data.type === "file" && "content" in data) {
-          const text = Buffer.from(data.content, "base64").toString("utf8");
-          for (const label of detectFromManifest(m.path!, text)) {
-            addHit(label, { path: m.path!, blobSha: m.sha ?? "" });
-          }
+      const res = (await octokit.repos.getContent({ owner, repo, path: file })).data as unknown as { content?: string };
+      const text = Buffer.from(res.content ?? "", "base64").toString("utf8");
+      if (file === "package.json") {
+        const j = JSON.parse(text) as { dependencies?: object; devDependencies?: object };
+        for (const k of Object.keys({ ...j.dependencies, ...j.devDependencies })) deps.add(k);
+      } else {
+        for (const line of text.split("\n")) {
+          const name = line.split(/[=<>~![;#\s]/)[0]?.trim().toLowerCase();
+          if (name) deps.add(name);
         }
-      } catch {
-        /* unreadable manifest: skip */
-      }
-    }
-
-    const repoSkills: string[] = [];
-    for (const [label, files] of hits) {
-      const skillId = skillByLabel.get(label);
-      if (!skillId) continue; // not in catalog
-      const ss = await linkEvidence(new Types.ObjectId(userId), skillId);
-      linkedSkillIds.add(String(skillId));
-      repoSkills.push(label);
-      const a = agg.get(String(skillId)) ?? { commits: 0, files: 0, repos: new Set<string>(), last: 0, tests: false, ci: false, flagSets: [] };
-      a.commits += authored;
-      a.files += files.length;
-      a.repos.add(repoUrl);
-      a.last = Math.max(a.last, lastCommit);
-      a.tests ||= hasTests;
-      a.ci ||= hasCI;
-      a.flagSets.push(flags);
-      agg.set(String(skillId), a);
-
-      for (const f of files.slice(0, MAX_FILES_PER_SKILL)) {
-        // Latest commit authored by the student that touched this file.
-        const { data: fileCommits } = await octokit.repos.listCommits({
-          owner,
-          repo: name,
-          path: f.path,
-          author: login,
-          per_page: 1,
-        });
-        const sha = fileCommits[0]?.sha;
-        if (!sha) continue;
-        await Evidence.updateOne(
-          { studentSkillId: ss._id, repoUrl, filePath: f.path },
-          {
-            $set: {
-              userId: new Types.ObjectId(userId),
-              type: "github_file",
-              commitSha: sha,
-              contentHash: sha256(`${f.path}:${f.blobSha}`),
-              authoredCommitCount: authored,
-            },
-          },
-          { upsert: true },
-        );
-        evidenceRows++;
-      }
-    }
-
-    // Observed: GitHub reports a catalog language in this repo, but no authored file evidence exists for it.
-    const observed: string[] = [];
-    try {
-      const { data: langs } = await octokit.repos.listLanguages({ owner, repo: name });
-      for (const lang of Object.keys(langs ?? {})) {
-        const skillId = skillByLabel.get(lang);
-        if (!skillId || hits.has(lang) || linkedSkillIds.has(String(skillId))) continue;
-        await observeSkill(new Types.ObjectId(userId), skillId);
-        observedSkillIds.add(String(skillId));
-        observed.push(lang);
       }
     } catch {
-      /* languages are optional context: ignore failures */
-    }
-
-    results.push({
-      repo: repoUrl,
-      accepted: true,
-      message: `Accepted: ${authored} commit(s) authored by you.`,
-      authoredCommits: authored,
-      skills: repoSkills,
-      observed,
-      flags: flags.map((f) => f.label),
-    });
-    } catch (err) {
-      // One unreadable repo (empty, blocked, rate limited) must never fail the whole import.
-      results.push({ repo: repoUrl, accepted: false, message: describeGithubError(err), authoredCommits: 0, skills: [] });
+      /* file missing or unreadable */
     }
   }
-
-  // Confidence per linked skill. A flag only counts when EVERY evidencing repo shows it.
-  for (const [skillId, a] of agg) {
-    const common = a.flagSets[0]?.filter((f) => a.flagSets.every((set) => set.some((x) => x.code === f.code))) ?? [];
-    const c = computeConfidence({
-      authoredCommits: a.commits,
-      evidenceFiles: a.files,
-      repoCount: a.repos.size,
-      lastCommitAt: a.last ? new Date(a.last) : null,
-      hasTests: a.tests,
-      hasCI: a.ci,
-      flags: common,
-    });
-    await StudentSkill.updateOne(
-      { userId: new Types.ObjectId(userId), skillId: new Types.ObjectId(skillId) },
-      { $set: { confidence: c.score, confidenceFactors: c.factors, coherenceFlags: c.flags } },
-    );
+  const detected = new Set<string>();
+  for (const l of languages) {
+    const label = canonicalLabel(l);
+    if (SKILL_CATALOG.some((c) => normSkill(c.label) === normSkill(label))) detected.add(label);
   }
+  for (const d of deps) if (DEP_SKILLS[d.toLowerCase()]) detected.add(DEP_SKILLS[d.toLowerCase()]);
 
-  // Counts only: never code content.
-  await append(userId, "github.import", {
-    reposScanned: repos.length,
-    reposAccepted: results.filter((r) => r.accepted).length,
-    reposRejected: results.filter((r) => !r.accepted).length,
-    skillsLinked: linkedSkillIds.size,
-    skillsObserved: observedSkillIds.size,
-    evidenceRows,
-  });
-  return { repos: results, skillsLinked: linkedSkillIds.size, skillsObserved: observedSkillIds.size, evidenceRows };
-}
-
-export async function countUserSkills(userId: string) {
-  return StudentSkill.countDocuments({ userId: new Types.ObjectId(userId) });
+  return {
+    fullName: data.full_name,
+    url: data.html_url,
+    description: data.description ?? null,
+    language: data.language ?? null,
+    languages,
+    dependencies: [...deps].slice(0, 40),
+    topics: data.topics ?? [],
+    stars: data.stargazers_count ?? 0,
+    pushedAt: data.pushed_at ? new Date(data.pushed_at) : null,
+    detectedSkills: [...detected],
+  };
 }

@@ -9,7 +9,8 @@ import {
   selectQuestions,
   type MockReport,
 } from "@praman/shared";
-import { ApprovalItem, MockAttempt, MockQuestion, Skill, TargetRole, User } from "../../db/models";
+import { MockAttempt, MockQuestion, Skill, TargetRole, User } from "../../db/models";
+import { ensureProfile } from "../profile/service";
 import { requireAuth } from "../../middleware/auth";
 import { requireRole } from "../../middleware/rbac";
 import { AppError, notFound, parseObjectId } from "../../util/errors";
@@ -18,7 +19,7 @@ import { generateJson } from "../../ai/nvidia";
 import { mockGradePrompt, mockQuestionsPrompt } from "../../ai/prompts";
 
 /**
- * Mock Drive: practice only. Results are never used for eligibility or skill verification.
+ * Practice assessments. A practice attempt never affects drive eligibility. Results feed the roadmap and, when a topic meets the published rubric, the "Verified" skill label.
  * Round 1 aptitude (server scored), Round 2 machine test (tests run in the student's browser worker,
  * self-reported, clamped to the real test count), Round 3 interview (AI questions + AI grading).
  */
@@ -75,11 +76,11 @@ async function view(a: InstanceType<typeof MockAttempt>) {
 
 // ---- student ----
 mockRouter.post("/mock/start", requireRole("student"), async (req, res) => {
-  const body = z.object({ roleId: z.string().optional() }).parse(req.body ?? {});
   const uid = req.user!.id;
   const me = await User.findById(uid).lean();
-  const roleId = body.roleId ?? (me?.targetRoleId ? String(me.targetRoleId) : undefined);
-  const role = roleId ? await TargetRole.findById(parseObjectId(roleId, "Role")).lean() : null;
+  const roleTitle = me?.targetRole ?? "General";
+  const escaped = roleTitle.replace(/[.*+?^${}()|[\]\\]/g, (c) => `\\${c}`);
+  const role = me?.targetRole ? await TargetRole.findOne({ title: new RegExp(`^${escaped}$`, "i") }).lean() : null;
 
   const [apt, mach] = await Promise.all([
     MockQuestion.find({ kind: "aptitude", status: "approved" }).lean(),
@@ -90,7 +91,7 @@ mockRouter.post("/mock/start", requireRole("student"), async (req, res) => {
   const a = await MockAttempt.create({
     userId: new Types.ObjectId(uid),
     roleId: role?._id,
-    roleTitle: role?.title ?? "General",
+    roleTitle,
     attemptNo,
     aptitudeIds: selectQuestions(apt, APTITUDE_COUNT, uid, attemptNo, "apt").map((q) => q._id),
     machineIds: selectQuestions(mach, MACHINE_COUNT, uid, attemptNo, "mach").map((q) => q._id),
@@ -157,21 +158,17 @@ mockRouter.post("/mock/attempts/:id/interview/start", requireRole("student"), as
   const a = await ownAttempt(req.user!.id, req.params.id);
   if (a.status === "completed") throw new AppError(409, "completed", "This attempt is already complete");
   if (!a.interview?.questions?.length) {
+    const profile = await ensureProfile(req.user!.id);
     const role = a.roleId ? await TargetRole.findById(a.roleId).lean() : null;
-    const skills = role ? (await Skill.find({ _id: { $in: role.requiredSkillIds } }).lean()).map((s) => s.label) : [];
+    const roleSkills = role ? (await Skill.find({ _id: { $in: role.requiredSkillIds } }).lean()).map((s) => s.label) : [];
+    const skills = [...new Set([...profile.skills.map((s) => s.name), ...roleSkills])].slice(0, 8);
     const ai = await generateJson("mock_questions", mockQuestionsPrompt(a.roleTitle ?? "General", skills), questionSchema, {
       roleTitle: a.roleTitle ?? "General",
       skillLabels: skills,
     });
     const qs = ai.data.questions.slice(0, INTERVIEW_COUNT);
-    a.set("interview", { questions: qs, answers: [], grades: [], reviewStatus: "pending" });
+    a.set("interview", { questions: qs, answers: [], grades: [] });
     await a.save();
-    const me = await User.findById(req.user!.id).lean();
-    await ApprovalItem.create({
-      kind: "interview_questions",
-      refId: a._id,
-      payload: { studentName: me?.name, roleTitle: a.roleTitle, questions: qs, model: ai.model },
-    });
     await append(req.user!.id, "mock.interview_generated", { attemptId: String(a._id), model: ai.model, promptHash: ai.promptHash });
   }
   res.json({ questions: a.interview!.questions });
@@ -219,72 +216,24 @@ mockRouter.post("/mock/attempts/:id/interview", requireRole("student"), async (r
   res.json({ report });
 });
 
-// ---- officer: question bank + class-level reports ----
-const officer = requireRole("officer");
-
-mockRouter.get("/mock/bank", officer, async (_req, res) => {
-  const items = await MockQuestion.find().sort({ kind: 1, topic: 1, createdAt: 1 }).lean();
-  res.json({ items, counts: { aptitude: items.filter((q) => q.kind === "aptitude").length, machine: items.filter((q) => q.kind === "machine").length } });
-});
-
-const bankSchema = z.object({
-  topic: z.string().min(1).max(40),
-  text: z.string().min(5).max(500),
-  options: z.array(z.string().min(1).max(200)).length(4),
-  answerIndex: z.number().int().min(0).max(3),
-});
-
-mockRouter.post("/mock/bank", officer, async (req, res) => {
-  const body = bankSchema.parse(req.body);
-  const q = await MockQuestion.create({ kind: "aptitude", ...body, status: "approved" });
-  await append(req.user!.id, "mock.bank_added", { questionId: String(q._id), topic: body.topic });
-  res.status(201).json({ question: q });
-});
-
-mockRouter.patch("/mock/bank/:id", officer, async (req, res) => {
-  const { status } = z.object({ status: z.enum(["approved", "pending"]) }).parse(req.body);
-  const q = await MockQuestion.findById(parseObjectId(req.params.id, "Question"));
-  if (!q) throw notFound("Question");
-  q.status = status;
-  await q.save();
-  await append(req.user!.id, "mock.bank_status", { questionId: String(q._id), status });
-  res.json({ question: q });
-});
-
-mockRouter.get("/mock/reports", officer, async (_req, res) => {
-  const attempts = await MockAttempt.find({ status: "completed" }).lean();
-  const users = await User.find({ _id: { $in: attempts.map((a) => a.userId) } }).select("name branch").lean();
-  const name = new Map(users.map((u) => [String(u._id), u]));
-  const reports = attempts.map((a) => ({ a, r: a.report as MockReport }));
-
-  const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((s, x) => s + x, 0) / xs.length) * 10) / 10 : null);
-  const roundAvg = (k: "aptitude" | "machine" | "interview") =>
-    avg(reports.filter((x) => x.r.rounds[k]).map((x) => (x.r.rounds[k]!.score / x.r.rounds[k]!.total) * 100));
-
-  const topics = new Map<string, number>();
-  for (const { r } of reports) for (const t of r.weakTopics) topics.set(t, (topics.get(t) ?? 0) + 1);
-
-  // latest attempt per student -> who needs help; first vs latest -> improvement
-  const byStudent = new Map<string, typeof reports>();
-  for (const x of reports) {
-    const k = String(x.a.userId);
-    byStudent.set(k, [...(byStudent.get(k) ?? []), x].sort((p, q) => p.a.attemptNo - q.a.attemptNo));
-  }
-  const needsHelp = [...byStudent.entries()]
-    .map(([id, list]) => ({ id, name: name.get(id)?.name ?? "Student", branch: name.get(id)?.branch ?? "", percent: list[list.length - 1].r.percent, weakTopics: list[list.length - 1].r.weakTopics }))
-    .filter((s) => s.percent < 45)
-    .sort((p, q) => p.percent - q.percent)
-    .slice(0, 20);
-  const improvement = [...byStudent.entries()]
-    .filter(([, list]) => list.length >= 2)
-    .map(([id, list]) => ({ id, name: name.get(id)?.name ?? "Student", first: list[0].r.percent, latest: list[list.length - 1].r.percent }));
-
+/** Weak topics and one concrete next practice task from the latest completed attempt. */
+mockRouter.get("/me/practice", requireRole("student"), async (req, res) => {
+  const latest = await MockAttempt.findOne({ userId: new Types.ObjectId(req.user!.id), status: "completed" }).sort({ completedAt: -1 }).lean();
+  const report = latest?.report as MockReport | undefined;
+  if (!latest || !report) return res.json({ latest: null });
+  const topic = report.weakTopics[0];
   res.json({
-    attempts: reports.length,
-    students: byStudent.size,
-    averages: { aptitude: roundAvg("aptitude"), machine: roundAvg("machine"), interview: roundAvg("interview"), overall: avg(reports.map((x) => x.r.percent)) },
-    topWeakTopics: [...topics.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([topic, students]) => ({ topic, students })),
-    needsHelp,
-    improvement,
+    latest: {
+      attemptId: latest._id,
+      attemptNo: latest.attemptNo,
+      percent: report.percent,
+      rounds: report.rounds,
+      weakTopics: report.weakTopics,
+      feedbackLabel: "AI-generated interview feedback. Practice only: it is never used to decide drive eligibility.",
+      feedback: report.feedback,
+      nextTask: topic
+        ? `Practise ${topic}: solve 10 questions on it, note each mistake, then retake a mock attempt.`
+        : "Strong result. Take another attempt for a fresh question set.",
+    },
   });
 });

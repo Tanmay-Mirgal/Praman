@@ -64,41 +64,9 @@ export const Badge = ({ className, tone, ...p }: React.HTMLAttributes<HTMLSpanEl
   <span className={cn(badgeVariants({ tone }), className)} {...p} />
 );
 
-type State = "claimed" | "observed" | "evidence_linked" | "verified" | "expired";
-const STATE_TONE = { claimed: "gray", observed: "gray", evidence_linked: "blue", verified: "green", expired: "orange" } as const;
-const STATE_LABEL: Record<State, string> = {
-  claimed: "Claimed",
-  observed: "Observed",
-  evidence_linked: "Evidence linked",
-  verified: "Verified",
-  expired: "Expired",
-};
-export const StateBadge = ({ state }: { state: State }) => <Badge tone={STATE_TONE[state]}>{STATE_LABEL[state]}</Badge>;
-
-/** The evidence ladder: four rungs, filled up to the skill's current state. */
-export function Ladder({ state }: { state: State }) {
-  const reached = { claimed: 0, observed: 1, evidence_linked: 2, verified: 3, expired: 3 }[state];
-  const rungs = [
-    { name: "Claimed", on: "bg-claim" },
-    { name: "Observed", on: "bg-claim" },
-    { name: "Evidence linked", on: "bg-evid" },
-    { name: "Verified", on: state === "expired" ? "bg-lapse" : "bg-seal" },
-  ];
-  return (
-    <div className="w-64 max-w-full" role="img" aria-label={`Skill state: ${STATE_LABEL[state]}`}>
-      <div className="flex gap-1">
-        {rungs.map((r, i) => (
-          <div key={r.name} className={cn("h-1.5 flex-1 rounded-full", i <= reached ? r.on : "bg-line")} />
-        ))}
-      </div>
-      <div className="mt-1 flex justify-between text-[11px] text-claim">
-        {rungs.map((r) => (
-          <span key={r.name}>{r.name === "Evidence linked" ? "Linked" : r.name}</span>
-        ))}
-      </div>
-    </div>
-  );
-}
+const STATUS_TONE = { self_declared: "gray", evidence_linked: "blue", verified: "green" } as const;
+const STATUS_TEXT = { self_declared: "Unverified", evidence_linked: "In Progress", verified: "Verified" } as const;
+export const SkillBadge = ({ status }: { status: keyof typeof STATUS_TONE }) => <Badge tone={STATUS_TONE[status]}>{STATUS_TEXT[status]}</Badge>;
 
 // ---- Stat tile ----
 export function Stat({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) {
@@ -121,38 +89,6 @@ export function PageHeader({ title, hint, children }: { title: string; hint?: st
       </div>
       {children}
     </div>
-  );
-}
-
-/** A real sequence (consent -> import -> defend), so numbered steps are honest here. */
-export function Journey({ steps }: { steps: Array<{ title: string; hint: string; done: boolean }> }) {
-  const current = steps.findIndex((s) => !s.done);
-  return (
-    <ol className="grid gap-3 sm:grid-cols-3">
-      {steps.map((s, i) => {
-        const active = i === current;
-        return (
-          <li
-            key={s.title}
-            className={cn("flex gap-3 rounded-xl border p-4", active ? "border-ink bg-white" : "border-line bg-white/60")}
-            aria-current={active ? "step" : undefined}
-          >
-            <span
-              className={cn(
-                "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold",
-                s.done ? "bg-seal text-white" : active ? "bg-ink text-white" : "bg-claim-soft text-claim",
-              )}
-            >
-              {s.done ? "✓" : i + 1}
-            </span>
-            <div>
-              <p className="font-medium">{s.title}</p>
-              <p className="text-sm text-claim">{s.hint}</p>
-            </div>
-          </li>
-        );
-      })}
-    </ol>
   );
 }
 
@@ -215,9 +151,14 @@ export const Select = ({ className, ...p }: React.SelectHTMLAttributes<HTMLSelec
 export const Empty = ({ children }: { children: React.ReactNode }) => (
   <p className="rounded-lg border border-dashed border-line bg-white/60 p-5 text-center text-sm text-claim">{children}</p>
 );
-export const Loading = () => (
-  <div className="space-y-2 p-1" aria-busy="true" aria-label="Loading">
-    <div className="h-4 w-1/3 animate-pulse rounded bg-claim-soft" />
-    <div className="h-4 w-2/3 animate-pulse rounded bg-claim-soft" />
+/** The one loader used everywhere: a spinner with a title and an optional line of detail. */
+export const Loader = ({ title = "Loading...", sub, compact }: { title?: string; sub?: string; compact?: boolean }) => (
+  <div role="status" aria-live="polite" className={compact ? "flex items-center gap-3 rounded-lg border border-line bg-white p-3 text-sm" : "flex flex-col items-center gap-3 rounded-xl border border-line bg-white p-8 text-center"}>
+    <span aria-hidden className={`${compact ? "h-5 w-5" : "h-9 w-9"} shrink-0 animate-spin rounded-full border-[3px] border-line border-t-seal`} />
+    <span>
+      <b className="block">{title}</b>
+      {sub && <span className="mt-0.5 block text-sm text-claim">{sub}</span>}
+    </span>
   </div>
 );
+export const Loading = () => <Loader title="Loading..." />;

@@ -1,24 +1,18 @@
 import bcrypt from "bcryptjs";
-import mongoose, { Types } from "mongoose";
+import mongoose from "mongoose";
 import { pathToFileURL } from "node:url";
-import type { UserRole } from "@praman/shared";
+import { SKILL_CATALOG, TARGET_ROLES, buildLedger, buildTemplateRoadmap, canonicalLabel, categoryOf, profileFingerprint, type UserRole } from "@praman/shared";
 import { connectDb } from "../db/connect";
 import { runWithTenant } from "../db/context";
-import {
-  Attestation,
-  Drive,
-  Evidence,
-  Jd,
-  RuleSet,
-  Skill,
-  StudentSkill,
-  Tenant,
-  TargetRole,
-  User,
-} from "../db/models";
+import { Application, Drive, MockQuestion, Profile, Roadmap, Skill, TargetRole, Tenant, User } from "../db/models";
 import { append } from "../modules/audit/audit";
-import { SAMPLE_JDS, SKILL_CATALOG, TARGET_ROLES } from "./catalog";
-import { seedExtras } from "./extras";
+import { buildRoadmapContext } from "../modules/roadmap/router";
+import { APTITUDE, MACHINE } from "./mockBank";
+
+/**
+ * Idempotent: running it again only adds what is missing. It never drops data unless `--reset` is passed explicitly,
+ * and it never touches real students (synthetic rows are flagged `isSynthetic`).
+ */
 
 export interface SeedOptions {
   studentsPerTenant?: number;
@@ -26,7 +20,7 @@ export interface SeedOptions {
   log?: (msg: string) => void;
 }
 
-export interface StaffCredential {
+export interface Credential {
   tenant: string;
   role: UserRole;
   email: string;
@@ -38,196 +32,114 @@ const TENANTS = [
   { name: "Demo College A", suffix: "a" },
   { name: "Demo College B", suffix: "b" },
 ];
-const BRANCHES = ["CSE", "IT", "ECE", "MECH", "CIVIL"];
-const GENDERS = ["female", "male", "nonbinary"];
+const DAY = 24 * 3600 * 1000;
 
-// Small deterministic PRNG so seeds are reproducible.
-function prng(seed: number) {
-  let s = seed >>> 0;
-  return () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 2 ** 32;
-  };
-}
+const SYNTH = [
+  { name: "Aarav Mehta", branch: "CSE", role: "Backend Developer", skills: ["JavaScript", "Node.js", "Express", "Git"], project: { title: "Campus Notes API", skills: ["Node.js", "Express", "REST APIs"], contribution: "Built the REST endpoints and JWT auth" } },
+  { name: "Diya Nair", branch: "IT", role: "Data Analyst", skills: ["Python", "Pandas", "SQL", "Excel"], project: { title: "Sales Dashboard", skills: ["Python", "Pandas", "Data Analysis"], contribution: "Cleaned the dataset and built the monthly report" } },
+  { name: "Kabir Singh", branch: "CSE", role: "Full-Stack Developer", skills: ["JavaScript", "React", "Node.js", "MongoDB"], project: { title: "Hostel Mess App", skills: ["React", "MongoDB"], contribution: "Wrote the React front end and the order flow" } },
+  { name: "Meera Iyer", branch: "ECE", role: "Backend Developer", skills: ["Java", "SQL", "Git"], project: { title: "Library System", skills: ["Java", "SQL"], contribution: "Designed the schema and the borrowing logic" } },
+  { name: "Rohan Das", branch: "CSE", role: "Software Engineer", skills: ["C++", "Data Structures", "Git"], project: { title: "Maze Solver", skills: ["C++", "Data Structures"], contribution: "Implemented BFS and A* search" } },
+  { name: "Sana Khan", branch: "IT", role: "Frontend Developer", skills: ["HTML", "CSS", "JavaScript"], project: { title: "Portfolio Site", skills: ["HTML", "CSS"], contribution: "Designed and coded the responsive layout" } },
+];
 
 export async function seedDatabase(opts: SeedOptions = {}) {
   const log = opts.log ?? (() => undefined);
-  const studentsPerTenant = opts.studentsPerTenant ?? 40;
+  const perTenant = Math.min(opts.studentsPerTenant ?? SYNTH.length, SYNTH.length);
 
   if (opts.reset) {
     await mongoose.connection.dropDatabase();
     await Promise.all(Object.values(mongoose.models).map((m) => m.syncIndexes()));
-    log("Database dropped.");
+    log("Database dropped (--reset).");
   }
 
-  const credentials: StaffCredential[] = [];
-  if (await Tenant.findOne({ name: TENANTS[0].name })) {
-    log("Already seeded (use --reset to reseed).");
-    for (const t of TENANTS) {
-      for (const role of ["officer", "mentor", "recruiter"] as const) {
-        credentials.push({
-          tenant: t.name,
-          role,
-          email: `${role}.${t.suffix}@demo.test`,
-          password: PASSWORD,
-        });
-      }
-    }
-    await seedExtras(log);
-    return { credentials, seeded: false };
+  // Global catalogs.
+  for (const s of SKILL_CATALOG) {
+    await Skill.updateOne({ label: s.label }, { $setOnInsert: { label: s.label, category: s.category, aliases: s.aliases ?? [] } }, { upsert: true });
   }
-
-  // Global (non-tenant) collections.
-  const skills = await Skill.insertMany(
-    SKILL_CATALOG.map((s) => ({ label: s.label, category: s.category, aliases: s.aliases ?? [] })),
-  );
-  const skillByLabel = new Map(skills.map((s) => [s.label, s._id]));
-  await TargetRole.insertMany(
-    TARGET_ROLES.map((r) => ({
-      title: r.title,
-      requiredSkillIds: r.skills.map((l) => skillByLabel.get(l)).filter(Boolean),
-    })),
-  );
+  const skills = await Skill.find().lean();
+  const idByLabel = new Map(skills.map((s) => [s.label, s._id]));
+  for (const r of TARGET_ROLES) {
+    await TargetRole.updateOne(
+      { title: r.title },
+      { $setOnInsert: { title: r.title, requiredSkillIds: r.skills.map((l) => idByLabel.get(l)).filter(Boolean) } },
+      { upsert: true },
+    );
+  }
 
   const passwordHash = await bcrypt.hash(PASSWORD, 8);
+  const credentials: Credential[] = [];
 
-  for (const [tIdx, t] of TENANTS.entries()) {
-    const tenant = await Tenant.create({ name: t.name });
+  for (const t of TENANTS) {
+    const tenant = (await Tenant.findOne({ name: t.name })) ?? (await Tenant.create({ name: t.name }));
     const tenantId = String(tenant._id);
-    const rand = prng(1000 + tIdx);
-    const pick = <T>(arr: T[]): T => arr[Math.floor(rand() * arr.length)];
-
     await runWithTenant(tenantId, async () => {
-      const staff: Record<string, Types.ObjectId> = {};
-      for (const role of ["officer", "mentor", "recruiter"] as const) {
-        const email = `${role}.${t.suffix}@demo.test`;
+      const mk = async (email: string, name: string, extra: Record<string, unknown>) => {
+        const found = await User.findOne({ email });
+        return found ?? User.create({ email, name, passwordHash, ...extra });
+      };
+      const officer = await mk(`officer.${t.suffix}@demo.test`, `Placement Officer ${t.suffix.toUpperCase()}`, { role: "officer" });
+      credentials.push({ tenant: t.name, role: "officer", email: officer.email!, password: PASSWORD });
+      // A brand-new student account for walking through onboarding.
+      const fresh = await mk(`student.${t.suffix}@demo.test`, `New Student ${t.suffix.toUpperCase()}`, { role: "student", collegeEmail: `student.${t.suffix}@demo.test` });
+      credentials.push({ tenant: t.name, role: "student", email: fresh.email!, password: PASSWORD });
+
+      if ((await MockQuestion.countDocuments()) === 0) {
+        await MockQuestion.insertMany([
+          ...APTITUDE.map(([topic, text, options, answerIndex]) => ({ kind: "aptitude", topic, text, options, answerIndex, status: "approved" })),
+          ...MACHINE.map((m) => ({ kind: "machine", topic: m.topic, text: m.text, fnName: m.fnName, starter: m.starter, tests: m.tests, points: 10, status: "approved" })),
+        ]);
+      }
+
+      if ((await Drive.countDocuments()) === 0) {
+        const L = t.suffix.toUpperCase();
+        await Drive.create([
+          { company: `Acme Corp (${L})`, roleTitle: "Backend Engineer", jdText: "Backend engineer with Node.js, Express and SQL. Docker is a plus.", deadline: new Date(Date.now() + 14 * DAY), status: "published", requiredSkills: ["Node.js", "Express", "SQL"], preferredSkills: ["Docker"], minCgpa: 7, maxBacklogs: 0, interviewMinutes: 30, interviewer: "Ms. Rao", availability: [{ start: new Date(Date.now() + 16 * DAY), end: new Date(Date.now() + 16 * DAY + 4 * 3600 * 1000) }], publishedAt: new Date(), suggestedBy: "officer" },
+          { company: `Globex (${L})`, roleTitle: "Data Analyst", jdText: "Analyst with SQL, Python and Excel. Tableau preferred.", deadline: new Date(Date.now() + 21 * DAY), status: "published", requiredSkills: ["SQL", "Python"], preferredSkills: ["Excel", "Tableau"], minCgpa: 6.5, interviewMinutes: 30, interviewer: "Mr. Shah", availability: [{ start: new Date(Date.now() + 23 * DAY), end: new Date(Date.now() + 23 * DAY + 3 * 3600 * 1000) }], publishedAt: new Date(), suggestedBy: "officer" },
+          { company: `Initech (${L})`, roleTitle: "Software Engineer", jdText: "Software engineer: Data Structures, Git and Testing. React is a plus.", deadline: new Date(Date.now() + 30 * DAY), status: "published", requiredSkills: ["Data Structures", "Git"], preferredSkills: ["Testing", "React"], interviewMinutes: 45, publishedAt: new Date(), suggestedBy: "officer" },
+        ]);
+      }
+
+      // Synthetic classmates so the officer dashboard has something to show. They cannot sign in.
+      let n = 0;
+      for (const s of SYNTH.slice(0, perTenant)) {
+        const email = `${s.name.toLowerCase().replace(/\s+/g, ".")}.${t.suffix}@synthetic.test`;
+        if (await User.findOne({ email })) continue;
+        n++;
         const u = await User.create({
-          role,
-          name: `${role[0].toUpperCase()}${role.slice(1)} ${t.suffix.toUpperCase()}`,
-          email,
-          passwordHash,
+          role: "student", name: s.name, email, collegeEmail: email, branch: s.branch, gradYear: 2026, targetRole: s.role,
+          cgpa: 7 + (n % 3) * 0.6, backlogs: 0, academicConfirmedAt: new Date(), selfCgpa: 7 + (n % 3) * 0.6, selfBacklogs: 0,
+          isSynthetic: true, onboardingDone: true,
         });
-        staff[role] = u._id;
-        credentials.push({ tenant: t.name, role, email, password: PASSWORD });
-      }
-
-      // Rule set v1: CGPA >= 7, no backlogs, at least 1 verified of Java/SQL.
-      const ruleSet = await RuleSet.create({
-        version: 1,
-        isActive: true,
-        publishedBy: staff.officer,
-        definition: {
-          rules: [
-            { id: "r1", type: "min_cgpa", value: 7.0, label: "CGPA >= 7.0" },
-            { id: "r2", type: "max_backlogs", value: 0, label: "No active backlogs" },
-            {
-              id: "r3",
-              type: "required_verified_skills",
-              skills: [String(skillByLabel.get("Java")), String(skillByLabel.get("SQL"))],
-              minCount: 1,
-              label: "At least 1 of: Java, SQL verified",
-            },
-          ],
-        },
-      });
-
-      const day = 24 * 3600 * 1000;
-      await Drive.create([
-        {
-          company: `Acme Corp (${t.suffix.toUpperCase()})`,
-          roleTitle: "Software Engineer",
-          date: new Date(Date.now() + 14 * day),
-          ruleSetId: ruleSet._id,
-        },
-        {
-          company: `Globex (${t.suffix.toUpperCase()})`,
-          roleTitle: "Data Analyst",
-          date: new Date(Date.now() + 28 * day),
-          ruleSetId: ruleSet._id,
-        },
-      ]);
-
-      for (const jd of SAMPLE_JDS) {
-        await Jd.create({
-          title: jd.title,
-          text: jd.text,
-          status: "approved",
-          extractedSkills: jd.skills.map((l) => skillByLabel.get(l)).filter(Boolean),
+        await Profile.create({
+          userId: u._id, stepsDone: [1, 2, 3, 4, 5, 6],
+          skills: s.skills.map((x) => ({ name: canonicalLabel(x), category: categoryOf(x) })),
+          projects: [{ title: s.project.title, description: "", contribution: s.project.contribution, skills: s.project.skills, origin: "manual" }],
         });
-      }
-
-      // Synthetic students with varied attributes and skill states.
-      for (let i = 0; i < studentsPerTenant; i++) {
-        const stu = await User.create({
-          role: "student",
-          name: `Student ${t.suffix.toUpperCase()}${i + 1}`,
-          cgpa: Math.round((5.5 + rand() * 4.4) * 10) / 10,
-          backlogs: rand() < 0.75 ? 0 : 1 + Math.floor(rand() * 3),
-          branch: pick(BRANCHES),
-          gender: pick(GENDERS),
-          isSynthetic: true,
+        const ctx = await buildRoadmapContext(String(u._id));
+        const ms = buildTemplateRoadmap(ctx);
+        const ledger = new Map(buildLedger(ctx).map((l) => [l.id, l.text]));
+        await Roadmap.create({
+          userId: u._id, status: "ready", targetRole: s.role, source: "template", model: "offline-template", fingerprint: profileFingerprint(ctx),
+          summary: "Synthetic demo roadmap built from the offline template.", generatedAt: new Date(),
+          milestones: ms.map((m, i) => ({ key: m.key, skill: m.skill, evidenceState: m.evidenceState, whyItMatters: m.whyItMatters, evidenceUsed: m.evidenceUsed.map((id) => ledger.get(id)).filter(Boolean), task: m.task, completionCheck: m.completionCheck, done: i === 0 && n % 2 === 0, doneAt: i === 0 && n % 2 === 0 ? new Date() : undefined })),
         });
-        const count = 2 + Math.floor(rand() * 5);
-        const chosen = new Set<Types.ObjectId>();
-        while (chosen.size < count) chosen.add(pick(skills)._id);
-        for (const skillId of chosen) {
-          const r = rand();
-          const state = r < 0.22 ? "claimed" : r < 0.36 ? "observed" : r < 0.62 ? "evidence_linked" : r < 0.9 ? "verified" : "expired";
-          const verifiedAt =
-            state === "verified"
-              ? new Date(Date.now() - Math.floor(rand() * 200) * day)
-              : state === "expired"
-                ? new Date(Date.now() - 400 * day)
-                : undefined;
-          const viaAttestation = state === "verified" && rand() < 0.5;
-          const ss = await StudentSkill.create({
-            userId: stu._id,
-            skillId,
-            state,
-            verifiedAt,
-            expiresAt: verifiedAt ? new Date(verifiedAt.getTime() + 365 * day) : undefined,
-            source:
-              state === "claimed" ? "manual" : viaAttestation || state === "expired" ? "attestation" : "github",
-          });
-          // Hard rule 1: anything beyond "claimed" has evidence or an attestation.
-          if (state !== "claimed" && state !== "observed") {
-            if (ss.source === "attestation") {
-              await Attestation.create({
-                studentSkillId: ss._id,
-                mentorId: staff.mentor,
-                note: "Synthetic attestation for demo data.",
-              });
-            } else {
-              await Evidence.create({
-                studentSkillId: ss._id,
-                userId: stu._id,
-                repoUrl: `https://github.com/synthetic-${t.suffix}/project-${i + 1}`,
-                filePath: "src/index.ts",
-                commitSha: Math.floor(rand() * 16 ** 8)
-                  .toString(16)
-                  .padStart(40, "0"),
-                contentHash: "synthetic",
-                authoredCommitCount: 1 + Math.floor(rand() * 20),
-              });
-            }
-          }
-        }
+        const first = await Drive.findOne({ roleTitle: "Software Engineer" });
+        if (first && n <= 3) await Application.create({ userId: u._id, driveId: first._id, stage: "applied", stageHistory: [{ stage: "applied", at: new Date(), by: String(u._id) }], verdictAtApply: "eligible" });
       }
-
-      await append("system", "seed.completed", { students: studentsPerTenant });
+      await append("system", "seed.completed", { synthetic: n });
     });
     log(`Seeded ${t.name}.`);
   }
-  await seedExtras(log);
-  return { credentials, seeded: true };
+  return { credentials };
 }
 
 async function main() {
   const reset = process.argv.includes("--reset");
   await connectDb();
   const { credentials } = await seedDatabase({ reset, log: console.log });
-  console.log("\nStaff credentials:");
-  for (const c of credentials) console.log(`  ${c.tenant.padEnd(16)} ${c.role.padEnd(10)} ${c.email} / ${c.password}`);
+  console.log("\nDemo credentials:");
+  for (const c of credentials) console.log(`  ${c.tenant.padEnd(16)} ${c.role.padEnd(9)} ${c.email} / ${c.password}`);
   await mongoose.disconnect();
 }
 
@@ -238,4 +150,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exit(1);
   });
 }
+
 

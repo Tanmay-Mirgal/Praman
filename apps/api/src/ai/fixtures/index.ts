@@ -1,45 +1,42 @@
-// Deterministic demo fallbacks used ONLY when AI_CACHE_ONLY=true and the LlmCache has no entry.
-// They keep the demo working if NVIDIA is down. They are not AI output and drive no logic
-// beyond what a real model response would.
+// Deterministic offline fallbacks, used ONLY when no model is configured (or AI_CACHE_ONLY=true) and the cache has no entry.
+// They are not AI output. Anything built from them is labelled "template" in the product.
+import { buildTemplateRoadmap, extractFromResume, normSkill, type RoadmapContext } from "@praman/shared";
+import { APTITUDE } from "../../seed/mockBank";
 
-export type AiTask = "questions" | "grade" | "jd" | "mock_questions" | "mock_grade" | "slot_extract";
+export type AiTask = "jd" | "mock_questions" | "mock_grade" | "roadmap" | "resume" | "resources" | "skilltest";
 
 export interface FixtureContext {
-  snippetCount?: number;
-  snippetText?: string;
-  answer?: string;
+  /** skilltest: the skill being tested. */
+  skill?: string;
   jdText?: string;
   catalogLabels?: string[];
   roleTitle?: string;
   skillLabels?: string[];
   question?: string;
-  replyText?: string;
+  answer?: string;
+  roadmapCtx?: RoadmapContext;
+  resumeText?: string;
 }
 
-const QUESTION_TEMPLATES = [
-  "Walk through what the code in this snippet does, step by step. Why is it structured this way?",
-  "Pick one function or block here and explain why it was written this way instead of an alternative.",
-  "What would happen if the main input to this code were empty or invalid? Point to the relevant lines.",
-  "Which part of this snippet would you change first to make it faster or safer, and why?",
-  "If a teammate had to extend this code with a new feature, which lines would they touch and what could break?",
-];
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export function fixtureResponse(task: AiTask, ctx: FixtureContext): unknown {
   switch (task) {
-    case "questions": {
-      const n = Math.max(1, ctx.snippetCount ?? 1);
-      return { questions: QUESTION_TEMPLATES.map((text, i) => ({ text, snippetIndex: i % n })) };
+    case "skilltest": {
+      // No model: only skills the seeded bank covers (SQL) can be tested. Nothing is invented for other skills.
+      const topic = normSkill(ctx.skill ?? "") === "sql" ? "sql" : null;
+      const rows = topic ? APTITUDE.filter((q) => q[0] === topic) : [];
+      return { questions: rows.map(([, text, options, answerIndex]) => ({ text, options, answerIndex, explanation: "" })) };
     }
-    case "grade": {
-      const lines = (ctx.snippetText ?? "").split("\n").map((l) => l.trim()).filter((l) => l.length > 3);
-      const quote = lines[0] ?? "";
-      const len = (ctx.answer ?? "").trim().length;
-      const score = len >= 160 ? 3 : len >= 80 ? 2 : len >= 25 ? 1 : 0;
+    case "resources":
+      // No model: nothing is invented here. The outline and the fixed curated links are added by the roadmap code.
+      return { skills: [] };
+    case "resume": {
+      const r = extractFromResume(ctx.resumeText ?? "");
       return {
-        score,
-        quotes: quote ? [quote] : [],
-        confidence: len === 0 ? 0.9 : 0.8,
-        rationale: `Fixture grade based on answer detail (${len} characters).`,
+        skills: r.skills.map((x) => x.name),
+        projects: r.projects.map((p) => ({ title: p.title, description: p.description, technologies: p.skills, url: p.url ?? "" })),
+        achievements: r.achievements.map((a) => ({ kind: a.kind, title: a.title, description: a.description })),
       };
     }
     case "mock_questions": {
@@ -63,25 +60,36 @@ export function fixtureResponse(task: AiTask, ctx: FixtureContext): unknown {
         feedback: score >= 4 ? "Clear and specific answer." : "Add a concrete example and explain your reasoning step by step.",
       };
     }
-    case "slot_extract": {
-      const text = ctx.replyText ?? "";
-      const slots: Array<{ date: string; note: string }> = [];
-      const iso = text.match(/(20\d{2}-\d{2}-\d{2})/g) ?? [];
-      for (const d of iso) slots.push({ date: d, note: "Date found in reply" });
-      const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-      const pad = (n: number) => String(n).padStart(2, "0");
-      const dmy = /(\d{1,2})(?:st|nd|rd|th)?\s+(january|february|march|april|may|june|july|august|september|october|november|december)\s*,?\s+(20\d{2})/gi;
-      const mdy = /(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2})(?:st|nd|rd|th)?\s*,?\s+(20\d{2})/gi;
-      for (const m of text.matchAll(dmy)) slots.push({ date: `${m[3]}-${pad(MONTHS.indexOf(m[2].toLowerCase()) + 1)}-${pad(Number(m[1]))}`, note: "Date found in reply" });
-      for (const m of text.matchAll(mdy)) slots.push({ date: `${m[3]}-${pad(MONTHS.indexOf(m[1].toLowerCase()) + 1)}-${pad(Number(m[2]))}`, note: "Date found in reply" });
-      return { slots };
-    }
     case "jd": {
-      const text = (ctx.jdText ?? "").toLowerCase();
-      const skills = (ctx.catalogLabels ?? []).filter((l) =>
-        new RegExp(`(^|[^a-z0-9+#])${l.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z0-9+#])`).test(text),
-      );
-      return { skills };
+      const text = ctx.jdText ?? "";
+      const lower = text.toLowerCase();
+      // A skill is "preferred" when every mention sits in a sentence with a nice-to-have cue.
+      const sentences = lower.split(/(?<=[.!?\n])\s+/);
+      const required: string[] = [];
+      const preferred: string[] = [];
+      for (const label of ctx.catalogLabels ?? []) {
+        const re = new RegExp(`(^|[^a-z0-9+#])${esc(label.toLowerCase())}($|[^a-z0-9+#])`);
+        const hits = sentences.filter((s) => re.test(s));
+        if (!hits.length) continue;
+        const soft = /\b(plus|preferred|nice to have|bonus|good to have|desirable|familiarity|advantage)\b/;
+        (hits.every((s) => soft.test(s)) ? preferred : required).push(label);
+      }
+      return { required, preferred };
+    }
+    case "roadmap": {
+      if (!ctx.roadmapCtx) return { summary: "", milestones: [] };
+      const ms = buildTemplateRoadmap(ctx.roadmapCtx);
+      return {
+        summary: `Built from your saved profile for ${ctx.roadmapCtx.targetRole}: ${ms.length} milestone(s) ordered by evidence gaps.`,
+        milestones: ms.map((m) => ({
+          skill: m.skill,
+          whyItMatters: m.whyItMatters,
+          evidenceIds: m.evidenceUsed,
+          taskTitle: m.task.title,
+          deliverable: m.task.deliverable,
+          completionCheck: m.completionCheck,
+        })),
+      };
     }
   }
 }

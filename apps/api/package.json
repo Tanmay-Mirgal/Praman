@@ -17,14 +17,12 @@
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^16.4.0",
-    "exceljs": "^4.4.0",
     "express": "^4.21.0",
     "express-async-errors": "^3.1.1",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.8.0",
     "openai": "^4.70.0",
-    "pdfkit": "^0.15.0",
-    "qrcode": "^1.5.4",
+    "unpdf": "^2.2.3",
     "zod": "^3.23.0"
   },
   "devDependencies": {
@@ -35,9 +33,9 @@
     "@types/jsonwebtoken": "^9.0.7",
     "@types/node": "^22.0.0",
     "@types/pdfkit": "^0.13.4",
-    "@types/qrcode": "^1.5.6",
     "@types/supertest": "^6.0.2",
     "mongodb-memory-server": "^10.1.0",
+    "pdfkit": "^0.15.0",
     "supertest": "^7.0.0",
     "tsx": "^4.19.0",
     "vitest": "^2.1.0"

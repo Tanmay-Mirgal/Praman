@@ -19,6 +19,5 @@ export const config = {
   webOrigin: process.env.WEB_ORIGIN ?? "http://localhost:3000",
   port: Number(process.env.API_PORT ?? 4000),
   aiCacheOnly: (process.env.AI_CACHE_ONLY ?? "false").toLowerCase() === "true",
-  vivaRetryMinutes: Number(process.env.VIVA_RETRY_MINUTES ?? 60),
   isProd: process.env.NODE_ENV === "production",
 };

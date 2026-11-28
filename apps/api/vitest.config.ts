@@ -11,11 +11,12 @@ export default defineConfig({
     hookTimeout: 600_000,
     include: ["src/**/*.test.ts"],
     pool: "forks",
-    poolOptions: { forks: { maxForks: 3, minForks: 1 } }, // many parallel mongod instances race on startup
+    poolOptions: { forks: { maxForks: 1, minForks: 1 } }, // many parallel mongod instances race on startup
     env: {
       JWT_SECRET: "test-secret",
       AI_CACHE_ONLY: "true",
       NODE_ENV: "test",
+      MONGOMS_MD5_CHECK: "false",
       MONGOMS_DOWNLOAD_DIR: path.join(cache, "mongodb-binaries"),
       TMP: path.join(cache, "tmp"),
       TEMP: path.join(cache, "tmp"),

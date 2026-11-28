@@ -15,6 +15,7 @@ const config: Config = {
         lapse: { DEFAULT: "#B45309", soft: "#FCEBD3" },
         alarm: { DEFAULT: "#B42318", soft: "#FDE4E1" },
       },
+      keyframes: { slide: { "0%": { transform: "translateX(-100%)" }, "100%": { transform: "translateX(300%)" } } },
       fontFamily: {
         sans: ["var(--font-body)", "system-ui", "sans-serif"],
         display: ["var(--font-display)", "Georgia", "serif"],

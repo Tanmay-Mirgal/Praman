@@ -5,29 +5,16 @@ import cors from "cors";
 import { config } from "./config";
 import { errorHandler, notFoundHandler } from "./middleware/error";
 import { authRouter } from "./modules/auth/router";
-import { auditRouter } from "./modules/audit/router";
 import { consentRouter } from "./modules/consent/router";
 import { githubRouter } from "./modules/github/router";
-import { skillsRouter } from "./modules/skills/router";
-import { vivaRouter } from "./modules/viva/router";
-import { approvalsRouter, attestationsRouter } from "./modules/approvals/router";
-import { adminRouter } from "./modules/admin/router";
-import { rulesRouter } from "./modules/rules/router";
+import { profileRouter } from "./modules/profile/router";
+import { roadmapRouter } from "./modules/roadmap/router";
 import { drivesRouter } from "./modules/drives/router";
-import { decisionsRouter } from "./modules/decisions/router";
-import { appealsRouter } from "./modules/appeals/router";
-import { dashboardRouter } from "./modules/dashboard/router";
-import { jdRouter } from "./modules/jd/router";
-import { recruiterRouter } from "./modules/recruiter/router";
-import { resumeRouter } from "./modules/resume/router";
-import { gapRouter } from "./modules/gap/router";
-import { pipelineRouter } from "./modules/pipeline/router";
-import { reportsRouter } from "./modules/reports/router";
+import { officerRouter } from "./modules/officer/router";
 import { mockRouter } from "./modules/mock/router";
-import { predictRouter } from "./modules/predict/router";
-import { mailRouter } from "./modules/mail/router";
-import { credentialsRouter, publicRouter } from "./modules/credentials/router";
 import { privacyRouter } from "./modules/privacy/router";
+import { shareRouter } from "./modules/share/router";
+import { skillTestRouter } from "./modules/skilltests/router";
 
 export function createApp() {
   const app = express();
@@ -38,32 +25,17 @@ export function createApp() {
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true });
   });
-  app.use("/api/public", publicRouter); // unauthenticated: signed skill proofs only
   app.use("/api/auth", authRouter);
+  app.use("/api", shareRouter); // /me/share, /public/profile/:token. Mounted before routers that require a session on every path.
   app.use("/api/consent", consentRouter);
   app.use("/api/github", githubRouter);
-  app.use("/api", skillsRouter); // /skills/catalog, /me/skills, /skills/:id/explain
-  app.use("/api/viva", vivaRouter);
-  app.use("/api/approvals", approvalsRouter);
-  app.use("/api/attestations", attestationsRouter);
-  app.use("/api", gapRouter); // /roles, /me/gap
-  app.use("/api", drivesRouter); // /drives, /me/drives
-  app.use("/api", pipelineRouter); // /me/applications, /drives/:id/pipeline, /applications/*
-  app.use("/api/reports", reportsRouter);
-  app.use("/api/mail", mailRouter);
-  app.use("/api", credentialsRouter); // /me/credentials
+  app.use("/api", profileRouter); // /me/profile/*, /me/resume/*, /me/onboarding/*
+  app.use("/api", roadmapRouter); // /me/roadmap
+  app.use("/api", drivesRouter); // /drives/*, /me/drives, /me/applications, /me/interviews
+  app.use("/api", mockRouter); // /mock/*, /me/mock, /me/practice
+  app.use("/api", skillTestRouter); // /me/skill-tests/*, /me/badges
   app.use("/api", privacyRouter); // /me/purposes, /me/export, /me/erase
-  app.use("/api", mockRouter); // /mock/*, /me/mock
-  app.use("/api", predictRouter); // /predict/*, /me/support-plan, /mentor/support-students
-  app.use("/api/decisions", decisionsRouter);
-  app.use("/api/appeals", appealsRouter);
-  app.use("/api/rules", rulesRouter);
-  app.use("/api/jd", jdRouter);
-  app.use("/api/dashboard", dashboardRouter);
-  app.use("/api/recruiter", recruiterRouter);
-  app.use("/api/resume", resumeRouter);
-  app.use("/api/audit", auditRouter);
-  app.use("/api/admin", adminRouter);
+  app.use("/api/officer", officerRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

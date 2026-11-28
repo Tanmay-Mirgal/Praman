@@ -1,6 +1,6 @@
 import { Octokit } from "@octokit/rest";
 
-export type OctokitLike = Pick<Octokit, "repos" | "git">;
+export type OctokitLike = Pick<Octokit, "repos">;
 export type OctokitFactory = (token: string) => OctokitLike;
 
 let factory: OctokitFactory = (token) => new Octokit({ auth: token });

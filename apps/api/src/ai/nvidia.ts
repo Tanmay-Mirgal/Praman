@@ -9,8 +9,8 @@ import { fixtureResponse, type AiTask, type FixtureContext } from "./fixtures";
 import { promptHash, type Prompt } from "./prompts";
 
 /**
- * The ONLY gateway to the model. AI is used for exactly three tasks:
- * viva question generation, viva answer grading, JD -> skills extraction.
+ * The ONLY gateway to the model. AI is used for: roadmap generation, JD skill suggestions,
+ * and mock interview questions / grading.
  * Output is untrusted: always zod-validated, never executed.
  */
 
@@ -19,7 +19,8 @@ export type ChatFn = (prompt: Prompt) => Promise<string>;
 let client: OpenAI | null = null;
 const defaultChat: ChatFn = async (prompt) => {
   if (!config.nvidiaApiKey) throw new AppError(503, "ai_unavailable", "NVIDIA_API_KEY is not set");
-  client ??= new OpenAI({ baseURL: "https://integrate.api.nvidia.com/v1", apiKey: config.nvidiaApiKey });
+  // A slow model must fail visibly (the UI then offers a retry) instead of hanging the wizard.
+  client ??= new OpenAI({ baseURL: "https://integrate.api.nvidia.com/v1", apiKey: config.nvidiaApiKey, timeout: 75_000, maxRetries: 0 });
   const res = await client.chat.completions.create({
     model: config.nvidiaModel,
     temperature: 0,
@@ -32,10 +33,15 @@ const defaultChat: ChatFn = async (prompt) => {
 };
 
 let chat: ChatFn = defaultChat;
+let injected = false;
 /** Tests inject a mock model; pass null to restore. */
 export function setChatFn(fn: ChatFn | null): void {
   chat = fn ?? defaultChat;
+  injected = fn !== null;
 }
+
+/** True when a real model (or an injected one) can answer. Otherwise the offline template is used and labelled as such. */
+export const hasLiveModel = (): boolean => injected || Boolean(config.nvidiaApiKey);
 
 export interface AiResult<T> {
   data: T;
@@ -78,8 +84,8 @@ export async function generateJson<T>(
     }
   }
 
-  // 2. cache-only mode: deterministic fixture, never the network
-  if (config.aiCacheOnly) {
+  // 2. cache-only mode or no model configured: deterministic fixture, never the network
+  if (config.aiCacheOnly || !hasLiveModel()) {
     const parsed = schema.safeParse(fixtureResponse(task, fixtureCtx));
     if (!parsed.success) throw new AppError(502, "ai_invalid", "Fixture did not match the expected schema");
     log("fixture");
