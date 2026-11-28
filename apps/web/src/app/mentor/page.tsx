@@ -20,6 +20,10 @@ export default function MentorPage() {
     queryKey: ["catalog"],
     queryFn: () => api<{ skills: Array<{ _id: string; label: string }> }>("/skills/catalog"),
   });
+  const support = useQuery({
+    queryKey: ["support-students"],
+    queryFn: () => api<{ students: Array<{ _id: string; name: string; branch?: string; cgpa?: number; backlogs?: number }> }>("/mentor/support-students"),
+  });
   const attest = useMutation({
     mutationFn: () => api("/attestations", { body: { userId, skillId, note } }),
     onSuccess: () => {
@@ -58,6 +62,21 @@ export default function MentorPage() {
           <Button disabled={!userId || !skillId || note.trim().length < 3 || attest.isPending} onClick={() => attest.mutate()}>
             Submit attestation
           </Button>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Students assigned to you for support</CardTitle>
+        </CardHeader>
+        <CardContent className="text-sm">
+          {support.data && support.data.students.length === 0 && <p className="text-claim">No students assigned yet. Your officer assigns students after confirming a review.</p>}
+          <ul className="space-y-1">
+            {support.data?.students.map((s) => (
+              <li key={s._id}>
+                <b>{s.name}</b> {s.branch ? `(${s.branch})` : ""} CGPA {s.cgpa ?? "n/a"}, {s.backlogs ?? 0} backlogs
+              </li>
+            ))}
+          </ul>
         </CardContent>
       </Card>
       <ApprovalsPanel />

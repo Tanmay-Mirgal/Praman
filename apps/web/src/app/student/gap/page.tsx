@@ -17,6 +17,26 @@ interface Path {
   tasks: Array<{ kind: "skill" | "mock" | "retake"; title: string; task: string }>;
 }
 
+function SupportPlan() {
+  const q = useQuery({ queryKey: ["support-plan"], queryFn: () => api<{ plan: { mentor: string | null; steps: string[] } | null }>("/me/support-plan") });
+  if (!q.data?.plan) return null;
+  return (
+    <Card className="border-seal">
+      <CardHeader>
+        <CardTitle>Your support plan</CardTitle>
+      </CardHeader>
+      <CardContent className="text-sm">
+        <p className="text-claim">Your placement team put together this plan to help you get drive-ready.</p>
+        <ul className="mt-2 list-disc space-y-1 pl-5">
+          {q.data.plan.steps.map((s, i) => (
+            <li key={i}>{s}</li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
+
 function LearningPath() {
   const q = useQuery({ queryKey: ["learning-path"], queryFn: () => api<Path>("/me/learning-path") });
   if (!q.data) return null;
@@ -62,6 +82,7 @@ export default function GapPage() {
 
   return (
     <>
+      <SupportPlan />
       <LearningPath />
       <Card>
         <CardHeader>

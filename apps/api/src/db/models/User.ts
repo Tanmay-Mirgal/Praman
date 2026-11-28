@@ -25,6 +25,9 @@ const schema = new Schema(
     higherStudies: { type: Boolean, default: false },
     atRiskConfirmedAt: Date, // set only by an officer; never inferred by the model alone
     mentorId: { type: Schema.Types.ObjectId, ref: "User" },
+    // Previous-batch alumni only: recorded outcome + the features they had at the time (training data for forecasts)
+    pastOutcome: { _id: false, placed: Boolean, ctc: Number },
+    pastFeatures: { _id: false, coverage: Number, mock: Number, confidence: Number },
   },
   { timestamps: true },
 );

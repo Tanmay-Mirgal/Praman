@@ -93,6 +93,40 @@ export async function seedExtras(log: (m: string) => void = () => undefined): Pr
         log(`${t.name}: created ${attempts.length} mock drive attempts.`);
       }
 
+      // 1d. Previous-batch alumni with recorded outcomes: training data for the placement forecast
+      if ((await User.countDocuments({ role: "student", isPreviousBatch: true })) === 0) {
+        const branches = ["CSE", "IT", "ECE", "MECH", "CIVIL"];
+        const alumni = [];
+        for (let k = 0; k < 90; k++) {
+          const ability = rand();
+          const cgpa = Math.round((5 + ability * 4.5 + (rand() - 0.5)) * 10) / 10;
+          const coverage = Math.min(1, Math.max(0, ability + (rand() - 0.5) * 0.4));
+          const mock = rand() < 0.35 ? undefined : Math.round(Math.min(100, Math.max(5, ability * 100 + (rand() - 0.5) * 30)));
+          const confidence = rand() < 0.3 ? undefined : Math.min(1, Math.max(0.1, ability + (rand() - 0.5) * 0.3));
+          const backlogs = ability < 0.2 ? 1 + Math.floor(rand() * 3) : rand() < 0.05 ? 1 : 0;
+          const score = 0.35 * ability + 0.35 * coverage + 0.1 * (cgpa / 10) - 0.06 * backlogs + (rand() - 0.5) * 0.25;
+          const placed = score > 0.42;
+          alumni.push({
+            role: "student",
+            name: `Alumnus ${t.name.slice(-1)}${String(k + 1).padStart(3, "0")}`,
+            cgpa,
+            backlogs,
+            branch: pick(branches),
+            gender: pick(["female", "male", "nonbinary"]),
+            category: pick(CATEGORIES),
+            isSynthetic: true,
+            isPreviousBatch: true,
+            batchYear: 2025,
+            higherStudies: !placed && rand() < 0.15,
+            targetRoleId: pick(roles)._id,
+            pastOutcome: { placed, ctc: placed ? Math.round((3.5 + score * 14 + rand() * 3) * 10) / 10 : undefined },
+            pastFeatures: { coverage, mock, confidence },
+          });
+        }
+        await User.insertMany(alumni);
+        log(`${t.name}: seeded ${alumni.length} previous-batch outcomes.`);
+      }
+
       // 2. Hiring pipeline for current-batch synthetic students
       if ((await Application.countDocuments()) > 0) return;
       const drives = await Drive.find().lean();

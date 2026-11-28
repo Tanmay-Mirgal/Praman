@@ -10,6 +10,9 @@ const KIND_LABEL: Record<ApprovalItem["kind"], string> = {
   low_confidence: "Needs review",
   attestation: "Mentor attestation",
   jd_skills: "JD skills",
+  interview_questions: "AI interview questions",
+  at_risk_review: "At-risk suggestion",
+  drive_slot: "Drive slot from email",
 };
 
 function Item({ item }: { item: ApprovalItem }) {
@@ -34,6 +37,27 @@ function Item({ item }: { item: ApprovalItem }) {
         {item.kind === "jd_skills" ? (
           <p>
             <b>{String(p.jdTitle)}</b>: {(p.skills as string[] | undefined)?.join(", ") || "no catalog skills found"}
+          </p>
+        ) : item.kind === "interview_questions" ? (
+          <div>
+            <p>
+              <b>{String(p.studentName ?? "Student")}</b> mock interview for {String(p.roleTitle ?? "a role")}. Check the AI questions are fair and on topic.
+            </p>
+            <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-slate-600">
+              {(p.questions as Array<{ text: string }> | undefined)?.map((q, i) => <li key={i}>{q.text}</li>)}
+            </ol>
+          </div>
+        ) : item.kind === "at_risk_review" ? (
+          <p>
+            <b>{String(p.studentName ?? "Student")}</b> may need support (model estimate {typeof p.probability === "number" ? `${Math.round(p.probability * 100)}%` : "n/a"} placement likelihood).
+            <span className="block text-slate-600">Main factors: {(p.factors as string[] | undefined)?.join(", ") || "none listed"}</span>
+            <span className="block text-claim">Approve to confirm and assign a mentor. Reject to dismiss. The student sees nothing until you confirm.</span>
+          </p>
+        ) : item.kind === "drive_slot" ? (
+          <p>
+            <b>{String(p.company ?? "Company")}</b> proposed <b>{String(p.date ?? "")}</b>
+            {typeof p.clash === "string" && <span className="block text-orange-700">Clash: {p.clash}</span>}
+            <span className="block text-claim">Approve to create the drive on that date.</span>
           </p>
         ) : (
           <p>

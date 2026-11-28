@@ -46,7 +46,16 @@ approvalsRouter.post("/:id/decide", async (req, res) => {
   item.note = note;
   await item.save();
 
-  if (item.kind === "interview_questions") {
+  if (item.kind === "at_risk_review") {
+    if (approve) {
+      const mentors = await User.find({ role: "mentor" }).lean();
+      const load = await Promise.all(mentors.map(async (m) => ({ m, n: await User.countDocuments({ mentorId: m._id }) })));
+      load.sort((a, b) => a.n - b.n);
+      const mentorId = (item.payload as { mentorId?: string }).mentorId ?? load[0]?.m._id;
+      await User.updateOne({ _id: item.refId }, { $set: { atRiskConfirmedAt: new Date(), ...(mentorId ? { mentorId } : {}) } });
+      await append(actorId, "student.at_risk_confirmed", { userId: String(item.refId), mentorId: mentorId ? String(mentorId) : null });
+    }
+  } else if (item.kind === "interview_questions") {
     await MockAttempt.updateOne({ _id: item.refId }, { $set: { "interview.reviewStatus": approve ? "approved" : "rejected" } });
   } else if (approve) {
     if (item.kind === "jd_skills") {

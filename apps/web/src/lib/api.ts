@@ -92,7 +92,7 @@ export interface GroupStat {
 
 export interface ApprovalItem {
   _id: string;
-  kind: "viva_grade" | "jd_skills" | "low_confidence" | "attestation";
+  kind: "viva_grade" | "jd_skills" | "low_confidence" | "attestation" | "interview_questions" | "at_risk_review" | "drive_slot";
   status: "pending" | "approved" | "rejected";
   payload: Record<string, unknown>;
   note?: string;

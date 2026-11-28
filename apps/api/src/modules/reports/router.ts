@@ -27,7 +27,7 @@ const CURRENT_BATCH = 2026;
 
 async function buildReport() {
   const [students, apps, drives, metrics] = await Promise.all([
-    User.find({ role: "student" }).select("branch batchYear higherStudies").lean(),
+    User.find({ role: "student" }).select("branch batchYear higherStudies pastOutcome").lean(),
     Application.find().lean(),
     Drive.find().sort({ date: 1 }).lean(),
     loadPlacementMetrics(),
@@ -37,6 +37,10 @@ async function buildReport() {
     if (!reached(a.stageHistory.map((h) => ({ stage: h.stage as never, at: h.at as Date })), "offered")) continue;
     if (a.offer?.ctc) placedCtc.set(String(a.userId), Math.max(placedCtc.get(String(a.userId)) ?? 0, a.offer.ctc));
     else if (!placedCtc.has(String(a.userId))) placedCtc.set(String(a.userId), 0);
+  }
+
+  for (const s of students) {
+    if (s.pastOutcome?.placed) placedCtc.set(String(s._id), s.pastOutcome.ctc ?? 0);
   }
 
   const groups = new Map<string, typeof students>();
