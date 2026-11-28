@@ -34,7 +34,9 @@ export function gradePrompt(snippetText: string, question: string, answer: strin
       "You grade a student's answer about their own code using a strict rubric. " + UNTRUSTED_NOTE,
     user:
       `Rubric: 0 = wrong or empty, 1 = vague, 2 = mostly correct, 3 = correct and specific to the code.\n` +
-      `Quote 1-3 exact lines from the snippet that support your grade. Quotes must be copied verbatim.\n` +
+      `Evidence rule: "quotes" must be 1-3 lines copied character-for-character from the Code block below. ` +
+      `NEVER quote the question or the student answer. Pick the code lines the correct answer should rely on, ` +
+      `even when the student answer is wrong or empty. Copy each line exactly (keep spacing, trim only leading/trailing indentation).\n` +
       `Return JSON: {"score":0-3,"quotes":[string],"confidence":0-1,"rationale":string}\n\n` +
       `Code:\n<<<CODE\n${snippetText}\nCODE>>>\n\nQuestion: ${question}\n\nStudent answer:\n<<<ANSWER\n${answer}\nANSWER>>>`,
   };
