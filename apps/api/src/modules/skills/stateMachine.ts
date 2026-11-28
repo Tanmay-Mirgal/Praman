@@ -13,7 +13,8 @@ export const VERIFY_VALID_MONTHS = 12;
 
 // Pure transition table. Notably there is no viva-failure edge: a failed viva never lowers state.
 const ALLOWED: Record<SkillState, SkillState[]> = {
-  claimed: ["evidence_linked"],
+  claimed: ["observed", "evidence_linked"],
+  observed: ["evidence_linked", "claimed" /* consent revoke only */],
   evidence_linked: ["verified", "claimed" /* consent revoke only */],
   verified: ["expired", "claimed" /* consent revoke only */],
   expired: ["evidence_linked", "claimed"],
@@ -47,14 +48,29 @@ export function addMonths(date: Date, months: number): Date {
   return d;
 }
 
-/** claimed/expired -> evidence_linked. Never touches a verified skill. */
+/**
+ * claimed (or new) -> observed: a repo-level signal exists (e.g. GitHub reports the language in a repo the
+ * student authored in) but no authored file evidence for this skill yet. Never touches any higher state.
+ */
+export async function observeSkill(userId: Types.ObjectId, skillId: Types.ObjectId) {
+  const ss = await StudentSkill.findOne({ userId, skillId });
+  if (!ss) return StudentSkill.create({ userId, skillId, state: "observed", source: "github" });
+  if (ss.state === "claimed") {
+    ss.state = "observed";
+    ss.source = "github";
+    await ss.save();
+  }
+  return ss;
+}
+
+/** claimed/observed/expired -> evidence_linked. Never touches a verified skill. */
 export async function linkEvidence(userId: Types.ObjectId, skillId: Types.ObjectId) {
   let ss = await StudentSkill.findOne({ userId, skillId });
   if (!ss) {
     ss = await StudentSkill.create({ userId, skillId, state: "evidence_linked", source: "github" });
     return ss;
   }
-  if (ss.state === "claimed" || ss.state === "expired") {
+  if (ss.state === "claimed" || ss.state === "observed" || ss.state === "expired") {
     ss.state = "evidence_linked";
     ss.source = "github";
     await ss.save();
@@ -108,7 +124,7 @@ export async function recordFailedViva(studentSkillId: Types.ObjectId) {
 /** Consent revoke: github-sourced skills fall back to claimed. */
 export async function revertGithubSkills(userId: Types.ObjectId): Promise<number> {
   const res = await StudentSkill.updateMany(
-    { userId, source: "github", state: { $in: ["evidence_linked", "verified", "expired"] } },
+    { userId, source: "github", state: { $in: ["observed", "evidence_linked", "verified", "expired"] } },
     { $set: { state: "claimed", source: "manual" }, $unset: { verifiedAt: 1, expiresAt: 1 } },
   );
   return res.modifiedCount;

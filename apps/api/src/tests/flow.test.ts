@@ -184,7 +184,7 @@ describe("demo script (acceptance)", () => {
   it("8. dashboard, drive clash, JD extraction -> approval -> demand/supply", async () => {
     const heat = (await agents.officerA.get("/api/dashboard/heatmap")).body;
     expect(heat.rows.length).toBeGreaterThan(0);
-    expect(heat.states).toEqual(["claimed", "evidence_linked", "verified", "expired"]);
+    expect(heat.states).toEqual(["claimed", "observed", "evidence_linked", "verified", "expired"]);
     const metrics = (await agents.officerA.get("/api/dashboard/metrics")).body;
     expect(metrics.eligiblePerDrive).toHaveLength(2);
     expect(metrics.totalVerifiedSkills).toBeGreaterThan(0);

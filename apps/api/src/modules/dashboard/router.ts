@@ -9,7 +9,7 @@ import { loadPlacementMetrics } from "../pipeline/metrics";
 export const dashboardRouter = Router();
 dashboardRouter.use(requireAuth, requireRole("officer"));
 
-const STATES = ["claimed", "evidence_linked", "verified", "expired"] as const;
+const STATES = ["claimed", "observed", "evidence_linked", "verified", "expired"] as const;
 
 dashboardRouter.get("/heatmap", async (req, res) => {
   const branch = typeof req.query.branch === "string" && req.query.branch ? req.query.branch : null;

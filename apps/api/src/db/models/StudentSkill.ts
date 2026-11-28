@@ -10,6 +10,8 @@ const schema = new Schema(
     verifiedAt: Date,
     expiresAt: Date,
     confidence: Number,
+    confidenceFactors: { type: Schema.Types.Mixed, default: undefined },
+    coherenceFlags: { type: Schema.Types.Mixed, default: undefined },
     source: { type: String, enum: SKILL_SOURCES, default: "manual" },
   },
   { timestamps: true },

@@ -32,6 +32,9 @@ skillsRouter.get("/me/skills", requireRole("student"), async (req, res) => {
       source: ss.source,
       verifiedAt: ss.verifiedAt,
       expiresAt: ss.expiresAt,
+      confidence: ss.confidence ?? null,
+      confidenceFactors: ss.confidenceFactors ?? null,
+      coherenceFlags: ss.coherenceFlags ?? [],
       evidence: evidence
         .filter((e) => String(e.studentSkillId) === String(ss._id))
         .map((e) => ({
@@ -86,6 +89,9 @@ skillsRouter.get("/skills/:id/explain", async (req, res) => {
   switch (ss.state) {
     case "claimed":
       explanation = `${label} is only claimed: it was added by ${owner?.name ?? "the student"} with no proof attached. It does not count toward eligibility.`;
+      break;
+    case "observed":
+      explanation = `${label} is observed: GitHub reports this language in repos ${owner?.name ?? "the student"} contributed to, but no file with commits authored by them proves it yet. Observed skills do not count toward eligibility.`;
       break;
     case "evidence_linked":
       explanation = `${label} is linked to ${ev.length} file(s) in public GitHub repos with commits authored by the student. It becomes verified after the student passes the "Defend your repo" viva and an officer or mentor approves it.`;

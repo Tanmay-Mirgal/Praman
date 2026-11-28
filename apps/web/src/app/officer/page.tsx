@@ -31,7 +31,7 @@ interface Metrics {
 
 const cellColor = (state: string, n: number): string => {
   if (n === 0) return "bg-paper text-claim/40";
-  const tone = { claimed: "bg-claim-soft text-claim", evidence_linked: "bg-evid-soft text-evid", verified: "bg-seal-soft text-seal", expired: "bg-lapse-soft text-lapse" }[state];
+  const tone = { claimed: "bg-claim-soft text-claim", observed: "bg-claim-soft text-claim", evidence_linked: "bg-evid-soft text-evid", verified: "bg-seal-soft text-seal", expired: "bg-lapse-soft text-lapse" }[state];
   return `${tone ?? ""} font-semibold`;
 };
 

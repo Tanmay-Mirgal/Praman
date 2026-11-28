@@ -1,6 +1,6 @@
 import { Types } from "mongoose";
-import { Application, Drive, MockAttempt, MockQuestion, TargetRole, Tenant, User } from "../db/models";
-import { buildReport, scoreAptitude, scoreMachine, selectQuestions } from "@praman/shared";
+import { Application, Drive, Evidence, MockAttempt, MockQuestion, StudentSkill, TargetRole, Tenant, User } from "../db/models";
+import { buildReport, computeConfidence, scoreAptitude, scoreMachine, selectQuestions } from "@praman/shared";
 import { APTITUDE, MACHINE } from "./mockBank";
 import { runWithTenant } from "../db/context";
 import { append } from "../modules/audit/audit";
@@ -40,6 +40,48 @@ export async function seedExtras(log: (m: string) => void = () => undefined): Pr
         await u.save();
       }
       if (synth.length) log(`${t.name}: added category/batch/target role to ${synth.length} synthetic students.`);
+
+      // 1a. Evidence confidence for synthetic GitHub-sourced skills, and a few Observed skills
+      const synthIds = await User.find({ role: "student", isSynthetic: true }).distinct("_id");
+      const missing = await StudentSkill.find({
+        userId: { $in: synthIds },
+        source: "github",
+        state: { $in: ["evidence_linked", "verified", "expired"] },
+        confidence: { $exists: false },
+      });
+      for (const ss of missing) {
+        const ev = await Evidence.findOne({ studentSkillId: ss._id }).lean();
+        const authored = ev?.authoredCommitCount ?? 3;
+        const burst = rand() < 0.12;
+        const flags = burst ? [{ code: "burst", label: "Most commits within one day", detail: "Synthetic example of a burst pattern." }] : [];
+        const c = computeConfidence({
+          authoredCommits: authored,
+          evidenceFiles: 1 + Math.floor(rand() * 5),
+          repoCount: 1 + Math.floor(rand() * 2),
+          lastCommitAt: new Date(Date.now() - Math.floor(rand() * 240) * DAY),
+          hasTests: rand() < 0.45,
+          hasCI: rand() < 0.3,
+          flags: flags as never,
+        });
+        ss.confidence = c.score;
+        ss.confidenceFactors = c.factors;
+        ss.coherenceFlags = c.flags;
+        await ss.save();
+      }
+      if (missing.length) log(`${t.name}: scored confidence for ${missing.length} synthetic skills.`);
+      if ((await StudentSkill.countDocuments({ state: "observed" })) === 0) {
+        const claimed = await StudentSkill.find({ userId: { $in: synthIds }, state: "claimed" }).limit(40);
+        let n = 0;
+        for (const ss of claimed) {
+          if (rand() < 0.35) {
+            ss.state = "observed";
+            ss.source = "github";
+            await ss.save();
+            n++;
+          }
+        }
+        if (n) log(`${t.name}: marked ${n} synthetic skills as observed.`);
+      }
 
       // 1b. Mock Drive question bank (per tenant)
       if ((await MockQuestion.countDocuments()) === 0) {

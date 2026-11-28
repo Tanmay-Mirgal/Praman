@@ -45,9 +45,11 @@ export function mockOctokit(login: string): OctokitLike {
         // GitHub answers 409 "Git Repository is empty" for repos without commits.
         if (p.repo === "empty-repo") throw Object.assign(new Error("Git Repository is empty."), { status: 409 });
         if (p.repo === "forked-lib") return { data: [] };
-        if (p.path) return { data: [{ sha: "a".repeat(40) }] };
-        return { data: [{ sha: "a".repeat(40) }, { sha: "b".repeat(40) }] };
+        const when = (days: number) => ({ author: { date: new Date(Date.now() - days * 86400000).toISOString() } });
+        if (p.path) return { data: [{ sha: "a".repeat(40), commit: when(3) }] };
+        return { data: [{ sha: "a".repeat(40), commit: when(3) }, { sha: "b".repeat(40), commit: when(20) }] };
       }),
+      listLanguages: vi.fn(async () => ({ data: { TypeScript: 9000, Python: 1200, Shell: 80 } })),
       getContent: vi.fn(async (p: { path: string }) => ({
         data: {
           type: "file",

@@ -30,7 +30,39 @@ interface ImportResult {
   evidenceRows: number;
 }
 
-const STATE_ORDER = { verified: 0, evidence_linked: 1, expired: 2, claimed: 3 } as const;
+const STATE_ORDER = { verified: 0, evidence_linked: 1, observed: 2, expired: 3, claimed: 4 } as const;
+
+/** Confidence is a 0-1 reading of how strong the evidence is. Flags are prompts for a closer look, never accusations. */
+function Confidence({ s }: { s: MySkill }) {
+  if (s.confidence == null) return null;
+  const pct = Math.round(s.confidence * 100);
+  return (
+    <details className="text-xs text-claim">
+      <summary className="cursor-pointer select-none">
+        Evidence confidence {pct}%
+        {s.coherenceFlags && s.coherenceFlags.length > 0 && <span className="ml-2 text-lapse">needs a closer look</span>}
+      </summary>
+      <div className="mt-1 space-y-1">
+        <div className="h-1.5 w-40 rounded bg-line">
+          <div className="h-1.5 rounded bg-evid" style={{ width: `${pct}%` }} />
+        </div>
+        <ul className="space-y-0.5">
+          {s.confidenceFactors?.map((f) => (
+            <li key={f.key}>
+              {f.label}: {Math.round(f.value * 100)}% <span className="text-claim/70">({f.note})</span>
+            </li>
+          ))}
+        </ul>
+        {s.coherenceFlags?.map((f) => (
+          <p key={f.code} className="text-lapse">
+            {f.label}. {f.detail}
+          </p>
+        ))}
+        <p>This number never blocks verification. It tells reviewers how much evidence stands behind the skill.</p>
+      </div>
+    </details>
+  );
+}
 
 export default function StudentHome() {
   const router = useRouter();
@@ -208,6 +240,10 @@ export default function StudentHome() {
                     <StateBadge state={s.state} />
                     {s.state === "verified" && <span className="text-xs text-claim">valid until {fmtDate(s.expiresAt)}</span>}
                   </div>
+                  {s.state === "observed" && (
+                    <p className="text-xs text-claim">GitHub shows this language in your repos, but no file with your own commits proves it yet. Commit some {s.label} of your own and re-import.</p>
+                  )}
+                  <Confidence s={s} />
                   {s.evidence.length > 0 && (
                     <ul className="space-y-0.5 text-xs text-claim">
                       {s.evidence.map((e) => (

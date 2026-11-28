@@ -67,6 +67,12 @@ function Item({ item }: { item: ApprovalItem }) {
             {typeof p.note === "string" && <span className="block text-slate-600">Mentor note: {p.note}</span>}
           </p>
         )}
+        {item.skillInsight && item.skillInsight.confidence !== null && (
+          <p className="text-xs text-claim">
+            Evidence confidence {Math.round(item.skillInsight.confidence * 100)}%
+            {item.skillInsight.flags.length > 0 && <span className="ml-2 text-lapse">Needs a closer look: {item.skillInsight.flags.map((f) => f.label).join("; ")}</span>}
+          </p>
+        )}
         {item.status === "pending" ? (
           <div className="flex flex-wrap gap-2">
             <Input className="max-w-xs" placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />

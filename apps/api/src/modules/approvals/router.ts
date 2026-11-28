@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { Types } from "mongoose";
-import { ApprovalItem, Attestation, Jd, MockAttempt, User } from "../../db/models";
+import { ApprovalItem, Attestation, Jd, MockAttempt, StudentSkill, User } from "../../db/models";
 import { requireAuth } from "../../middleware/auth";
 import { requireRole } from "../../middleware/rbac";
 import { AppError, notFound, parseObjectId } from "../../util/errors";
@@ -19,7 +19,16 @@ approvalsRouter.get("/", async (req, res) => {
   if (status) filter.status = status;
   if (req.user!.role === "mentor") filter.kind = { $in: MENTOR_KINDS };
   const items = await ApprovalItem.find(filter).sort({ createdAt: -1 }).limit(200).lean();
-  res.json({ items });
+  // Attach evidence confidence so a reviewer sees how strong the evidence is (never blocks anything).
+  const ids = items.map((i) => (i.payload as { studentSkillId?: string }).studentSkillId).filter((x): x is string => Boolean(x));
+  const skills = ids.length ? await StudentSkill.find({ _id: { $in: ids } }).select("confidence coherenceFlags").lean() : [];
+  const insight = new Map(skills.map((s) => [String(s._id), { confidence: s.confidence ?? null, flags: (s.coherenceFlags as Array<{ label: string }> | undefined) ?? [] }]));
+  res.json({
+    items: items.map((i) => {
+      const sid = (i.payload as { studentSkillId?: string }).studentSkillId;
+      return sid && insight.has(sid) ? { ...i, skillInsight: insight.get(sid) } : i;
+    }),
+  });
 });
 
 const decideSchema = z.object({ approve: z.boolean(), note: z.string().max(1000).optional() });

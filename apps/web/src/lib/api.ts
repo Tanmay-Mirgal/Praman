@@ -37,7 +37,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
 
 // ---- shared response shapes used by the UI ----
 
-export type SkillState = "claimed" | "evidence_linked" | "verified" | "expired";
+export type SkillState = "claimed" | "observed" | "evidence_linked" | "verified" | "expired";
 
 export interface Me {
   user: {
@@ -71,6 +71,9 @@ export interface MySkill {
   source: string;
   verifiedAt?: string;
   expiresAt?: string;
+  confidence?: number | null;
+  confidenceFactors?: Array<{ key: string; label: string; value: number; weight: number; note: string }> | null;
+  coherenceFlags?: Array<{ code: string; label: string; detail: string }>;
   evidence: Evidence[];
 }
 
@@ -95,6 +98,7 @@ export interface ApprovalItem {
   kind: "viva_grade" | "jd_skills" | "low_confidence" | "attestation" | "interview_questions" | "at_risk_review" | "drive_slot";
   status: "pending" | "approved" | "rejected";
   payload: Record<string, unknown>;
+  skillInsight?: { confidence: number | null; flags: Array<{ label: string }> };
   note?: string;
   createdAt: string;
 }

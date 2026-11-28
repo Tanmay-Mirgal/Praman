@@ -172,7 +172,7 @@ export async function seedDatabase(opts: SeedOptions = {}) {
         while (chosen.size < count) chosen.add(pick(skills)._id);
         for (const skillId of chosen) {
           const r = rand();
-          const state = r < 0.3 ? "claimed" : r < 0.6 ? "evidence_linked" : r < 0.9 ? "verified" : "expired";
+          const state = r < 0.22 ? "claimed" : r < 0.36 ? "observed" : r < 0.62 ? "evidence_linked" : r < 0.9 ? "verified" : "expired";
           const verifiedAt =
             state === "verified"
               ? new Date(Date.now() - Math.floor(rand() * 200) * day)
@@ -190,7 +190,7 @@ export async function seedDatabase(opts: SeedOptions = {}) {
               state === "claimed" ? "manual" : viaAttestation || state === "expired" ? "attestation" : "github",
           });
           // Hard rule 1: anything beyond "claimed" has evidence or an attestation.
-          if (state !== "claimed") {
+          if (state !== "claimed" && state !== "observed") {
             if (ss.source === "attestation") {
               await Attestation.create({
                 studentSkillId: ss._id,

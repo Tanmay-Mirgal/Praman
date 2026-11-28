@@ -1,8 +1,8 @@
 import { Types } from "mongoose";
-import { sha256 } from "@praman/shared";
+import { CI_PATH, TEST_PATH, coherenceFlags, computeConfidence, sha256, type CoherenceFlag } from "@praman/shared";
 import { Evidence, Skill, StudentSkill, User } from "../../db/models";
 import { append } from "../audit/audit";
-import { linkEvidence } from "../skills/stateMachine";
+import { linkEvidence, observeSkill } from "../skills/stateMachine";
 import { AppError } from "../../util/errors";
 import { MANIFEST_NAMES, detectFromManifest, detectFromPath, isIgnoredPath } from "./mapping";
 import type { OctokitLike } from "./octokit";
@@ -18,6 +18,8 @@ export interface RepoResult {
   message: string;
   authoredCommits: number;
   skills: string[];
+  observed?: string[];
+  flags?: string[];
 }
 
 interface FileHit {
@@ -37,6 +39,7 @@ export function describeGithubError(err: unknown): string {
 export async function importRepos(octokit: OctokitLike, userId: string): Promise<{
   repos: RepoResult[];
   skillsLinked: number;
+  skillsObserved: number;
   evidenceRows: number;
 }> {
   const user = await User.findById(userId);
@@ -60,7 +63,10 @@ export async function importRepos(octokit: OctokitLike, userId: string): Promise
 
   const results: RepoResult[] = [];
   const linkedSkillIds = new Set<string>();
+  const observedSkillIds = new Set<string>();
   let evidenceRows = 0;
+  // Per-skill evidence aggregate across accepted repos -> confidence
+  const agg = new Map<string, { commits: number; files: number; repos: Set<string>; last: number; tests: boolean; ci: boolean; flagSets: CoherenceFlag[][] }>();
 
   for (const repo of repos) {
     const owner = repo.owner.login;
@@ -87,6 +93,8 @@ export async function importRepos(octokit: OctokitLike, userId: string): Promise
       continue;
     }
 
+    const commitDates = commits.map((c) => (c as { commit?: { author?: { date?: string } } }).commit?.author?.date);
+    const lastCommit = Math.max(0, ...commitDates.map((d) => (d ? new Date(d).getTime() : 0)));
     const branch = repo.default_branch ?? "main";
     const { data: tree } = await octokit.git.getTree({
       owner,
@@ -97,6 +105,10 @@ export async function importRepos(octokit: OctokitLike, userId: string): Promise
     const blobs = tree.tree
       .filter((t) => t.type === "blob" && t.path && !isIgnoredPath(t.path))
       .slice(0, MAX_TREE_FILES);
+
+    const hasTests = blobs.some((b) => TEST_PATH.test(b.path!));
+    const hasCI = blobs.some((b) => CI_PATH.test(b.path!));
+    const flags = coherenceFlags({ commitDates, fileCount: blobs.length, commitCount: authored });
 
     // label -> files that evidence it
     const hits = new Map<string, FileHit[]>();
@@ -135,6 +147,15 @@ export async function importRepos(octokit: OctokitLike, userId: string): Promise
       const ss = await linkEvidence(new Types.ObjectId(userId), skillId);
       linkedSkillIds.add(String(skillId));
       repoSkills.push(label);
+      const a = agg.get(String(skillId)) ?? { commits: 0, files: 0, repos: new Set<string>(), last: 0, tests: false, ci: false, flagSets: [] };
+      a.commits += authored;
+      a.files += files.length;
+      a.repos.add(repoUrl);
+      a.last = Math.max(a.last, lastCommit);
+      a.tests ||= hasTests;
+      a.ci ||= hasCI;
+      a.flagSets.push(flags);
+      agg.set(String(skillId), a);
 
       for (const f of files.slice(0, MAX_FILES_PER_SKILL)) {
         // Latest commit authored by the student that touched this file.
@@ -164,17 +185,52 @@ export async function importRepos(octokit: OctokitLike, userId: string): Promise
       }
     }
 
+    // Observed: GitHub reports a catalog language in this repo, but no authored file evidence exists for it.
+    const observed: string[] = [];
+    try {
+      const { data: langs } = await octokit.repos.listLanguages({ owner, repo: name });
+      for (const lang of Object.keys(langs ?? {})) {
+        const skillId = skillByLabel.get(lang);
+        if (!skillId || hits.has(lang) || linkedSkillIds.has(String(skillId))) continue;
+        await observeSkill(new Types.ObjectId(userId), skillId);
+        observedSkillIds.add(String(skillId));
+        observed.push(lang);
+      }
+    } catch {
+      /* languages are optional context: ignore failures */
+    }
+
     results.push({
       repo: repoUrl,
       accepted: true,
       message: `Accepted: ${authored} commit(s) authored by you.`,
       authoredCommits: authored,
       skills: repoSkills,
+      observed,
+      flags: flags.map((f) => f.label),
     });
     } catch (err) {
       // One unreadable repo (empty, blocked, rate limited) must never fail the whole import.
       results.push({ repo: repoUrl, accepted: false, message: describeGithubError(err), authoredCommits: 0, skills: [] });
     }
+  }
+
+  // Confidence per linked skill. A flag only counts when EVERY evidencing repo shows it.
+  for (const [skillId, a] of agg) {
+    const common = a.flagSets[0]?.filter((f) => a.flagSets.every((set) => set.some((x) => x.code === f.code))) ?? [];
+    const c = computeConfidence({
+      authoredCommits: a.commits,
+      evidenceFiles: a.files,
+      repoCount: a.repos.size,
+      lastCommitAt: a.last ? new Date(a.last) : null,
+      hasTests: a.tests,
+      hasCI: a.ci,
+      flags: common,
+    });
+    await StudentSkill.updateOne(
+      { userId: new Types.ObjectId(userId), skillId: new Types.ObjectId(skillId) },
+      { $set: { confidence: c.score, confidenceFactors: c.factors, coherenceFlags: c.flags } },
+    );
   }
 
   // Counts only: never code content.
@@ -183,9 +239,10 @@ export async function importRepos(octokit: OctokitLike, userId: string): Promise
     reposAccepted: results.filter((r) => r.accepted).length,
     reposRejected: results.filter((r) => !r.accepted).length,
     skillsLinked: linkedSkillIds.size,
+    skillsObserved: observedSkillIds.size,
     evidenceRows,
   });
-  return { repos: results, skillsLinked: linkedSkillIds.size, evidenceRows };
+  return { repos: results, skillsLinked: linkedSkillIds.size, skillsObserved: observedSkillIds.size, evidenceRows };
 }
 
 export async function countUserSkills(userId: string) {

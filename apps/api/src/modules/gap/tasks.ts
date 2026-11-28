@@ -1,6 +1,8 @@
 // Fixed learning-task templates per missing skill (static, no AI).
 export function learningTask(label: string, state: string | null): string {
   switch (state) {
+    case "observed":
+      return `GitHub shows ${label} in your repos, but no file proves your own work yet. Commit a small, clearly ${label} file or project of your own, then re-import.`;
     case "evidence_linked":
       return `You already have evidence for ${label}. Start the "Defend your repo" viva to get it verified.`;
     case "expired":

@@ -64,26 +64,28 @@ export const Badge = ({ className, tone, ...p }: React.HTMLAttributes<HTMLSpanEl
   <span className={cn(badgeVariants({ tone }), className)} {...p} />
 );
 
-type State = "claimed" | "evidence_linked" | "verified" | "expired";
-const STATE_TONE = { claimed: "gray", evidence_linked: "blue", verified: "green", expired: "orange" } as const;
+type State = "claimed" | "observed" | "evidence_linked" | "verified" | "expired";
+const STATE_TONE = { claimed: "gray", observed: "gray", evidence_linked: "blue", verified: "green", expired: "orange" } as const;
 const STATE_LABEL: Record<State, string> = {
   claimed: "Claimed",
+  observed: "Observed",
   evidence_linked: "Evidence linked",
   verified: "Verified",
   expired: "Expired",
 };
 export const StateBadge = ({ state }: { state: State }) => <Badge tone={STATE_TONE[state]}>{STATE_LABEL[state]}</Badge>;
 
-/** The evidence ladder: three rungs, filled up to the skill's current state. */
+/** The evidence ladder: four rungs, filled up to the skill's current state. */
 export function Ladder({ state }: { state: State }) {
-  const reached = { claimed: 0, evidence_linked: 1, verified: 2, expired: 2 }[state];
+  const reached = { claimed: 0, observed: 1, evidence_linked: 2, verified: 3, expired: 3 }[state];
   const rungs = [
     { name: "Claimed", on: "bg-claim" },
+    { name: "Observed", on: "bg-claim" },
     { name: "Evidence linked", on: "bg-evid" },
     { name: "Verified", on: state === "expired" ? "bg-lapse" : "bg-seal" },
   ];
   return (
-    <div className="w-56 max-w-full" role="img" aria-label={`Skill state: ${STATE_LABEL[state]}`}>
+    <div className="w-64 max-w-full" role="img" aria-label={`Skill state: ${STATE_LABEL[state]}`}>
       <div className="flex gap-1">
         {rungs.map((r, i) => (
           <div key={r.name} className={cn("h-1.5 flex-1 rounded-full", i <= reached ? r.on : "bg-line")} />
