@@ -26,6 +26,8 @@ import { reportsRouter } from "./modules/reports/router";
 import { mockRouter } from "./modules/mock/router";
 import { predictRouter } from "./modules/predict/router";
 import { mailRouter } from "./modules/mail/router";
+import { credentialsRouter, publicRouter } from "./modules/credentials/router";
+import { privacyRouter } from "./modules/privacy/router";
 
 export function createApp() {
   const app = express();
@@ -36,6 +38,7 @@ export function createApp() {
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true });
   });
+  app.use("/api/public", publicRouter); // unauthenticated: signed skill proofs only
   app.use("/api/auth", authRouter);
   app.use("/api/consent", consentRouter);
   app.use("/api/github", githubRouter);
@@ -48,6 +51,8 @@ export function createApp() {
   app.use("/api", pipelineRouter); // /me/applications, /drives/:id/pipeline, /applications/*
   app.use("/api/reports", reportsRouter);
   app.use("/api/mail", mailRouter);
+  app.use("/api", credentialsRouter); // /me/credentials
+  app.use("/api", privacyRouter); // /me/purposes, /me/export, /me/erase
   app.use("/api", mockRouter); // /mock/*, /me/mock
   app.use("/api", predictRouter); // /predict/*, /me/support-plan, /mentor/support-students
   app.use("/api/decisions", decisionsRouter);

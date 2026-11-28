@@ -1,10 +1,11 @@
 "use client";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type MySkill } from "@/lib/api";
+import { useRouter } from "next/navigation";
+import { API_URL, api, type MySkill } from "@/lib/api";
 import { fmtDate } from "@/lib/utils";
 import { useToast } from "@/components/providers";
-import { Button, Card, CardContent, CardHeader, CardTitle, Empty, Loading, StateBadge } from "@/components/ui/primitives";
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Empty, Input, Loading, StateBadge } from "@/components/ui/primitives";
 
 interface Consent {
   granted: boolean;
@@ -26,6 +27,64 @@ function Explain({ id }: { id: string }) {
       </Button>
       {show && (q.data ? <p className="text-slate-600">{q.data.explanation}</p> : <span className="text-slate-500">Loading...</span>)}
     </div>
+  );
+}
+
+function ErasureCard() {
+  const router = useRouter();
+  const toast = useToast();
+  const [text, setText] = useState("");
+  const erase = useMutation({
+    mutationFn: () => api("/me/erase", { body: { confirm: "ERASE" } }),
+    onSuccess: () => {
+      toast("Your personal data was erased.", "success");
+      router.replace("/login");
+    },
+  });
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Erase my account</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-2 text-sm">
+        <p className="text-slate-600">
+          Removes your skills, evidence, viva answers, mock drive results, applications and public proofs, and clears your name, GitHub details, CGPA and other profile data.
+          An anonymous record stays so earlier eligibility decisions remain replayable. This cannot be undone.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Input className="max-w-xs" placeholder="Type ERASE to confirm" value={text} onChange={(e) => setText(e.target.value)} />
+          <Button variant="destructive" disabled={text !== "ERASE" || erase.isPending} onClick={() => erase.mutate()}>
+            Erase everything
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function PurposesCard() {
+  const q = useQuery({ queryKey: ["purposes"], queryFn: () => api<{ purposes: Array<{ id: string; label: string; basis: string; required: boolean; withdraw: string }> }>("/me/purposes") });
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>What your data is used for</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        {q.data?.purposes.map((p) => (
+          <div key={p.id} className="border-b border-line pb-2 last:border-0">
+            <p>
+              {p.label} <Badge tone={p.required ? "blue" : "gray"}>{p.required ? "Needed" : "Optional"}</Badge>
+            </p>
+            <p className="text-xs text-claim">
+              Basis: {p.basis}. To withdraw: {p.withdraw}.
+            </p>
+          </div>
+        ))}
+        <Button asChild variant="outline">
+          <a href={`${API_URL}/me/export`}>Download all my data (JSON)</a>
+        </Button>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -66,6 +125,8 @@ export default function PrivacyPage() {
           </Button>
         </CardContent>
       </Card>
+      <PurposesCard />
+      <ErasureCard />
       <Card>
         <CardHeader>
           <CardTitle>Why each skill has its state</CardTitle>

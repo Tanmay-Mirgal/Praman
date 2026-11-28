@@ -23,6 +23,7 @@ const schema = new Schema(
     isPreviousBatch: { type: Boolean, default: false }, // past batch: used for outcomes/forecasting only
     targetRoleId: { type: Schema.Types.ObjectId, ref: "Role" },
     higherStudies: { type: Boolean, default: false },
+    erasedAt: Date, // DPDP erasure: personal fields removed, record kept only so decisions stay replayable
     atRiskConfirmedAt: Date, // set only by an officer; never inferred by the model alone
     mentorId: { type: Schema.Types.ObjectId, ref: "User" },
     // Previous-batch alumni only: recorded outcome + the features they had at the time (training data for forecasts)

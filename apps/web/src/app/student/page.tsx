@@ -33,6 +33,42 @@ interface ImportResult {
 const STATE_ORDER = { verified: 0, evidence_linked: 1, observed: 2, expired: 3, claimed: 4 } as const;
 
 /** Confidence is a 0-1 reading of how strong the evidence is. Flags are prompts for a closer look, never accusations. */
+function Proof({ s }: { s: MySkill }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const creds = useQuery({ queryKey: ["credentials"], queryFn: () => api<{ credentials: Array<{ publicId: string; studentSkillId: string }> }>("/me/credentials") });
+  const mine = creds.data?.credentials.find((c) => c.studentSkillId === s.id);
+  const make = useMutation({
+    mutationFn: () => api<{ publicId: string }>("/me/credentials", { body: { studentSkillId: s.id } }),
+    onSuccess: () => {
+      toast("Public proof created. Anyone with the link can verify this skill.", "success");
+      qc.invalidateQueries({ queryKey: ["credentials"] });
+    },
+  });
+  const revoke = useMutation({
+    mutationFn: () => api(`/me/credentials/${mine!.publicId}`, { method: "DELETE" }),
+    onSuccess: () => {
+      toast("Public proof withdrawn.", "success");
+      qc.invalidateQueries({ queryKey: ["credentials"] });
+    },
+  });
+  if (s.state !== "verified") return null;
+  return mine ? (
+    <span className="flex flex-wrap items-center gap-2 text-xs">
+      <a className="underline" href={`/verify/${mine.publicId}`} target="_blank" rel="noreferrer">
+        Public proof link
+      </a>
+      <Button variant="ghost" disabled={revoke.isPending} onClick={() => revoke.mutate()}>
+        Withdraw
+      </Button>
+    </span>
+  ) : (
+    <Button variant="outline" disabled={make.isPending} onClick={() => make.mutate()}>
+      Create public proof
+    </Button>
+  );
+}
+
 function Confidence({ s }: { s: MySkill }) {
   if (s.confidence == null) return null;
   const pct = Math.round(s.confidence * 100);
@@ -262,6 +298,7 @@ export default function StudentHome() {
                 </div>
                 <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
                   <Ladder state={s.state} />
+                  <Proof s={s} />
                   {s.state === "evidence_linked" && (
                     <Button disabled={startViva.isPending} onClick={() => startViva.mutate(s.id)}>
                       Defend your repo

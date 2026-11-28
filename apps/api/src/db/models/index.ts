@@ -15,5 +15,6 @@ export { AuditLog, AuditCounter } from "./AuditLog";
 export { LlmCache } from "./LlmCache";
 export { TargetRole } from "./Role";
 export { Application } from "./Application";
+export { VerifiableCredential } from "./Credential";
 export { Company, Campaign, OutboxMessage } from "./Mail";
 export { MockQuestion, MockAttempt } from "./Mock";

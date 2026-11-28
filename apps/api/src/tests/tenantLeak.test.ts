@@ -76,6 +76,21 @@ describe("tenant isolation", () => {
     expect(stillThere?.name).not.toBe("hacked");
   });
 
+  it("every tenant-scoped collection (including v2 ones) refuses unscoped reads and only returns own rows", async () => {
+    const scoped = Object.values(mongoose.models).filter((m) => m.schema.path("tenantId"));
+    const names = scoped.map((m) => m.modelName);
+    expect(names).toEqual(expect.arrayContaining(["Application", "MockQuestion", "MockAttempt", "Company", "Campaign", "OutboxMessage", "VerifiableCredential"]));
+    let withData = 0;
+    for (const m of scoped) {
+      await expect(m.countDocuments()).rejects.toThrow(/Tenant context/);
+      const expected = await unscoped(m.countDocuments({ tenantId: tenantA }));
+      const own = await runWithTenant(tenantA, async () => m.countDocuments());
+      expect(own).toBe(expected);
+      if (expected > 0) withData++;
+    }
+    expect(withData).toBeGreaterThan(10);
+  });
+
   it("API: tenant A officer sees only tenant A audit log; B officer sees only B", async () => {
     await runWithTenant(tenantB, () => append("test", "b.only", { marker: "tenant-b-secret" }));
 

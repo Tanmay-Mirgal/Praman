@@ -1,7 +1,9 @@
 import { Router } from "express";
 import PDFDocument from "pdfkit";
 import { Types } from "mongoose";
-import { Evidence, Skill, StudentSkill, Tenant, User } from "../../db/models";
+import QRCode from "qrcode";
+import { Evidence, Skill, StudentSkill, Tenant, User, VerifiableCredential } from "../../db/models";
+import { config } from "../../config";
 import { requireAuth } from "../../middleware/auth";
 import { requireRole } from "../../middleware/rbac";
 import { notFound } from "../../util/errors";
@@ -22,6 +24,15 @@ resumeRouter.get("/", async (req, res) => {
     Skill.find({ _id: { $in: verified.map((v) => v.skillId) } }).lean(),
     Evidence.find({ studentSkillId: { $in: verified.map((v) => v._id) } }).lean(),
   ]);
+
+  const creds = await VerifiableCredential.find({ studentSkillId: { $in: verified.map((v) => v._id) }, revokedAt: { $exists: false } }).lean();
+  const qrs: Array<{ label: string; png: Buffer }> = [];
+  for (const c of creds.slice(0, 6)) {
+    qrs.push({
+      label: (c.payload as { skill: string }).skill,
+      png: await QRCode.toBuffer(`${config.webOrigin}/verify/${c.publicId}`, { margin: 1, width: 110 }),
+    });
+  }
 
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", 'attachment; filename="praman-resume.pdf"');
@@ -45,6 +56,16 @@ resumeRouter.get("/", async (req, res) => {
     }
     if (v.source === "attestation") doc.fontSize(8).fillColor("#555").text("Mentor attested", { indent: 12 });
     doc.moveDown(0.4);
+  }
+  if (qrs.length) {
+    doc.moveDown().fontSize(12).fillColor("#000").text("Scan to verify online");
+    doc.fontSize(8).fillColor("#777").text("Each code opens a signed proof page. It shows if the skill is still valid.");
+    const y = doc.y + 6;
+    qrs.forEach((q, i) => {
+      const x = 50 + i * 90;
+      doc.image(q.png, x, y, { width: 80 });
+      doc.fontSize(8).fillColor("#000").text(q.label, x, y + 82, { width: 80, align: "center" });
+    });
   }
   doc.end();
 });
