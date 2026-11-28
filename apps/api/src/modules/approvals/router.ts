@@ -1,0 +1,112 @@
+import { Router } from "express";
+import { z } from "zod";
+import { Types } from "mongoose";
+import { ApprovalItem, Attestation, Jd, User } from "../../db/models";
+import { requireAuth } from "../../middleware/auth";
+import { requireRole } from "../../middleware/rbac";
+import { AppError, notFound, parseObjectId } from "../../util/errors";
+import { append } from "../audit/audit";
+import { verifySkill } from "../skills/stateMachine";
+
+export const approvalsRouter = Router();
+approvalsRouter.use(requireAuth, requireRole("officer", "mentor"));
+
+const MENTOR_KINDS = ["viva_grade", "low_confidence", "attestation"];
+
+approvalsRouter.get("/", async (req, res) => {
+  const status = z.enum(["pending", "approved", "rejected"]).optional().parse(req.query.status);
+  const filter: Record<string, unknown> = {};
+  if (status) filter.status = status;
+  if (req.user!.role === "mentor") filter.kind = { $in: MENTOR_KINDS };
+  const items = await ApprovalItem.find(filter).sort({ createdAt: -1 }).limit(200).lean();
+  res.json({ items });
+});
+
+const decideSchema = z.object({ approve: z.boolean(), note: z.string().max(1000).optional() });
+
+approvalsRouter.post("/:id/decide", async (req, res) => {
+  const { approve, note } = decideSchema.parse(req.body);
+  const item = await ApprovalItem.findById(parseObjectId(req.params.id, "Approval"));
+  if (!item) throw notFound("Approval");
+  if (item.status !== "pending") throw new AppError(409, "already_decided", "This item was already decided");
+  if (req.user!.role === "mentor" && !MENTOR_KINDS.includes(item.kind)) throw notFound("Approval");
+
+  const actorId = req.user!.id;
+  const payload = item.payload as { studentSkillId?: string };
+
+  if (item.kind === "attestation") {
+    const att = await Attestation.findById(item.refId);
+    if (att && String(att.mentorId) === actorId) {
+      throw new AppError(403, "self_approval", "You cannot approve your own attestation");
+    }
+  }
+
+  item.status = approve ? "approved" : "rejected";
+  item.decidedBy = new Types.ObjectId(actorId);
+  item.note = note;
+  await item.save();
+
+  if (approve) {
+    if (item.kind === "jd_skills") {
+      await Jd.updateOne({ _id: item.refId }, { $set: { status: "approved" } });
+    } else if (payload.studentSkillId) {
+      await verifySkill(
+        new Types.ObjectId(payload.studentSkillId),
+        item._id,
+        item.kind === "attestation" ? "attestation" : "viva",
+        actorId,
+      );
+    }
+  } else if (item.kind === "jd_skills") {
+    await Jd.updateOne({ _id: item.refId }, { $set: { status: "rejected" } });
+  } // rejected viva/attestation: skill state is untouched
+
+  await append(actorId, approve ? "approval.approved" : "approval.rejected", {
+    approvalId: String(item._id),
+    kind: item.kind,
+    note: note ?? null,
+  });
+  res.json({ item });
+});
+
+// Mentor attestation (non-repo route)
+export const attestationsRouter = Router();
+attestationsRouter.use(requireAuth, requireRole("mentor"));
+
+const attestSchema = z.object({ userId: z.string(), skillId: z.string(), note: z.string().min(3).max(1000) });
+
+attestationsRouter.post("/", async (req, res) => {
+  const { userId, skillId, note } = attestSchema.parse(req.body);
+  const { Skill, StudentSkill } = await import("../../db/models");
+  const uid = parseObjectId(userId, "Student");
+  const sid = parseObjectId(skillId, "Skill");
+  const student = await User.findOne({ _id: uid, role: "student" });
+  if (!student || !(await Skill.findById(sid))) throw notFound("Student or skill");
+
+  const ss =
+    (await StudentSkill.findOne({ userId: uid, skillId: sid })) ??
+    (await StudentSkill.create({ userId: uid, skillId: sid, state: "claimed", source: "manual" }));
+  if (ss.state === "verified") throw new AppError(409, "already_verified", "Skill is already verified");
+
+  const att = await Attestation.create({ studentSkillId: ss._id, mentorId: new Types.ObjectId(req.user!.id), note });
+  const skill = await Skill.findById(sid);
+  const item = await ApprovalItem.create({
+    kind: "attestation",
+    refId: att._id,
+    payload: {
+      studentSkillId: String(ss._id),
+      studentName: student.name,
+      skillLabel: skill?.label,
+      mentorName: req.user!.name,
+      note,
+    },
+  });
+  await append(req.user!.id, "attestation.created", { attestationId: String(att._id), studentSkillId: String(ss._id) });
+  res.status(201).json({ attestation: att, approval: item });
+});
+
+// Mentor helper: list students to attest for
+attestationsRouter.get("/students", async (_req, res) => {
+  const students = await User.find({ role: "student" }).select("name branch").sort({ name: 1 }).limit(500).lean();
+  res.json({ students });
+});
