@@ -1,5 +1,7 @@
 import { Types } from "mongoose";
-import { Application, Drive, TargetRole, Tenant, User } from "../db/models";
+import { Application, Drive, MockAttempt, MockQuestion, TargetRole, Tenant, User } from "../db/models";
+import { buildReport, scoreAptitude, scoreMachine, selectQuestions } from "@praman/shared";
+import { APTITUDE, MACHINE } from "./mockBank";
 import { runWithTenant } from "../db/context";
 import { append } from "../modules/audit/audit";
 
@@ -38,6 +40,58 @@ export async function seedExtras(log: (m: string) => void = () => undefined): Pr
         await u.save();
       }
       if (synth.length) log(`${t.name}: added category/batch/target role to ${synth.length} synthetic students.`);
+
+      // 1b. Mock Drive question bank (per tenant)
+      if ((await MockQuestion.countDocuments()) === 0) {
+        await MockQuestion.insertMany([
+          ...APTITUDE.map(([topic, text, options, answerIndex]) => ({ kind: "aptitude", topic, text, options, answerIndex, status: "approved" })),
+          ...MACHINE.map((m) => ({ kind: "machine", topic: m.topic, text: m.text, fnName: m.fnName, starter: m.starter, tests: m.tests, points: 10, status: "approved" })),
+        ]);
+        log(`${t.name}: seeded ${APTITUDE.length + MACHINE.length} mock drive questions.`);
+      }
+
+      // 1c. Completed mock attempts for ~half the synthetic current batch (reports + predictions need them)
+      if ((await MockAttempt.countDocuments()) === 0) {
+        const bank = await MockQuestion.find().lean();
+        const apt = bank.filter((q) => q.kind === "aptitude");
+        const mach = bank.filter((q) => q.kind === "machine");
+        const cohort = await User.find({ role: "student", isSynthetic: true, isPreviousBatch: { $ne: true } }).lean();
+        const attempts = [];
+        for (const s of cohort) {
+          if (rand() > 0.55) continue;
+          const skill = Math.min(0.95, Math.max(0.15, ((s.cgpa ?? 6.5) - 4) / 6 + (rand() - 0.5) * 0.3));
+          const runs = rand() < 0.25 ? 2 : 1;
+          for (let n = 1; n <= runs; n++) {
+            const chosen = selectQuestions(apt, 30, String(s._id), n, "apt");
+            const answers = chosen.map((q) => (rand() < skill + (n - 1) * 0.1 ? q.answerIndex ?? 0 : ((q.answerIndex ?? 0) + 1) % 4));
+            const aptitude = scoreAptitude(chosen.map((q) => ({ id: String(q._id), topic: q.topic, answerIndex: q.answerIndex ?? 0 })), answers);
+            const probs = selectQuestions(mach, 2, String(s._id), n, "mach");
+            const machine = scoreMachine(
+              probs.map((p) => ({ id: String(p._id), topic: p.topic, testCount: p.tests.length })),
+              probs.map((p) => ({ problemId: String(p._id), passed: Math.round(p.tests.length * Math.min(1, skill + (n - 1) * 0.1 + (rand() - 0.5) * 0.4)) })),
+            );
+            const isk = Math.round(Math.min(5, Math.max(0, (skill + (n - 1) * 0.1) * 5 + (rand() - 0.5) * 2)) * 5);
+            const report = buildReport({
+              aptitude,
+              machine,
+              interview: { score: isk, total: 25, weakTopics: skill < 0.55 ? ["depth of answer"] : [], feedback: [] },
+            });
+            attempts.push({
+              userId: s._id,
+              roleTitle: "General",
+              attemptNo: n,
+              aptitudeIds: chosen.map((q) => q._id),
+              machineIds: probs.map((p) => p._id),
+              rounds: { aptitude, machine },
+              report,
+              status: "completed",
+              completedAt: new Date(Date.now() - (runs - n + 1) * 7 * DAY),
+            });
+          }
+        }
+        if (attempts.length) await MockAttempt.insertMany(attempts);
+        log(`${t.name}: created ${attempts.length} mock drive attempts.`);
+      }
 
       // 2. Hiring pipeline for current-batch synthetic students
       if ((await Application.countDocuments()) > 0) return;

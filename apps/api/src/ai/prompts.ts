@@ -50,3 +50,43 @@ export function jdPrompt(jdText: string, labels: string[]): Prompt {
       `Return JSON: {"skills":[label]}\n\nJob description:\n<<<JD\n${jdText}\nJD>>>`,
   };
 }
+
+export function mockQuestionsPrompt(roleTitle: string, skills: string[]): Prompt {
+  return {
+    system:
+      "You are a campus interviewer preparing a short practice interview. " + UNTRUSTED_NOTE,
+    user:
+      `Write exactly 5 interview questions for a fresher applying as "${roleTitle}". Cover these skills: ${skills.join(", ") || "general programming"}. ` +
+      `Questions must test understanding, not memorised definitions. ` +
+      `Return JSON: {"questions":[{"text":string,"topic":string}]} where topic is one of the skills.`,
+  };
+}
+
+export function mockGradePrompt(question: string, answer: string): Prompt {
+  return {
+    system: "You grade a practice interview answer fairly and kindly. " + UNTRUSTED_NOTE,
+    user:
+      `Rubric (0-5): 0 empty or wrong, 1 vague, 2 partial, 3 acceptable, 4 good with an example, 5 excellent and precise.
+` +
+      `Return JSON: {"score":0-5,"weakTopics":[string],"feedback":string} where feedback is one or two sentences of advice.
+
+` +
+      `Question: ${question}
+<<<ANSWER
+${answer}
+ANSWER>>>`,
+  };
+}
+
+export function slotPrompt(replyText: string): Prompt {
+  return {
+    system: "You extract proposed recruitment-drive dates from a company's reply email. " + UNTRUSTED_NOTE,
+    user:
+      `Extract every date the company proposes for a campus drive. Use ISO dates (YYYY-MM-DD). ` +
+      `Return JSON: {"slots":[{"date":string,"note":string}]}. If no date is proposed return {"slots":[]}.
+
+<<<EMAIL
+${replyText}
+EMAIL>>>`,
+  };
+}

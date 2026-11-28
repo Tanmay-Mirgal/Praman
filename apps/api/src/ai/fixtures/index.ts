@@ -2,7 +2,7 @@
 // They keep the demo working if NVIDIA is down. They are not AI output and drive no logic
 // beyond what a real model response would.
 
-export type AiTask = "questions" | "grade" | "jd";
+export type AiTask = "questions" | "grade" | "jd" | "mock_questions" | "mock_grade" | "slot_extract";
 
 export interface FixtureContext {
   snippetCount?: number;
@@ -10,6 +10,10 @@ export interface FixtureContext {
   answer?: string;
   jdText?: string;
   catalogLabels?: string[];
+  roleTitle?: string;
+  skillLabels?: string[];
+  question?: string;
+  replyText?: string;
 }
 
 const QUESTION_TEMPLATES = [
@@ -37,6 +41,34 @@ export function fixtureResponse(task: AiTask, ctx: FixtureContext): unknown {
         confidence: len === 0 ? 0.9 : 0.8,
         rationale: `Fixture grade based on answer detail (${len} characters).`,
       };
+    }
+    case "mock_questions": {
+      const skills = (ctx.skillLabels?.length ? ctx.skillLabels : ["your main language"]).slice(0, 5);
+      const role = ctx.roleTitle ?? "this role";
+      const base = [
+        (s: string) => `For a ${role}, explain a project where you used ${s}. What was your own contribution?`,
+        (s: string) => `What are the most common mistakes people make with ${s}, and how do you avoid them?`,
+        (s: string) => `How would you test and debug a failing feature built with ${s}?`,
+        (s: string) => `Describe a trade-off you made while using ${s}. What did you give up, and why?`,
+        (s: string) => `How would you explain ${s} to a new teammate in two minutes?`,
+      ];
+      return { questions: base.map((f, i) => ({ text: f(skills[i % skills.length]), topic: skills[i % skills.length] })) };
+    }
+    case "mock_grade": {
+      const len = (ctx.answer ?? "").trim().length;
+      const score = len >= 300 ? 5 : len >= 180 ? 4 : len >= 100 ? 3 : len >= 40 ? 2 : len > 0 ? 1 : 0;
+      return {
+        score,
+        weakTopics: score >= 4 ? [] : [ctx.question ? ctx.question.slice(0, 40) : "depth of answer"],
+        feedback: score >= 4 ? "Clear and specific answer." : "Add a concrete example and explain your reasoning step by step.",
+      };
+    }
+    case "slot_extract": {
+      const text = ctx.replyText ?? "";
+      const slots: Array<{ date: string; note: string }> = [];
+      const iso = text.match(/(20\d{2}-\d{2}-\d{2})/g) ?? [];
+      for (const d of iso) slots.push({ date: d, note: "Date found in reply" });
+      return { slots };
     }
     case "jd": {
       const text = (ctx.jdText ?? "").toLowerCase();

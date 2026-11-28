@@ -11,6 +11,37 @@ interface Gap {
   missing: Array<{ skillId: string; label: string; task: string }>;
 }
 
+interface Path {
+  role: { title: string } | null;
+  latestMock: { percent: number; weakTopics: string[] } | null;
+  tasks: Array<{ kind: "skill" | "mock" | "retake"; title: string; task: string }>;
+}
+
+function LearningPath() {
+  const q = useQuery({ queryKey: ["learning-path"], queryFn: () => api<Path>("/me/learning-path") });
+  if (!q.data) return null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Your learning path</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        <p className="text-claim">
+          {q.data.role ? `Target role: ${q.data.role.title}. ` : "Pick a target role below to include skill gaps. "}
+          {q.data.latestMock ? `Latest mock drive: ${q.data.latestMock.percent}%.` : "Take a mock drive to add practice tasks."}
+        </p>
+        <ol className="list-decimal space-y-2 pl-5">
+          {q.data.tasks.map((t, i) => (
+            <li key={i}>
+              <Badge>{t.kind === "skill" ? "skill gap" : t.kind === "mock" ? "mock drive" : "next"}</Badge> <b>{t.title}:</b> {t.task}
+            </li>
+          ))}
+        </ol>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function GapPage() {
   const [roleId, setRoleId] = useState("");
   const qc = useQueryClient();
@@ -31,6 +62,7 @@ export default function GapPage() {
 
   return (
     <>
+      <LearningPath />
       <Card>
         <CardHeader>
           <CardTitle>Target role</CardTitle>

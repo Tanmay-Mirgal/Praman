@@ -23,6 +23,7 @@ import { resumeRouter } from "./modules/resume/router";
 import { gapRouter } from "./modules/gap/router";
 import { pipelineRouter } from "./modules/pipeline/router";
 import { reportsRouter } from "./modules/reports/router";
+import { mockRouter } from "./modules/mock/router";
 
 export function createApp() {
   const app = express();
@@ -44,6 +45,7 @@ export function createApp() {
   app.use("/api", drivesRouter); // /drives, /me/drives
   app.use("/api", pipelineRouter); // /me/applications, /drives/:id/pipeline, /applications/*
   app.use("/api/reports", reportsRouter);
+  app.use("/api", mockRouter); // /mock/*, /me/mock
   app.use("/api/decisions", decisionsRouter);
   app.use("/api/appeals", appealsRouter);
   app.use("/api/rules", rulesRouter);

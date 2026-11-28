@@ -5,7 +5,7 @@ const schema = new Schema(
   {
     kind: {
       type: String,
-      enum: ["viva_grade", "jd_skills", "low_confidence", "attestation"],
+      enum: ["viva_grade", "jd_skills", "low_confidence", "attestation", "interview_questions", "at_risk_review", "drive_slot"],
       required: true,
     },
     refId: { type: Schema.Types.ObjectId, required: true },

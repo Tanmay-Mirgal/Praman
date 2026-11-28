@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { Types } from "mongoose";
-import { ApprovalItem, Attestation, Jd, User } from "../../db/models";
+import { ApprovalItem, Attestation, Jd, MockAttempt, User } from "../../db/models";
 import { requireAuth } from "../../middleware/auth";
 import { requireRole } from "../../middleware/rbac";
 import { AppError, notFound, parseObjectId } from "../../util/errors";
@@ -46,7 +46,9 @@ approvalsRouter.post("/:id/decide", async (req, res) => {
   item.note = note;
   await item.save();
 
-  if (approve) {
+  if (item.kind === "interview_questions") {
+    await MockAttempt.updateOne({ _id: item.refId }, { $set: { "interview.reviewStatus": approve ? "approved" : "rejected" } });
+  } else if (approve) {
     if (item.kind === "jd_skills") {
       await Jd.updateOne({ _id: item.refId }, { $set: { status: "approved" } });
     } else if (payload.studentSkillId) {

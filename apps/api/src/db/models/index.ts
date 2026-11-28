@@ -15,3 +15,4 @@ export { AuditLog, AuditCounter } from "./AuditLog";
 export { LlmCache } from "./LlmCache";
 export { TargetRole } from "./Role";
 export { Application } from "./Application";
+export { MockQuestion, MockAttempt } from "./Mock";
