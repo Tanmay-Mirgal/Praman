@@ -6,7 +6,9 @@ import {
   generatedChallengeSchema,
   outputsMatch,
   scoreCoding,
+  verdictOf,
   type AiMockLanguage,
+  type RunVerdict,
   type CodingRubric,
   type GeneratedChallenge,
 } from "@praman/shared";
@@ -107,68 +109,122 @@ export async function validateAgainstReference(ex: Executor, ch: GeneratedChalle
   return { challenge: ch, publicTests, hiddenTests, rejectedTests };
 }
 
-async function generateOne(ex: Executor, session: SessionDoc, ctx: InterviewContext, index: number, prior: string[], priorSession: string) {
+type MadeChallenge = Awaited<ReturnType<typeof generateOne>>;
+const FATAL = ["ai_not_configured", "usage_limit", "executor_not_configured"];
+
+async function generateOne(ex: Executor, session: SessionDoc, ctx: InterviewContext, index: number, prior: string[], priorSession: string, signal?: AbortSignal) {
   const types = TYPES[session.config.role] ?? TYPES["Software Development Engineer"];
   const type = types[index % types.length];
   let lastErr = "";
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (signal?.aborted) throw new AppError(499, "aborted", "Generation was cancelled.");
     await chargeLlm(session._id);
     try {
-      const r = await llmJson("coding_gen", challengePrompt(ctx, type, session.config.difficulty, prior, priorSession, index), generatedChallengeSchema);
+      const r = await llmJson("coding_gen", { ...challengePrompt(ctx, type, session.config.difficulty, prior, priorSession, index), signal, timeoutMs: 60_000 }, generatedChallengeSchema);
       const v = await validateAgainstReference(ex, r.data);
       return { ...v, model: r.model, attempts: attempt + 1 };
     } catch (e) {
       lastErr = errMessage(e);
-      if (e instanceof AppError && ["ai_not_configured", "usage_limit", "executor_not_configured"].includes(e.code)) throw e;
+      if (e instanceof AppError && FATAL.includes(e.code)) throw e;
     }
   }
   throw new AppError(502, "coding_generation_failed", `Could not produce a valid coding challenge (${lastErr}).`);
 }
 
-/** Generates and validates the challenges, then opens the round. Failure is surfaced through the FAILED state. */
+/** Runs `n` identical attempts at once and keeps the first that succeeds; the others are cancelled. Cuts the slow tail of a single model call. */
+async function hedged<T>(n: number, make: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const ctrls = Array.from({ length: n }, () => new AbortController());
+  try {
+    return await Promise.any(ctrls.map((c) => make(c.signal)));
+  } catch (e) {
+    const errs = (e as AggregateError).errors as unknown[];
+    throw errs.find((x) => x instanceof AppError && FATAL.includes(x.code)) ?? errs[0] ?? e;
+  } finally {
+    for (const c of ctrls) c.abort();
+  }
+}
+
+interface CodingGeneration { status: "generating" | "ready" | "partial"; challengesDone: number; challengesTotal: number; model: string; executor: string; rejectedTests: number; attempts: number[] }
+
+async function insertChallenge(session: SessionDoc, m: MadeChallenge, order: number, ex: Executor): Promise<void> {
+  const lang = session.config.language as AiMockLanguage;
+  await AiMockChallenge.create({
+    sessionId: session._id,
+    userId: session.userId,
+    order,
+    title: m.challenge.title,
+    statement: m.challenge.statement,
+    inputSpec: m.challenge.inputSpec,
+    outputSpec: m.challenge.outputSpec,
+    constraints: m.challenge.constraints,
+    samples: m.challenge.samples,
+    starter: Object.fromEntries((["python", "javascript", "typescript", "java", "cpp"] as AiMockLanguage[]).map((l) => [l, starterFor(l, m.challenge.title)])),
+    publicTests: m.publicTests,
+    hiddenTests: m.hiddenTests,
+    referenceSolution: m.challenge.referenceSolution,
+    expectedTimeComplexity: m.challenge.expectedTimeComplexity,
+    expectedSpaceComplexity: m.challenge.expectedSpaceComplexity,
+    topic: m.challenge.topic,
+    skillTags: m.challenge.skillTags,
+    challengeType: m.challenge.challengeType,
+    rubricNotes: m.challenge.rubricNotes,
+    hints: m.challenge.hints,
+    limits: LIMITS[lang],
+    validation: { ok: true, executor: ex.kind, at: new Date(), rejectedTests: m.rejectedTests },
+  });
+}
+
+/**
+ * Challenge 1 is generated (two attempts at once), validated in the sandbox and opens the round; the remaining
+ * challenges are generated one after another in the background and appended. A later failure leaves the round usable
+ * ("partial"); only challenge 1 failing fails the session. Also resumes after a restart from the challenges already stored.
+ */
 export async function generateCoding(session: SessionDoc, ctx: InterviewContext): Promise<void> {
   const ex = requireExecutor();
-  const n = AIMOCK_LENGTHS[session.config.length as keyof typeof AIMOCK_LENGTHS].codingChallenges;
+  const len = AIMOCK_LENGTHS[session.config.length as keyof typeof AIMOCK_LENGTHS];
+  const n = len.codingChallenges;
   const apt = session.rounds?.aptitude?.result as { percent?: number } | undefined;
   const priorSession = apt?.percent !== undefined ? `aptitude round scored ${apt.percent}%` : "";
-  const made: Awaited<ReturnType<typeof generateOne>>[] = [];
-  for (let i = 0; i < n; i++) made.push(await generateOne(ex, session, ctx, i, made.map((m) => m.challenge.title), priorSession));
-  await AiMockChallenge.deleteMany({ sessionId: session._id });
-  const lang = session.config.language as AiMockLanguage;
-  await AiMockChallenge.insertMany(
-    made.map((m, i) => ({
-      sessionId: session._id,
-      userId: session.userId,
-      order: i + 1,
-      title: m.challenge.title,
-      statement: m.challenge.statement,
-      inputSpec: m.challenge.inputSpec,
-      outputSpec: m.challenge.outputSpec,
-      constraints: m.challenge.constraints,
-      samples: m.challenge.samples,
-      starter: Object.fromEntries((["python", "javascript", "typescript", "java", "cpp"] as AiMockLanguage[]).map((l) => [l, starterFor(l, m.challenge.title)])),
-      publicTests: m.publicTests,
-      hiddenTests: m.hiddenTests,
-      referenceSolution: m.challenge.referenceSolution,
-      expectedTimeComplexity: m.challenge.expectedTimeComplexity,
-      expectedSpaceComplexity: m.challenge.expectedSpaceComplexity,
-      topic: m.challenge.topic,
-      skillTags: m.challenge.skillTags,
-      challengeType: m.challenge.challengeType,
-      rubricNotes: m.challenge.rubricNotes,
-      hints: m.challenge.hints,
-      limits: LIMITS[lang],
-      validation: { ok: true, executor: ex.kind, at: new Date(), rejectedTests: m.rejectedTests },
-    })),
-  );
-  const durationSec = AIMOCK_LENGTHS[session.config.length as keyof typeof AIMOCK_LENGTHS].codingMinutes * 60;
-  const now = new Date();
-  await transition(session, "GENERATING_CODING_TEST", "CODING_IN_PROGRESS", {
-    "rounds.coding.startedAt": now,
-    "rounds.coding.deadlineAt": new Date(now.getTime() + durationSec * 1000),
-    "rounds.coding.durationSec": durationSec,
-    "rounds.coding.generation": { model: made[0]?.model, executor: ex.kind, challenges: made.length, rejectedTests: made.reduce((a, m) => a + m.rejectedTests, 0), attempts: made.map((m) => m.attempts) },
-  });
+  const id = session._id;
+  const stored = await AiMockChallenge.find({ sessionId: id }).sort({ order: 1 }).select("title").lean();
+  const titles = stored.map((c) => c.title as string);
+  const gen: CodingGeneration = { status: "generating", challengesDone: stored.length, challengesTotal: n, model: "", executor: ex.kind, rejectedTests: 0, attempts: [] };
+  const inProgress = async () => (await AiMockSession.findById(id).select("state"))?.state === "CODING_IN_PROGRESS";
+  const save = () => AiMockSession.updateOne({ _id: id, state: "CODING_IN_PROGRESS" }, { $set: { "rounds.coding.generation": gen } });
+
+  if (!stored.length) {
+    const first = await hedged(2, (signal) => generateOne(ex, session, ctx, 0, [], priorSession, signal));
+    await insertChallenge(session, first, 1, ex);
+    titles.push(first.challenge.title);
+    gen.model = first.model;
+    gen.challengesDone = 1;
+    gen.rejectedTests = first.rejectedTests;
+    gen.attempts = [first.attempts];
+    const now = new Date();
+    await transition(session, "GENERATING_CODING_TEST", "CODING_IN_PROGRESS", {
+      "rounds.coding.startedAt": now,
+      "rounds.coding.deadlineAt": new Date(now.getTime() + len.codingMinutes * 60 * 1000),
+      "rounds.coding.durationSec": len.codingMinutes * 60,
+      "rounds.coding.generation": gen,
+    });
+  }
+  for (let i = gen.challengesDone; i < n; i++) {
+    if (!(await inProgress())) return;
+    try {
+      const m = await generateOne(ex, session, ctx, i, titles, priorSession);
+      if (!(await inProgress())) return; // the student finished the round while this one was being written
+      await insertChallenge(session, m, i + 1, ex);
+      titles.push(m.challenge.title);
+      gen.challengesDone = i + 1;
+      gen.rejectedTests += m.rejectedTests;
+      gen.attempts.push(m.attempts);
+      await save();
+    } catch {
+      break; // the round stays usable with what it has
+    }
+  }
+  gen.status = gen.challengesDone >= n ? "ready" : "partial";
+  await save();
 }
 
 // ---------------------------------------------------------------- what the browser sees
@@ -202,6 +258,7 @@ export async function codingView(session: SessionDoc) {
         lastRun: lastRun ? submissionView(lastRun) : null,
       };
     }),
+    generation: { status: "ready", challengesDone: chs.length, challengesTotal: chs.length, ...(session.rounds?.coding?.generation ?? {}) },
     deadlineAt: session.rounds?.coding?.deadlineAt ?? null,
     durationSec: session.rounds?.coding?.durationSec ?? null,
     serverNow: new Date().toISOString(),
@@ -221,6 +278,7 @@ export function submissionView(s: SubLean) {
     final: x.final,
     language: x.language,
     compile: x.compile ?? { ok: true, output: "" },
+    verdict: x.total != null ? verdictOf(x.compile ?? { ok: true }, x.results ?? []) : null,
     passed: x.passed ?? null,
     total: x.total ?? null,
     maxTimeMs: x.maxTimeMs ?? 0,
@@ -247,7 +305,7 @@ export async function saveDraft(session: SessionDoc, challengeId: string, langua
   await AiMockChallenge.updateOne({ _id: challengeId, sessionId: session._id }, { $set: { draft: { language, code: code.slice(0, MAX_CODE_BYTES), savedAt: new Date() } } });
 }
 
-export interface RunOutcome { kind: "tests" | "custom"; submissionId?: string; compile: { ok: boolean; output: string }; results: Array<Record<string, unknown>>; passed: number; total: number; maxTimeMs: number; maxMemoryKb: number }
+export interface RunOutcome { kind: "tests" | "custom"; verdict: RunVerdict | null; submissionId?: string; compile: { ok: boolean; output: string }; results: Array<Record<string, unknown>>; passed: number; total: number; maxTimeMs: number; maxMemoryKb: number }
 
 export async function runPublic(session: SessionDoc, ch: InstanceType<typeof AiMockChallenge>, language: AiMockLanguage, code: string, stdin?: string): Promise<RunOutcome> {
   assertCodingOpen(session);
@@ -257,14 +315,15 @@ export async function runPublic(session: SessionDoc, ch: InstanceType<typeof AiM
     await chargeExec(session._id);
     const r = await ex.run({ language, code, stdin: stdin.slice(0, 4000), timeLimitMs: limits.timeMs, memoryLimitMb: limits.memoryMb });
     const ok = r.status !== "compile_error";
-    return { kind: "custom", compile: { ok, output: r.compileOutput }, results: [{ index: 0, public: true, passed: r.status === "ok", status: r.status, timeMs: r.timeMs, memoryKb: r.memoryKb, stdout: trunc(r.stdout), stderr: trunc(r.stderr) }], passed: r.status === "ok" ? 1 : 0, total: 1, maxTimeMs: r.timeMs, maxMemoryKb: r.memoryKb };
+    const verdict = r.status === "ok" ? null : verdictOf({ ok }, [{ passed: false, status: r.status }]);
+    return { kind: "custom", verdict, compile: { ok, output: r.compileOutput }, results: [{ index: 0, public: true, passed: r.status === "ok", status: r.status, timeMs: r.timeMs, memoryKb: r.memoryKb, stdout: trunc(r.stdout), stderr: trunc(r.stderr) }], passed: r.status === "ok" ? 1 : 0, total: 1, maxTimeMs: r.timeMs, maxMemoryKb: r.memoryKb };
   }
   const tests = (ch.publicTests ?? []).map((t) => ({ input: t.input ?? "", expected: t.expected ?? "" }));
   await chargeExec(session._id, tests.length);
   const out = await runTests(ex, { language, code, tests, timeLimitMs: limits.timeMs, memoryLimitMb: limits.memoryMb });
-  const results = out.results.map((r) => ({ index: r.index, public: true, passed: r.passed, status: r.status, timeMs: r.timeMs, memoryKb: r.memoryKb, stdout: trunc(r.stdout), stderr: trunc(r.stderr) }));
+  const results = out.results.map((r) => ({ index: r.index, public: true, passed: r.passed, status: r.status, timeMs: r.timeMs, memoryKb: r.memoryKb, expected: tests[r.index]?.expected ?? "", actual: trunc(r.stdout), stdout: trunc(r.stdout), stderr: trunc(r.stderr) }));
   const sub = await AiMockSubmission.create({ sessionId: session._id, challengeId: ch._id, userId: session.userId, kind: "run", final: false, language, code, compile: out.compile, results, passed: out.passed, total: out.total, maxTimeMs: out.maxTimeMs, maxMemoryKb: out.maxMemoryKb, executor: ex.kind });
-  return { kind: "tests", submissionId: String(sub._id), compile: out.compile, results, passed: out.passed, total: out.total, maxTimeMs: out.maxTimeMs, maxMemoryKb: out.maxMemoryKb };
+  return { kind: "tests", verdict: verdictOf(out.compile, results), submissionId: String(sub._id), compile: out.compile, results, passed: out.passed, total: out.total, maxTimeMs: out.maxTimeMs, maxMemoryKb: out.maxMemoryKb };
 }
 
 /** Final submission: runs public and hidden tests once. A replay or double click returns the stored submission. */
@@ -288,7 +347,7 @@ export async function submitFinal(session: SessionDoc, ch: InstanceType<typeof A
     const out = await runTests(ex, { language, code, tests: [...pub, ...hid], timeLimitMs: limits.timeMs, memoryLimitMb: limits.memoryMb });
     const results = out.results.map((r) => {
       const isPublic = r.index < pub.length;
-      return { index: r.index, public: isPublic, passed: r.passed, status: r.status, timeMs: r.timeMs, memoryKb: r.memoryKb, ...(isPublic ? { stdout: trunc(r.stdout), stderr: trunc(r.stderr) } : {}) };
+      return { index: r.index, public: isPublic, passed: r.passed, status: r.status, timeMs: r.timeMs, memoryKb: r.memoryKb, ...(isPublic ? { expected: pub[r.index]?.expected ?? "", actual: trunc(r.stdout), stdout: trunc(r.stdout), stderr: trunc(r.stderr) } : {}) };
     });
     const saved = await AiMockSubmission.findOneAndUpdate(
       { challengeId: ch._id, final: true },

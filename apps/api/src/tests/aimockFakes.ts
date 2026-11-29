@@ -106,6 +106,9 @@ export const fakeLlm = {
   aptitudeBatches: [] as number[],
   /** Awaited before an aptitude generation call is answered: block it, or throw to make that call fail. */
   beforeAptitude: null as null | ((info: { batch: number }) => Promise<void> | void),
+  /** Coding generation calls: `n` counts calls in arrival order, `challenge` is the challenge number in the prompt. */
+  codingCalls: 0,
+  beforeCoding: null as null | ((info: { n: number; challenge: number; signal?: AbortSignal }) => Promise<void> | void),
   driver: {
     async complete(req: LlmRequest) {
       const sys = req.system;
@@ -148,6 +151,10 @@ export const fakeLlm = {
         out = { topicsToRevise: ["Operational transforms"], codingProblemsToPractise: ["Two pointers"], conceptsToLearn: ["CRDTs"], projectImprovements: ["Add tests to the workspace project"], communicationExercises: ["Explain a project in two minutes"], resourceTopics: ["React"], summary: "Work on concurrency." };
       }
       fakeLlm.calls.push({ kind, system: sys, user });
+      if (kind === "coding_gen") {
+        const n = ++fakeLlm.codingCalls;
+        await fakeLlm.beforeCoding?.({ n, challenge: Number(/challenge (\d+)\)/.exec(user)?.[1] ?? 1), signal: req.signal });
+      }
       if (kind === "aptitude") {
         const batch = Number(/Batch (\d+) of/.exec(user)?.[1] ?? 0);
         fakeLlm.aptitudeBatches.push(batch);
@@ -183,6 +190,8 @@ export const fakeLlm = {
     this.failNext = 0;
     this.aptitudeBatches = [];
     this.beforeAptitude = null;
+    this.codingCalls = 0;
+    this.beforeCoding = null;
   },
 };
 

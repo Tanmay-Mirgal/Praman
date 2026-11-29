@@ -36,12 +36,14 @@ export function startCodingGeneration(s: SessionDoc): void {
     tenantIdOf(s),
     async () => {
       const fresh = (await AiMockSession.findById(id))!;
-      if (fresh.state !== "GENERATING_CODING_TEST") return;
+      const resuming = fresh.state === "CODING_IN_PROGRESS" && fresh.rounds?.coding?.generation?.status === "generating";
+      if (fresh.state !== "GENERATING_CODING_TEST" && !resuming) return;
       await generateCoding(fresh, fresh.context as InterviewContext);
     },
     async (e) => {
       const fresh = await AiMockSession.findById(id);
       if (fresh?.state === "GENERATING_CODING_TEST") await transition(fresh, "GENERATING_CODING_TEST", "FAILED", { failedFrom: "GENERATING_CODING_TEST", error: errMessage(e) });
+      else if (fresh?.state === "CODING_IN_PROGRESS") await AiMockSession.updateOne({ _id: id }, { $set: { "rounds.coding.generation.status": "partial" } });
     },
   );
 }
@@ -79,6 +81,10 @@ export async function settleSession(s: SessionDoc): Promise<SessionDoc> {
     }
     if (s.state === "GENERATING_APTITUDE" && !jobRunning(`gen-apt:${id}`)) {
       return await transition(s, "GENERATING_APTITUDE", "FAILED", { failedFrom: "GENERATING_APTITUDE", error: "Generation was interrupted. Please retry." });
+    }
+    if (s.state === "CODING_IN_PROGRESS" && s.rounds?.coding?.generation?.status === "generating" && !jobRunning(`gen-code:${id}`)) {
+      startCodingGeneration(s); // a restart stranded the remaining challenges: carry on from the ones already stored
+      return s;
     }
     if (s.state === "GENERATING_CODING_TEST" && !jobRunning(`gen-code:${id}`)) {
       return await transition(s, "GENERATING_CODING_TEST", "FAILED", { failedFrom: "GENERATING_CODING_TEST", error: "Generation was interrupted. Please retry." });
