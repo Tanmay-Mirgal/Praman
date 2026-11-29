@@ -73,4 +73,6 @@ export const driveInputSchema = z.object({
   preferredSkills: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
   minCgpa: z.coerce.number().min(0).max(10).nullish(),
   maxBacklogs: z.coerce.number().int().min(0).max(50).nullish(),
+  ctcLpa: z.coerce.number().min(0).max(500).nullish(),
+  allowedBranches: z.array(z.string().trim().min(1).max(60)).max(15).default([]),
 });

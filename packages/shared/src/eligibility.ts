@@ -1,3 +1,4 @@
+import { evaluateAcademics } from "./academics";
 import { sameSkill } from "./skills";
 import type { SkillStatus } from "./types";
 
@@ -6,6 +7,8 @@ export interface DriveCriteria {
   maxBacklogs?: number | null;
   requiredSkills: string[];
   preferredSkills: string[];
+  /** Branches the drive is open to. Empty or absent means every branch. */
+  allowedBranches?: string[];
 }
 
 /** `cgpa`/`backlogs` are officer-confirmed records; `self*` are what the student typed. */
@@ -14,6 +17,7 @@ export interface Academics {
   backlogs?: number | null;
   selfCgpa?: number | null;
   selfBacklogs?: number | null;
+  branch?: string | null;
 }
 
 export interface HeldSkill {
@@ -55,52 +59,7 @@ const match = (skill: string, held: HeldSkill[]): SkillMatch => {
 export function evaluateEligibility(c: DriveCriteria, academics: Academics, held: HeldSkill[]): EligibilityResult {
   const reasons: EligibilityReason[] = [];
 
-  if (typeof c.minCgpa === "number") {
-    const label = `CGPA of at least ${c.minCgpa}`;
-    if (typeof academics.cgpa === "number") {
-      const ok = academics.cgpa >= c.minCgpa;
-      reasons.push({
-        ruleId: "min_cgpa",
-        label,
-        status: ok ? "met" : "not_met",
-        message: ok
-          ? `Met: your confirmed CGPA is ${academics.cgpa}.`
-          : `Not met: this drive needs a CGPA of ${c.minCgpa} and your confirmed CGPA is ${academics.cgpa}.`,
-      });
-    } else {
-      reasons.push({
-        ruleId: "min_cgpa",
-        label,
-        status: "needs_confirmation",
-        message:
-          typeof academics.selfCgpa === "number"
-            ? `Needs confirmation: you entered ${academics.selfCgpa}, but your placement officer has not confirmed your CGPA yet.`
-            : "Needs confirmation: no CGPA is on record. Ask your placement officer to confirm it.",
-      });
-    }
-  }
-
-  if (typeof c.maxBacklogs === "number") {
-    const label = c.maxBacklogs === 0 ? "No active backlogs" : `At most ${c.maxBacklogs} active backlog(s)`;
-    if (typeof academics.backlogs === "number") {
-      const ok = academics.backlogs <= c.maxBacklogs;
-      reasons.push({
-        ruleId: "max_backlogs",
-        label,
-        status: ok ? "met" : "not_met",
-        message: ok
-          ? `Met: your confirmed backlog count is ${academics.backlogs}.`
-          : `Not met: the limit is ${c.maxBacklogs} and your confirmed backlog count is ${academics.backlogs}.`,
-      });
-    } else {
-      reasons.push({
-        ruleId: "max_backlogs",
-        label,
-        status: "needs_confirmation",
-        message: "Needs confirmation: your backlog count has not been confirmed by your placement officer.",
-      });
-    }
-  }
+  reasons.push(...evaluateAcademics(c, academics).reasons);
 
   const required = c.requiredSkills.map((s) => match(s, held));
   const preferred = c.preferredSkills.map((s) => match(s, held));

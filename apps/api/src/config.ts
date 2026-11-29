@@ -29,6 +29,17 @@ export const config = {
     maxExecRunsPerSession: Number(process.env.AIMOCK_MAX_EXEC_RUNS ?? 80),
     sessionTtlHours: Number(process.env.AIMOCK_SESSION_TTL_HOURS ?? 24),
   },
+  // Outgoing email (Nodemailer). Without SMTP_HOST and SMTP_FROM the app says so (503 email_not_configured) instead of dropping mail.
+  smtp: {
+    host: process.env.SMTP_HOST ?? "",
+    port: Number(process.env.SMTP_PORT ?? 587),
+    user: process.env.SMTP_USER ?? "",
+    pass: process.env.SMTP_PASS ?? "",
+    from: process.env.SMTP_FROM ?? "",
+    secure: (process.env.SMTP_SECURE ?? "").toLowerCase() === "true" || Number(process.env.SMTP_PORT ?? 587) === 465,
+    ratePerSec: Number(process.env.SMTP_RATE_PER_SEC ?? 5),
+    workerIntervalMs: Number(process.env.EMAIL_WORKER_INTERVAL_MS ?? 5000),
+  },
   webOrigin: process.env.WEB_ORIGIN ?? "http://localhost:3000",
   port: Number(process.env.API_PORT ?? 4000),
   aiCacheOnly: (process.env.AI_CACHE_ONLY ?? "false").toLowerCase() === "true",

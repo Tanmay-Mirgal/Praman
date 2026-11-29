@@ -6,7 +6,7 @@ import { useDashboard } from "@/features/dashboard/hooks";
 import { MockInterviewCard } from "@/features/dashboard/MockInterviewCard";
 import { NextActionCard } from "@/features/dashboard/NextActionCard";
 import { WelcomeHeader } from "@/features/dashboard/WelcomeHeader";
-import { ReadinessCard } from "@/features/skills/ReadinessCard";
+import { ReadinessCard } from "@/features/skills/components/ReadinessCard";
 
 export default function DashboardPage() {
   const d = useDashboard();

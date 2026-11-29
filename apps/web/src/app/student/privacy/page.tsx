@@ -23,6 +23,11 @@ export default function PrivacyPage() {
   const toast = useToast();
   const [confirm, setConfirm] = useState("");
   const purposes = useQuery({ queryKey: ["purposes"], queryFn: () => api<{ purposes: Purpose[] }>("/me/purposes") });
+  const mockShare = useQuery({ queryKey: ["mock-share"], queryFn: () => api<{ share: boolean }>("/me/mock-share") });
+  const setMockShare = useMutation({
+    mutationFn: (share: boolean) => api<{ share: boolean }>("/me/mock-share", { method: "PUT", body: { share } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["mock-share"] }),
+  });
   const consent = useQuery({ queryKey: ["consent"], queryFn: () => api<{ granted: boolean }>("/consent") });
   const revoke = useMutation({
     mutationFn: () => api<{ reposRemoved: number }>("/consent/revoke", { body: {} }),
@@ -58,6 +63,18 @@ export default function PrivacyPage() {
               ))}
             </ul>
           )}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Mock interview summary</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2 text-sm">
+          <p className="text-muted-foreground">Placement officers can see a summary of your latest mock interview (overall score and round scores) when they review your application. Off unless you switch it on. It never decides eligibility.</p>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={Boolean(mockShare.data?.share)} disabled={!mockShare.data || setMockShare.isPending} onChange={(e) => setMockShare.mutate(e.target.checked)} />
+            Share my mock interview summary with my college&apos;s placement officers
+          </label>
         </CardContent>
       </Card>
       <Card>

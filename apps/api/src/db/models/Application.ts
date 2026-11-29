@@ -14,6 +14,8 @@ const schema = new Schema(
     offer: { _id: false, ctc: Number, status: { type: String, enum: ["offered", "accepted", "declined"] } },
     // What the student saw when applying, for decision history.
     verdictAtApply: String,
+    // The weighted match when the student applied (absent on older applications).
+    match: { _id: false, score: Number, bucket: String, at: Date },
     decisionId: { type: Schema.Types.ObjectId, ref: "Decision" },
     // The proposed shortlist entry is stored so the officer's approval is traceable to its reasons.
     proposal: { _id: false, score: Number, reasons: [String], proposedAt: Date },

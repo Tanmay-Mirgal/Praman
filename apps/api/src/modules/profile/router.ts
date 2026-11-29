@@ -22,7 +22,7 @@ import { append } from "../audit/audit";
 import { makeOctokit } from "../github/octokit";
 import { githubIdentity } from "../github/token";
 import { isGithubUrl, parseRepoRef, validateAndAnalyse } from "../github/service";
-import { assessmentsFor, basicsComplete, currentStep, ensureProfile, markStep, skillViews } from "./service";
+import { basicsComplete, currentStep, ensureProfile, loadSkillViews, markStep } from "./service";
 
 export const profileRouter = Router();
 profileRouter.use("/me", requireAuth, requireRole("student"));
@@ -35,9 +35,8 @@ export async function buildProfileView(userId: string) {
   const [user, profile] = await Promise.all([User.findById(userId).lean(), ensureProfile(userId)]);
   if (!user) throw notFound("User");
   const roadmap = await Roadmap.findOne({ userId: user._id }).select("status").lean();
-  const assessments = await assessmentsFor(userId);
   const step = currentStep(user, profile);
-  const views = skillViews(profile, assessments);
+  const views = await loadSkillViews(userId, profile);
   // Readiness = share of the target role's core skills that are Verified. Claims and in-progress skills do not count.
   const core = user.targetRole ? roleSkills(user.targetRole) : [];
   const isVerified = (skill: string) => views.some((v) => sameSkill(v.name, skill) && v.status === "verified");
@@ -45,6 +44,7 @@ export async function buildProfileView(userId: string) {
   const readiness = {
     percent: core.length ? Math.round((verifiedCore / core.length) * 100) : 0,
     verified: verifiedCore,
+    projectBacked: core.filter((c) => views.some((v) => sameSkill(v.name, c) && v.tier === "project_backed")).length,
     total: core.length,
     next: core.find((s) => !isVerified(s)) ?? null,
   };

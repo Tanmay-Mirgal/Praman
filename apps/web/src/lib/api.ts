@@ -83,6 +83,9 @@ export interface SkillView {
   category: "language" | "framework" | "database" | "tool" | "concept";
   status: SkillStatus;
   support: Array<{ type: string; label: string }>;
+  /** Added with the 3-tier trust model. Older API responses omit them. */
+  tier?: "claimed" | "project_backed" | "verified";
+  evidences?: Array<{ source: string; refId: string; verifiedAt: string | null; score: number | null; label: string; tier: "project_backed" | "verified" }>;
 }
 
 export interface RepoInfo {
@@ -132,7 +135,7 @@ export interface ProfileView {
   onboarding: { step: number; done: boolean; stepsDone: number[]; total: number; roadmapStatus: "ready" | "failed" | null };
   resume: { filename: string; size: number; uploadedAt: string; extraction: "ok" | "empty" | "failed" } | null;
   skills: SkillView[];
-  readiness: { percent: number; verified: number; total: number; next: string | null };
+  readiness: { percent: number; verified: number; projectBacked?: number; total: number; next: string | null };
   projects: ProjectView[];
   achievements: AchievementView[];
 }
@@ -189,6 +192,8 @@ export interface DriveCard {
   preferredSkills: string[];
   minCgpa: number | null;
   maxBacklogs: number | null;
+  allowedBranches?: string[];
+  ctcLpa?: number | null;
   interviewMinutes: number;
   interviewer: string;
   availability: Array<{ start: string; end: string }>;

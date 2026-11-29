@@ -13,6 +13,8 @@ const schema = new Schema(
     githubTokenEnc: String, // legacy and unused: the GitHub token now lives in Better Auth's ba_account row, encrypted
     consentAt: Date,
     consentRevokedAt: Date,
+    // The student lets their college's placement officers see a summary of their latest mock interview (default: no).
+    shareMockSummary: { type: Boolean, default: false },
     // Officer-confirmed academic records (what eligibility uses).
     cgpa: Number,
     backlogs: Number,

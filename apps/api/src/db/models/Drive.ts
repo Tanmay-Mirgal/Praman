@@ -16,6 +16,9 @@ const schema = new Schema(
     preferredSkills: { type: [String], default: [] },
     minCgpa: Number,
     maxBacklogs: Number,
+    // Optional extras for matching and filtering. Old drives have neither.
+    allowedBranches: { type: [String], default: [] },
+    ctcLpa: Number,
     interviewMinutes: { type: Number, default: 30 },
     interviewer: { type: String, default: "" },
     availability: [{ _id: false, start: Date, end: Date }],

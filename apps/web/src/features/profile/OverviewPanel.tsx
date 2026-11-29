@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { ReadinessCard } from "@/features/skills/ReadinessCard";
+import { ReadinessCard } from "@/features/skills/components/ReadinessCard";
 import { editStep } from "./hooks";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {

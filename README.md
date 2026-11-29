@@ -12,11 +12,12 @@ No Docker anywhere.
 
 ## Rules the code enforces (covered by tests)
 
-1. Skill labels are only **Self-declared**, **Evidence linked** or **Verified**. A resume mention, repository language, dependency or AI inference never verifies a skill. Verified needs a scored assessment that meets the rubric (5+ items, 70%+) or a Placement Officer's confirmation.
+1. Skills have three trust tiers, computed from evidence every time and never stored: **Claimed** (listed, nothing verifies it), **Project-backed** (a GitHub-imported repo that uses it) and **Verified** (a passed skill test, stack assessment or drive qualifier, a mock result that meets the rubric, or a Placement Officer's confirmation). The older Self-declared / Evidence linked / Verified status is still returned. A resume mention, repository language, typed project, roadmap tick or AI inference never verifies a skill, and interview transcripts never verify one.
 2. GitHub: nothing is selected for the student. Ownership and `fork === false` are validated on the server for the picker, direct `owner/repo` submission and any GitHub link typed into a project. Repository contents are read only after the student confirms the selection.
-3. Eligibility uses published drive rules and officer-confirmed academic records. A missing record is "Needs confirmation". Preferred skills never filter anyone. A practice attempt never affects eligibility.
+3. Eligibility uses published drive rules and officer-confirmed academic records (CGPA, backlogs, branch). A missing record is "Needs confirmation". A drive's must-have skills are matched by tier weight (verified 1.0, project-backed 0.7, claimed 0.25, missing 0): 80% or more with no missing must-have is Auto-shortlisted, 60% or more Borderline, otherwise Below threshold. Good-to-have skills only rank. Students can apply when they are at least Borderline; one or two verified skills short, a 10-minute drive qualifier opens the drive. A practice attempt never affects eligibility.
 4. Every query is scoped to the user's college (`tenantPlugin`). Officers cannot see another college's students, drives or resumes.
-5. AI is used for roadmap writing, JD skill suggestions and mock-interview questions/grading. It never decides eligibility or verification. Without a model key the roadmap is built from an offline template and the UI says so.
+5. AI is used for roadmap writing, JD parsing (must-have and good-to-have skills, cutoffs: the officer reviews before publishing), assessment questions (each checked by an independent solve) and mock-interview questions/grading. It never decides eligibility, a tier or a shortlist bucket. Without a model key the app says so instead of faking output.
+6. Approving a shortlist always shows a review first. Confirming queues one email per student in MongoDB (unique per college, drive, student and template) before the officer gets a 202; a Nodemailer worker sends with retries and backoff and recovers stale locks. Without SMTP settings the API answers `503 email_not_configured`. Delivery is at-least-once: a crash after the server accepted a message but before it was recorded can repeat one email.
 
 ## Prerequisites
 

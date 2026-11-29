@@ -10,7 +10,7 @@ import { AppError } from "../../util/errors";
  * Provider credentials stay on the server. Output is untrusted: JSON is always zod-validated.
  */
 
-export type LlmTask = "aptitude" | "aptitude_verify" | "coding_gen" | "coding_eval" | "interview_turn" | "answer_check" | "interview_eval" | "analysis" | "resume" | "recommend";
+export type LlmTask = "aptitude" | "aptitude_verify" | "coding_gen" | "coding_eval" | "interview_turn" | "answer_check" | "interview_eval" | "analysis" | "resume" | "recommend" | "assessment" | "assessment_verify";
 
 export type StructuredMode = "json_schema" | "nvext" | "prompt";
 

@@ -1,0 +1,78 @@
+"use client";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, SheetContent } from "@/components/ui/dialog";
+import { TIER_HELP, type TieredSkill } from "../schemas/types";
+import { TierBadge } from "./TierBadge";
+
+const SOURCE: Record<string, string> = {
+  skill_test: "Skill test",
+  bundle_assessment: "Stack assessment",
+  drive_qualifier: "Drive qualifier",
+  mock_assessment: "Mock interview practice",
+  officer_confirmation: "Placement officer",
+  github_project: "GitHub project",
+};
+const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : null);
+
+/** The audit trail of one skill: every piece of evidence behind its tier, newest first. */
+export function ProofDrawer({ skill, onClose, onVerify }: { skill: TieredSkill | null; onClose: () => void; onVerify: (skill: string) => void }) {
+  return (
+    <Dialog open={skill !== null} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent title={skill ? `${skill.name} proof` : "Skill proof"}>
+        {skill && (
+          <>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-xl font-semibold">{skill.name}</h3>
+                <div className="mt-2">
+                  <TierBadge tier={skill.tier} />
+                </div>
+              </div>
+              <DialogClose render={<Button variant="ghost" size="sm" />}>Close</DialogClose>
+            </div>
+            <p className="mt-4 rounded-lg bg-secondary p-2.5 text-sm">{TIER_HELP[skill.tier]}</p>
+            <h4 className="mt-5 text-sm font-semibold">Evidence</h4>
+            {skill.evidences.length ? (
+              <ol className="mt-2 space-y-2 text-sm">
+                {skill.evidences.map((e) => (
+                  <li key={`${e.source}:${e.refId}`} className="rounded-lg border p-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-medium">{SOURCE[e.source] ?? e.source}</span>
+                      <span className="metric text-xs text-muted-foreground">{[fmt(e.verifiedAt), e.score !== null ? `${e.score}%` : null].filter(Boolean).join(" · ")}</span>
+                    </div>
+                    <p className="mt-1 text-muted-foreground">{e.label}</p>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="mt-2 text-sm text-muted-foreground">Nothing verifies this yet. That is where every skill starts.</p>
+            )}
+            {skill.support.length > 0 && (
+              <>
+                <h4 className="mt-5 text-sm font-semibold">On your profile</h4>
+                <ul className="mt-2 space-y-1.5 text-sm text-muted-foreground">
+                  {skill.support.map((x, i) => (
+                    <li key={i}>{x.label}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {skill.tier !== "verified" && (
+              <div className="mt-6 space-y-2 rounded-lg bg-secondary p-3 text-sm">
+                <p className="font-medium">Verify {skill.name}</p>
+                <p className="text-muted-foreground">Take the stack assessment that includes it, or the single-skill test (10 questions, 80% to pass).</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button onClick={() => onVerify(skill.name)}>Find its stack assessment</Button>
+                  <Button asChild variant="outline">
+                    <Link href={`/student/skills?skill=${encodeURIComponent(skill.name)}`}>Single-skill test</Link>
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </SheetContent>
+    </Dialog>
+  );
+}

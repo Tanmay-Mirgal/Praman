@@ -3,24 +3,30 @@ import { z } from "zod";
 import { Types } from "mongoose";
 import {
   canonicalLabel,
+  compareMatches,
   driveInputSchema,
+  EMAIL_QUEUE,
   evaluateEligibility,
   freeSlots,
   hashObject,
   normSkill,
   overlaps,
   proposeShortlist,
+  QUALIFIER_TEST,
   SKILL_CATALOG,
   type EligibilityResult,
 } from "@praman/shared";
-import { Application, Decision, Drive, InterviewSlot, User } from "../../db/models";
+import { AiMockReport, AiMockSession, Application, Decision, Drive, EmailJob, InterviewSlot, User } from "../../db/models";
 import { requireAuth } from "../../middleware/auth";
 import { requireRole } from "../../middleware/rbac";
 import { AppError, notFound, parseObjectId } from "../../util/errors";
 import { generateJson } from "../../ai/nvidia";
 import { jdPrompt } from "../../ai/prompts";
 import { append } from "../audit/audit";
-import { assessmentsFor, ensureProfile, skillViews } from "../profile/service";
+import { loadStudentContext, matchFor } from "./matching";
+import { assertEmailConfigured, emailConfigured, mailFrom } from "../email/mailer";
+import { enqueueBatch, type Recipient } from "../email/queue";
+import { cleanSubject, defaultShortlistSubject, renderShortlistEmail, SHORTLIST_TEMPLATE } from "../email/templates";
 
 export const drivesRouter = Router();
 drivesRouter.use(requireAuth);
@@ -40,24 +46,40 @@ const driveCard = (d: DriveDoc) => ({
   preferredSkills: d.preferredSkills,
   minCgpa: d.minCgpa ?? null,
   maxBacklogs: d.maxBacklogs ?? null,
+  allowedBranches: d.allowedBranches ?? [],
+  ctcLpa: d.ctcLpa ?? null,
   interviewMinutes: d.interviewMinutes,
   interviewer: d.interviewer,
   availability: d.availability,
 });
 
 async function evaluateFor(userId: Types.ObjectId, drives: DriveDoc[]) {
-  const [user, profile, assessments] = await Promise.all([User.findById(userId).lean(), ensureProfile(userId), assessmentsFor(userId)]);
-  const held = skillViews(profile, assessments).map((s) => ({ name: s.name, status: s.status }));
-  const academics = { cgpa: user?.cgpa, backlogs: user?.backlogs, selfCgpa: user?.selfCgpa, selfBacklogs: user?.selfBacklogs };
+  const ctx = await loadStudentContext(userId);
+  const held = ctx.views.map((s) => ({ name: s.name, status: s.status }));
   return drives.map((d) => ({
     drive: d,
     result: evaluateEligibility(
-      { minCgpa: d.minCgpa, maxBacklogs: d.maxBacklogs, requiredSkills: d.requiredSkills, preferredSkills: d.preferredSkills },
-      academics,
+      { minCgpa: d.minCgpa, maxBacklogs: d.maxBacklogs, requiredSkills: d.requiredSkills, preferredSkills: d.preferredSkills, allowedBranches: d.allowedBranches ?? [] },
+      ctx.academics,
       held,
     ),
+    dm: matchFor(ctx, d),
+    ctx,
   }));
 }
+
+/** What the student sees about a drive's match: score, bucket, each skill's tier, and the qualifier that would close the gap. */
+const matchView = (dm: ReturnType<typeof matchFor>) => ({
+  score: dm.match.score,
+  bucket: dm.match.bucket,
+  academics: dm.match.academics,
+  mustHave: dm.match.mustHave,
+  goodToHave: dm.match.goodToHave,
+  missingMustHaves: dm.match.missingMustHaves,
+  unverifiedMustHaves: dm.match.unverifiedMustHaves,
+  reasons: dm.match.reasons,
+});
+const qualifierView = (skills: string[] | null) => (skills ? { skills, minutes: QUALIFIER_TEST.minutes, questions: skills.length * QUALIFIER_TEST.questionsPerSkill } : null);
 
 // ---------------------------------------------------------------- student
 
@@ -71,13 +93,16 @@ drivesRouter.get("/me/drives", requireRole("student"), async (req, res) => {
   ]);
   const now = Date.now();
   res.json({
-    drives: evals.map(({ drive, result }) => {
+    drives: evals.map(({ drive, result, dm }) => {
       const app = apps.find((a) => String(a.driveId) === String(drive._id));
       const dl = deadlineOf(drive);
       return {
         ...driveCard(drive),
         open: !dl || dl.getTime() >= now,
         eligibility: result,
+        match: matchView(dm),
+        tab: dm.tab,
+        qualifier: qualifierView(dm.qualifier),
         application: app ? { id: app._id, stage: app.stage } : null,
         interviews: slots.filter((s) => String(s.driveId) === String(drive._id)).map((s) => ({ id: s._id, start: s.start, end: s.end, interviewer: s.interviewer })),
       };
@@ -94,9 +119,15 @@ drivesRouter.post("/me/applications", requireRole("student"), async (req, res) =
   if (dl && dl.getTime() < Date.now()) throw new AppError(409, "deadline_passed", "The application deadline for this drive has passed");
   if (await Application.findOne({ userId: uid, driveId: drive._id })) throw new AppError(409, "already_applied", "You already applied to this drive");
 
-  const [{ result }] = await evaluateFor(uid, [drive]);
-  if (result.verdict === "not_eligible") {
-    throw new AppError(403, "not_eligible", `You do not meet this drive's requirements. ${result.summary}`);
+  const [{ result, dm }] = await evaluateFor(uid, [drive]);
+  // Academic rules decide eligibility. Skills no longer block outright: the weighted match decides whether the drive is open.
+  const academicFails = result.reasons.filter((r) => r.ruleId !== "required_skills" && r.status === "not_met");
+  if (academicFails.length) {
+    throw new AppError(403, "not_eligible", `You do not meet this drive's requirements. ${academicFails.map((r) => r.message.replace(/^Not met: /, "")).join(" ")}`);
+  }
+  if (dm.tab !== "ready") {
+    const gap = dm.match.unverifiedMustHaves.length ? ` Skills to prove: ${dm.match.unverifiedMustHaves.join(", ")}.` : "";
+    throw new AppError(403, "not_ready", `This drive is not open to you yet.${gap}${dm.qualifier ? " You can unlock it with a 10-minute qualifier." : ""}`, { missingMustHaves: dm.match.missingMustHaves, unverifiedMustHaves: dm.match.unverifiedMustHaves, qualifier: dm.qualifier });
   }
   const user = await User.findById(uid).lean();
   const snapshot = {
@@ -104,6 +135,7 @@ drivesRouter.post("/me/applications", requireRole("student"), async (req, res) =
     backlogs: user?.backlogs ?? null,
     criteria: { minCgpa: drive.minCgpa ?? null, maxBacklogs: drive.maxBacklogs ?? null, required: drive.requiredSkills, preferred: drive.preferredSkills },
     skills: [...result.required, ...result.preferred],
+    match: { score: dm.match.score, bucket: dm.match.bucket, mustHave: dm.match.mustHave, goodToHave: dm.match.goodToHave },
   };
   const decision = await Decision.create({
     userId: uid,
@@ -120,6 +152,7 @@ drivesRouter.post("/me/applications", requireRole("student"), async (req, res) =
     stage: "applied",
     stageHistory: [{ stage: "applied", at: new Date(), by: req.user!.id }],
     verdictAtApply: result.verdict,
+    match: { score: dm.match.score, bucket: dm.match.bucket, at: new Date() },
     decisionId: decision._id,
   });
   await append(req.user!.id, "application.created", { applicationId: String(app._id), driveId: String(drive._id), verdict: result.verdict });
@@ -227,6 +260,8 @@ drivesRouter.patch("/drives/:id", officer, async (req, res) => {
     ["preferredSkills", drive.preferredSkills, preferred],
     ["minCgpa", drive.minCgpa ?? null, body.minCgpa ?? null],
     ["maxBacklogs", drive.maxBacklogs ?? null, body.maxBacklogs ?? null],
+    ["allowedBranches", drive.allowedBranches ?? [], body.allowedBranches],
+    ["ctcLpa", drive.ctcLpa ?? null, body.ctcLpa ?? null],
     ["availability", drive.availability.map((w) => [w.start?.toISOString(), w.end?.toISOString()]), body.availability.map((w) => [w.start.toISOString(), w.end.toISOString()])],
   ]
     .filter(([, a, b]) => !same(a, b))
@@ -244,6 +279,8 @@ drivesRouter.patch("/drives/:id", officer, async (req, res) => {
     preferredSkills: preferred,
     minCgpa: body.minCgpa ?? null,
     maxBacklogs: body.maxBacklogs ?? null,
+    allowedBranches: body.allowedBranches,
+    ctcLpa: body.ctcLpa ?? null,
   });
   await drive.save();
   if (changed.length) await append(req.user!.id, "drive.edited", { driveId: String(drive._id), fields: changed });
@@ -269,31 +306,75 @@ async function driveApplicants(drive: DriveDoc) {
   const apps = await Application.find({ driveId: drive._id }).sort({ createdAt: 1 });
   const evals = await Promise.all(
     apps.map(async (a) => {
-      const [{ result }] = await evaluateFor(a.userId, [drive]);
-      return { app: a, result };
+      const [{ result, dm, ctx }] = await evaluateFor(a.userId, [drive]);
+      return { app: a, result, dm, ctx };
     }),
   );
   const users = await User.find({ _id: { $in: apps.map((a) => a.userId) } }).lean();
   const u = new Map(users.map((x) => [String(x._id), x]));
-  return evals.map(({ app, result }) => ({ app, result, user: u.get(String(app.userId)) }));
+  return evals.map(({ app, result, dm, ctx }) => ({ app, result, dm, ctx, user: u.get(String(app.userId)) }));
 }
+
+const BUCKET_RANK = { auto_shortlisted: 0, borderline: 1, below_threshold: 2 } as const;
+/** A usable address, or null (erased students and placeholder addresses have none). */
+const emailOf = (u: { email?: string | null; collegeEmail?: string | null; erasedAt?: Date | null } | undefined): string | null => {
+  if (!u || u.erasedAt) return null;
+  const ok = (e?: string | null) => (e && !e.endsWith("@erased.invalid") ? e : null);
+  return ok(u.collegeEmail) ?? ok(u.email);
+};
+const verifiedCount = (ctx: { views: Array<{ tier: string }> }) => ctx.views.filter((v) => v.tier === "verified").length;
 
 drivesRouter.get("/drives/:id/applications", officer, async (req, res) => {
   const drive = await Drive.findById(parseObjectId(req.params.id, "Drive"));
   if (!drive) throw notFound("Drive");
   const [rows, slots] = await Promise.all([driveApplicants(drive), InterviewSlot.find({ driveId: drive._id, status: "confirmed" }).lean()]);
+  rows.sort((x, y) => BUCKET_RANK[x.dm.match.bucket] - BUCKET_RANK[y.dm.match.bucket] || compareMatches(x.dm.match, y.dm.match));
+  const buckets = { auto_shortlisted: 0, borderline: 0, below_threshold: 0 };
+  for (const r of rows) buckets[r.dm.match.bucket]++;
   res.json({
     drive: driveCard(drive),
-    applications: rows.map(({ app, result, user }) => ({
+    buckets,
+    applications: rows.map(({ app, result, dm, ctx, user }) => ({
       id: app._id,
       stage: app.stage,
       appliedAt: app.createdAt,
       verdictAtApply: app.verdictAtApply ?? null,
       proposal: app.proposal ?? null,
-      student: { id: app.userId, name: user?.name ?? "Student", branch: user?.branch ?? null, gradYear: user?.gradYear ?? null },
+      student: { id: app.userId, name: user?.name ?? "Student", branch: user?.branch ?? null, gradYear: user?.gradYear ?? null, cgpa: user?.academicConfirmedAt ? (user.cgpa ?? null) : null, academicsConfirmed: Boolean(user?.academicConfirmedAt), email: emailOf(user), verifiedCount: verifiedCount(ctx) },
       eligibility: result,
+      match: matchView(dm),
+      matchAtApply: app.match ? { score: app.match.score, bucket: app.match.bucket } : null,
       interview: slots.filter((s) => String(s.applicationId) === String(app._id)).map((s) => ({ id: s._id, start: s.start, end: s.end })).at(0) ?? null,
     })),
+  });
+});
+
+// What an officer needs to judge one applicant at a glance: verified skills with their evidence, academics, and (only if the student opted in) the mock interview summary.
+drivesRouter.get("/drives/:id/applications/:appId/proof", officer, async (req, res) => {
+  const drive = await Drive.findById(parseObjectId(req.params.id, "Drive"));
+  if (!drive) throw notFound("Drive");
+  const app = await Application.findOne({ _id: parseObjectId(req.params.appId, "Application"), driveId: drive._id });
+  if (!app) throw notFound("Application");
+  const [user, ctx] = await Promise.all([User.findById(app.userId).lean(), loadStudentContext(app.userId)]);
+  const pick = (tier: string) => ctx.views.filter((v) => v.tier === tier).map((v) => ({ name: v.name, evidences: v.evidences }));
+  let mock: { shared: false } | { shared: true; overall: number | null; rounds: unknown; completedAt: Date | null } = { shared: false };
+  if (user?.shareMockSummary) {
+    const session = await AiMockSession.findOne({ userId: app.userId, state: "COMPLETED" }).sort({ completedAt: -1 }).lean();
+    const report = session ? await AiMockReport.findOne({ sessionId: session._id }).lean() : null;
+    const summary = (report?.data as { summary?: { overall?: number; rounds?: unknown } } | undefined)?.summary;
+    mock = { shared: true, overall: summary?.overall ?? null, rounds: summary?.rounds ?? null, completedAt: session?.completedAt ?? null };
+  }
+  res.json({
+    student: { id: app.userId, name: user?.name ?? "Student", branch: user?.branch ?? null, gradYear: user?.gradYear ?? null, targetRole: user?.targetRole ?? null },
+    academics: {
+      confirmed: user?.academicConfirmedAt ? { cgpa: user.cgpa ?? null, backlogs: user.backlogs ?? null, at: user.academicConfirmedAt } : null,
+      entered: { cgpa: user?.selfCgpa ?? null, backlogs: user?.selfBacklogs ?? null },
+    },
+    match: matchView(matchFor(ctx, drive)),
+    verified: pick("verified"),
+    projectBacked: pick("project_backed"),
+    claimedCount: ctx.views.filter((v) => v.tier === "claimed").length,
+    mock,
   });
 });
 
@@ -332,6 +413,117 @@ drivesRouter.post("/drives/:id/shortlist/approve", officer, async (req, res) => 
     await append(req.user!.id, "shortlist.approved", { applicationId: id, driveId: String(drive._id), proposed: Boolean(p) });
   }
   res.json({ approved });
+});
+
+// ---- Shortlist approval: review first, then confirm. Preview changes nothing; confirm shortlists and queues the emails.
+
+type Issue = "no_email" | "erased" | "already_notified" | "academics_unconfirmed" | "not_open";
+const BLOCKING: Issue[] = ["no_email", "erased", "already_notified", "not_open"];
+
+const selectionBody = z.object({ applicationIds: z.array(z.string()).max(EMAIL_QUEUE.maxRecipients).optional(), topN: z.coerce.number().int().min(1).max(EMAIL_QUEUE.maxRecipients).optional() });
+
+drivesRouter.post("/drives/:id/shortlist/preview", officer, async (req, res) => {
+  const body = selectionBody.parse(req.body ?? {});
+  const drive = await Drive.findById(parseObjectId(req.params.id, "Drive"));
+  if (!drive) throw notFound("Drive");
+  const rows = await driveApplicants(drive);
+  rows.sort((x, y) => BUCKET_RANK[x.dm.match.bucket] - BUCKET_RANK[y.dm.match.bucket] || compareMatches(x.dm.match, y.dm.match));
+  let chosen = rows;
+  if (body.applicationIds) chosen = rows.filter((r) => body.applicationIds!.includes(String(r.app._id)));
+  else if (body.topN) chosen = rows.filter((r) => r.app.stage === "applied").slice(0, body.topN);
+  else chosen = rows.filter((r) => r.app.stage === "applied" && r.dm.match.bucket === "auto_shortlisted");
+  const existing = new Set((await EmailJob.find({ driveId: drive._id, templateType: SHORTLIST_TEMPLATE }).select("studentId").lean()).map((j) => String(j.studentId)));
+  const recipients = chosen.map(({ app, dm, ctx, user }) => {
+    const email = emailOf(user);
+    const issues: Issue[] = [];
+    if (!["applied", "shortlisted"].includes(app.stage)) issues.push("not_open");
+    if (user?.erasedAt) issues.push("erased");
+    else if (!email) issues.push("no_email");
+    if (existing.has(String(app.userId))) issues.push("already_notified");
+    if (dm.match.academics === "needs_confirmation") issues.push("academics_unconfirmed");
+    return { applicationId: String(app._id), studentId: String(app.userId), name: user?.name ?? "Student", branch: user?.branch ?? null, gradYear: user?.gradYear ?? null, cgpa: user?.academicConfirmedAt ? (user.cgpa ?? null) : null, matchScore: dm.match.score, bucket: dm.match.bucket, verifiedCount: verifiedCount(ctx), email, issues };
+  });
+  const sample = renderShortlistEmail({ company: drive.company, roleTitle: drive.roleTitle, studentName: recipients[0]?.name ?? "Student", officerName: req.user!.name });
+  const willEmail = recipients.filter((r) => !r.issues.some((i) => BLOCKING.includes(i))).length;
+  res.json({
+    recipients,
+    email: { ...sample, from: mailFrom() || null, replyTo: (await User.findById(req.user!.id).lean())?.email ?? null },
+    counts: { selected: recipients.length, willEmail, skipped: recipients.length - willEmail },
+    emailConfigured: emailConfigured(),
+  });
+});
+
+const confirmBody = z.object({
+  applicationIds: z.array(z.string()).min(1).max(EMAIL_QUEUE.maxRecipients),
+  subject: z.string().max(300).optional(),
+  note: z.string().max(1000).optional(),
+  notify: z.boolean().default(true),
+});
+
+drivesRouter.post("/drives/:id/shortlist/confirm", officer, async (req, res) => {
+  const body = confirmBody.parse(req.body);
+  if (body.notify) assertEmailConfigured(); // before any change: a missing mail setup must not half-apply an approval
+  const drive = await Drive.findById(parseObjectId(req.params.id, "Drive"));
+  if (!drive) throw notFound("Drive");
+  const rows = await driveApplicants(drive);
+  const byId = new Map(rows.map((r) => [String(r.app._id), r]));
+  const skipped: Array<{ applicationId: string; reason: string }> = [];
+  const recipients: Recipient[] = [];
+  let shortlisted = 0;
+  for (const id of [...new Set(body.applicationIds)]) {
+    const row = byId.get(id);
+    if (!row) {
+      skipped.push({ applicationId: id, reason: "not_found" });
+      continue;
+    }
+    const { app, dm, user } = row;
+    if (!["applied", "shortlisted"].includes(app.stage)) {
+      skipped.push({ applicationId: id, reason: "not_open" });
+      continue;
+    }
+    if (user?.erasedAt) {
+      skipped.push({ applicationId: id, reason: "erased" });
+      continue;
+    }
+    // Atomic: only one of two parallel confirms moves an application out of "applied".
+    const moved = await Application.updateOne(
+      { _id: app._id, stage: "applied" },
+      { $set: { stage: "shortlisted", proposal: { score: dm.match.score, reasons: dm.match.reasons, proposedAt: new Date() } }, $push: { stageHistory: { stage: "shortlisted", at: new Date(), by: req.user!.id, note: "Approved after review" } } },
+    );
+    if (moved.modifiedCount) {
+      shortlisted++;
+      await append(req.user!.id, "shortlist.approved", { applicationId: id, driveId: String(drive._id), bucket: dm.match.bucket, reviewed: true });
+    }
+    const to = emailOf(user);
+    if (body.notify) {
+      if (to) recipients.push({ studentId: app.userId, applicationId: app._id, to });
+      else skipped.push({ applicationId: id, reason: "no_email" });
+    }
+  }
+  let batch: { batchId: string | null; queued: number; alreadyQueued: number } = { batchId: null, queued: 0, alreadyQueued: 0 };
+  if (body.notify && recipients.length) {
+    const subject = cleanSubject(body.subject ?? "") || defaultShortlistSubject(drive.company, drive.roleTitle);
+    batch = await enqueueBatch({ driveId: drive._id, createdBy: req.user!.id, templateType: SHORTLIST_TEMPLATE, subject, note: (body.note ?? "").trim(), recipients });
+  }
+  await append(req.user!.id, "shortlist.confirmed", { driveId: String(drive._id), shortlisted, queued: batch.queued, alreadyQueued: batch.alreadyQueued, skipped: skipped.length, notify: body.notify });
+  res.status(202).json({ shortlisted, ...batch, skipped });
+});
+
+const csvCell = (v: unknown): string => {
+  let t = String(v ?? "");
+  if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`; // a spreadsheet must not treat a cell as a formula
+  return `"${t.replace(/"/g, '""')}"`;
+};
+
+drivesRouter.post("/drives/:id/shortlist/export", officer, async (req, res) => {
+  const { applicationIds } = z.object({ applicationIds: z.array(z.string()).min(1).max(EMAIL_QUEUE.maxRecipients) }).parse(req.body);
+  const drive = await Drive.findById(parseObjectId(req.params.id, "Drive"));
+  if (!drive) throw notFound("Drive");
+  const rows = (await driveApplicants(drive)).filter((r) => applicationIds.includes(String(r.app._id)));
+  const header = ["Name", "Branch", "Grad year", "CGPA (confirmed)", "Match %", "Bucket", "Verified skills", "Email"];
+  const lines = rows.map(({ dm, ctx, user }) => [user?.name, user?.branch, user?.gradYear, user?.academicConfirmedAt ? user.cgpa : "", dm.match.score, dm.match.bucket, verifiedCount(ctx), emailOf(user) ?? ""].map(csvCell).join(","));
+  res.type("text/csv").setHeader("Content-Disposition", 'attachment; filename="shortlist.csv"');
+  res.send([header.map(csvCell).join(","), ...lines].join("\r\n"));
 });
 
 drivesRouter.post("/applications/:id/reject", officer, async (req, res) => {

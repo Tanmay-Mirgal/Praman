@@ -96,6 +96,13 @@ describe("drive, eligibility, shortlist, interviews", () => {
     expect(again.eligibility.verdict).toBe("eligible");
     expect(again.eligibility.preferred[0].matched).toBe(false); // missing Docker did not block
 
+    // Claims alone no longer open a drive: the officer confirms the required skills (one of the routes to Verified) first.
+    expect((await s1.post("/api/me/applications").send({ driveId })).body.error.code).toBe("not_ready");
+    for (const sid of [s1.id, s3.id]) {
+      for (const skill of ["Node.js", "Express", "SQL"]) {
+        expect((await officer.post(`/api/officer/students/${sid}/skills/confirm`).send({ skill })).status).toBe(200);
+      }
+    }
     expect((await s1.post("/api/me/applications").send({ driveId })).status).toBe(201);
     expect((await s1.post("/api/me/applications").send({ driveId })).status).toBe(409);
     expect((await s3.post("/api/me/applications").send({ driveId })).status).toBe(201);
@@ -105,18 +112,7 @@ describe("drive, eligibility, shortlist, interviews", () => {
     const apps = (await officer.get(`/api/drives/${driveId}/applications`)).body.applications;
     expect(apps).toHaveLength(2);
 
-    // claims alone never make a shortlist: nobody has a verified required skill yet
-    const none = (await officer.post(`/api/drives/${driveId}/shortlist/propose`).send({})).body;
-    expect(none.proposed).toHaveLength(0);
-    expect(none.excluded).toHaveLength(2);
-    expect(none.excluded[0].reason).toContain("Required skills not verified");
-
-    // the officer reviews evidence and confirms the required skills (this is one of the two routes to Verified)
-    for (const sid of [s1.id, s3.id]) {
-      for (const skill of ["Node.js", "Express", "SQL"]) {
-        expect((await officer.post(`/api/officer/students/${sid}/skills/confirm`).send({ skill })).status).toBe(200);
-      }
-    }
+    // both applicants already have verified required skills (confirmed before they could apply); Docker is only a preferred skill
     expect((await officer.post(`/api/officer/students/${s3.id}/skills/confirm`).send({ skill: "Docker" })).status).toBe(200);
 
     const prop = (await officer.post(`/api/drives/${driveId}/shortlist/propose`).send({})).body;
