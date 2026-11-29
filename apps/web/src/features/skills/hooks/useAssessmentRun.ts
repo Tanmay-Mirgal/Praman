@@ -19,7 +19,7 @@ export function useAssessmentRun() {
   const [run, setRun] = useState<Run>({ phase: "idle" });
   const qc = useQueryClient();
   const refresh = useCallback(() => {
-    for (const k of ["me-profile", "assessment-bundles", "student-drives"]) void qc.invalidateQueries({ queryKey: [k] });
+    for (const k of ["me-profile", "assessment-bundles", "student-drives", "skill-refresh-plan"]) void qc.invalidateQueries({ queryKey: [k] });
   }, [qc]);
 
   const prepare = useCallback(async (target: AssessmentTarget) => {

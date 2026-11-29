@@ -26,19 +26,23 @@ export function ProofDrawer({ skill, onClose, onVerify }: { skill: TieredSkill |
               <div>
                 <h3 className="text-xl font-semibold">{skill.name}</h3>
                 <div className="mt-2">
-                  <TierBadge tier={skill.tier} />
+                  <TierBadge tier={skill.tier} state={skill.proof?.state} />
                 </div>
               </div>
               <DialogClose render={<Button variant="ghost" size="sm" />}>Close</DialogClose>
             </div>
-            <p className="mt-4 rounded-lg bg-secondary p-2.5 text-sm">{TIER_HELP[skill.tier]}</p>
+            <p className="mt-4 rounded-lg bg-secondary p-2.5 text-sm">
+              {skill.proof?.state === "expired" ? `Your proof for this skill expired on ${fmt(skill.proof.expiresAt)}. Proofs last a year; pass a test again to restore it.` : TIER_HELP[skill.tier]}
+              {skill.proof?.state === "expiring" && <span className="mt-1 block text-muted-foreground">This proof expires on {fmt(skill.proof.expiresAt)}. Retake a test before then to keep it.</span>}
+              {skill.proof?.state === "current" && <span className="mt-1 block text-muted-foreground">Valid until {fmt(skill.proof.expiresAt)}.</span>}
+            </p>
             <h4 className="mt-5 text-sm font-semibold">Evidence</h4>
             {skill.evidences.length ? (
               <ol className="mt-2 space-y-2 text-sm">
                 {skill.evidences.map((e) => (
                   <li key={`${e.source}:${e.refId}`} className="rounded-lg border p-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-medium">{SOURCE[e.source] ?? e.source}</span>
+                      <span className="font-medium">{SOURCE[e.source] ?? e.source}{e.expired && <span className="ml-2 text-xs font-normal text-destructive">expired</span>}</span>
                       <span className="metric text-xs text-muted-foreground">{[fmt(e.verifiedAt), e.score !== null ? `${e.score}%` : null].filter(Boolean).join(" · ")}</span>
                     </div>
                     <p className="mt-1 text-muted-foreground">{e.label}</p>
@@ -58,9 +62,9 @@ export function ProofDrawer({ skill, onClose, onVerify }: { skill: TieredSkill |
                 </ul>
               </>
             )}
-            {skill.tier !== "verified" && (
+            {(skill.tier !== "verified" || skill.proof?.state === "expiring") && (
               <div className="mt-6 space-y-2 rounded-lg bg-secondary p-3 text-sm">
-                <p className="font-medium">Verify {skill.name}</p>
+                <p className="font-medium">{skill.proof?.state === "expired" || skill.proof?.state === "expiring" ? `Refresh ${skill.name}` : `Verify ${skill.name}`}</p>
                 <p className="text-muted-foreground">Take the stack assessment that includes it, or the single-skill test (10 questions, 80% to pass).</p>
                 <div className="flex flex-wrap gap-2">
                   <Button onClick={() => onVerify(skill.name)}>Find its stack assessment</Button>

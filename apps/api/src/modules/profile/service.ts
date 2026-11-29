@@ -1,12 +1,14 @@
 import mongoose, { Types } from "mongoose";
 import {
   legacyTier,
+  proofState,
   ONBOARDING_STEP_COUNT,
   skillEvidence,
   skillStatus,
   skillTier,
   type AssessmentResult,
   type Evidence,
+  type ProofState,
   type SkillCategory,
   type SkillStatus,
   type SkillSupport,
@@ -79,9 +81,9 @@ export async function assessmentsFor(userId: string | Types.ObjectId): Promise<A
   const finished = await AiMockSession.find({ userId: new Types.ObjectId(String(userId)), state: "COMPLETED" }).sort({ completedAt: 1 }).lean();
   finished.forEach((s, i) => {
     const byTopic = (s.rounds?.aptitude?.result as { byTopic?: Record<string, { correct: number; total: number }> } | undefined)?.byTopic ?? {};
-    for (const [topic, t] of Object.entries(byTopic)) out.push({ topic, correct: t.correct, total: t.total, attemptNo: i + 1 });
+    for (const [topic, t] of Object.entries(byTopic)) out.push({ topic, correct: t.correct, total: t.total, attemptNo: i + 1, at: s.completedAt ? new Date(s.completedAt).toISOString() : undefined });
     const items = (s.rounds?.coding?.result as { items?: Array<{ skillTags: string[]; passed: number; total: number }> } | undefined)?.items ?? [];
-    for (const it of items) for (const tag of it.skillTags ?? []) if (it.total > 0) out.push({ topic: tag, correct: it.passed, total: it.total, attemptNo: i + 1 });
+    for (const it of items) for (const tag of it.skillTags ?? []) if (it.total > 0) out.push({ topic: tag, correct: it.passed, total: it.total, attemptNo: i + 1, at: s.completedAt ? new Date(s.completedAt).toISOString() : undefined });
   });
   // Passed skill tests (80%+) verify the skill on their own. Failed, abandoned and expired attempts never count.
   const passed = await SkillTest.find({ userId: new Types.ObjectId(String(userId)), status: "passed" }).sort({ percent: -1, completedAt: -1 }).lean();
@@ -98,6 +100,8 @@ export interface SkillView {
   support: SkillSupport[];
   tier: SkillTier;
   evidences: Evidence[];
+  /** Whether the proof behind the skill is current, about to lapse, expired, or carries no date (never expires). */
+  proof: { state: ProofState; expiresAt: string | null; lastVerifiedAt: string | null };
 }
 
 /**
@@ -114,12 +118,12 @@ export async function tierInputFor(userId: string | Types.ObjectId, profile: Pro
     mock: assessments.filter((a) => a.source !== "skilltest"),
     githubProjects: profile.projects
       .filter((p) => p.origin === "github" && p.repo)
-      .map((p) => ({ id: String(p._id), title: p.title, repoFullName: p.repo!.fullName, skills: p.skills, detectedSkills: p.repo!.detectedSkills ?? [] })),
+      .map((p) => ({ id: String(p._id), title: p.title, repoFullName: p.repo!.fullName, skills: p.skills, detectedSkills: p.repo!.detectedSkills ?? [], importedAt: p.repo!.importedAt ? new Date(p.repo!.importedAt).toISOString() : null })),
   };
 }
 
 /** Skill views with status (unchanged) plus tier and evidence. Without `tier` input the tier falls back to the legacy mapping. */
-export function skillViews(profile: ProfileDoc, assessments: AssessmentResult[], tierInput?: TierInput): SkillView[] {
+export function skillViews(profile: ProfileDoc, assessments: AssessmentResult[], tierInput?: TierInput, now: Date = new Date()): SkillView[] {
   const input = {
     projects: profile.projects.map((p) => ({ title: p.title, skills: p.skills })),
     achievements: profile.achievements.map((a) => ({ title: a.title, skills: a.skills })),
@@ -128,8 +132,12 @@ export function skillViews(profile: ProfileDoc, assessments: AssessmentResult[],
   };
   return profile.skills.map((s) => {
     const st = skillStatus(s.name, input);
-    const evidences = tierInput ? skillEvidence(s.name, tierInput) : [];
-    return { name: s.name, category: s.category as SkillCategory, ...st, tier: tierInput ? skillTier(evidences) : legacyTier(st.status), evidences };
+    const evidences = tierInput ? skillEvidence(s.name, tierInput, now) : [];
+    const proof = proofState(evidences, now);
+    // A skill whose only verifying proof has lapsed is no longer Verified anywhere (eligibility, readiness, public link).
+    const lapsed = proof.state === "expired" || (st.status === "verified" && evidences.some((e) => e.expired && e.tier === "verified") && !evidences.some((e) => !e.expired && e.tier === "verified"));
+    const status: SkillStatus = st.status === "verified" && lapsed ? (st.support.some((x) => x.type === "project" || x.type === "achievement") ? "evidence_linked" : "self_declared") : st.status;
+    return { name: s.name, category: s.category as SkillCategory, ...st, status, tier: tierInput ? skillTier(evidences) : legacyTier(st.status), evidences, proof };
   });
 }
 

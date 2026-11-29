@@ -54,3 +54,12 @@ export interface AssessmentResult {
 
 /** Same idea as the server's normSkill, enough for matching a skill name in a list on the page. */
 export const normSkillName = (s: string): string => s.trim().toLowerCase().replace(/\s+/g, " ");
+
+export type ProofState = "current" | "expiring" | "expired" | "untimed";
+export interface RefreshItem {
+  skill: string;
+  state: "expiring" | "expired";
+  expiresAt: string;
+  route: { kind: "bundle" | "skill_test"; id: string };
+}
+export const fmtDate = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : null);

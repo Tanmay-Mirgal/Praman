@@ -26,7 +26,9 @@ export function computeHash(
 const queues = new Map<string, Promise<unknown>>();
 
 /** The single entry point for audit writes. Requires a tenant context. */
-export function append(actor: string, action: string, payload: Record<string, unknown> = {}) {
+export function append(actor: string, action: string, rawPayload: Record<string, unknown> = {}, subject?: string) {
+  // The subject (for example "skill:sql") rides in the hashed payload and in its own indexed field for history lookups.
+  const payload = subject ? { ...rawPayload, subject } : rawPayload;
   const tenantId = getTenantId();
   if (!tenantId) return Promise.reject(new Error("Tenant context required for audit.append"));
   const run = async () => {
@@ -35,7 +37,7 @@ export function append(actor: string, action: string, payload: Record<string, un
     const prev = seq > 1 ? await AuditLog.findOne({ seq: seq - 1 }) : null;
     const prevHash = prev ? prev.hash : GENESIS_HASH;
     const hash = computeHash(prevHash, { seq, tenantId, actor, action, payload });
-    return AuditLog.create({ seq, actor, action, payload, prevHash, hash });
+    return AuditLog.create({ seq, actor, action, payload, subject, prevHash, hash });
   };
   const prior = queues.get(tenantId) ?? Promise.resolve();
   const next = prior.then(run, run);

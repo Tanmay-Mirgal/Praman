@@ -11,6 +11,7 @@ import { AssessmentResultView } from "./AssessmentResultView";
 import { AssessmentRunner, enterFullscreen } from "./AssessmentRunner";
 import { BundleCard } from "./BundleCard";
 import { ProofDrawer } from "./ProofDrawer";
+import { RefreshPanel } from "./RefreshPanel";
 import { RoleReadinessHeader } from "./RoleReadinessHeader";
 import { SkillInventory } from "./SkillInventory";
 import { SkillTestsScreen } from "./SkillTestsScreen";
@@ -41,6 +42,12 @@ function Hub() {
     <div className="space-y-6">
       <PageHeader title="Skills" hint="Verify your skills with short stack assessments. Every skill shows the proof behind it." />
       {hub.profile && <RoleReadinessHeader role={hub.profile.user.targetRole} readiness={hub.profile.readiness} nextBundleTitle={next?.title ?? null} onVerifyNext={() => next && startBundle(next)} />}
+
+      <RefreshPanel
+        items={hub.refreshItems}
+        onBundle={(id) => { const b = hub.bundles.find((x) => x.id === id); if (b) startBundle(b); }}
+        onSkillTest={(skill) => { window.location.href = `/student/skills?skill=${encodeURIComponent(skill)}`; }}
+      />
 
       {run.phase === "preparing" && (
         <Card><CardContent className="py-5" role="status" aria-live="polite">Writing and checking your questions. This takes about 20 to 40 seconds.</CardContent></Card>

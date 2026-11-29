@@ -6,7 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { cn } from "@/lib/utils";
-import { TIER_LABEL, TIER_ORDER, type Tier, type TieredSkill } from "../schemas/types";
+import { fmtDate, TIER_LABEL, TIER_ORDER, type Tier, type TieredSkill } from "../schemas/types";
 import { TierBadge } from "./TierBadge";
 
 type Filter = "all" | Tier;
@@ -49,9 +49,9 @@ export function SkillInventory({ skills, onOpen }: { skills: TieredSkill[]; onOp
                 <button type="button" onClick={() => onOpen(s)} className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left hover:bg-secondary/60 focus-visible:bg-secondary/60 focus-visible:outline-none">
                   <span className="min-w-0">
                     <span className="block truncate font-medium">{s.name}</span>
-                    <span className="block text-xs text-muted-foreground">{s.evidences.length ? `${s.evidences.length} ${s.evidences.length === 1 ? "proof" : "proofs"}` : "No proof yet"}</span>
+                    <span className="block text-xs text-muted-foreground">{s.proof?.state === "expired" ? `Expired ${fmtDate(s.proof.expiresAt)}` : s.proof?.state === "expiring" ? `Expires ${fmtDate(s.proof.expiresAt)}` : s.evidences.length ? `${s.evidences.length} ${s.evidences.length === 1 ? "proof" : "proofs"}` : "No proof yet"}</span>
                   </span>
-                  <TierBadge tier={s.tier} />
+                  <TierBadge tier={s.tier} state={s.proof?.state} />
                 </button>
               </li>
             ))}

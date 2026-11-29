@@ -1,4 +1,5 @@
 import { sameSkill, VERIFY_RUBRIC, type AssessmentResult } from "./skills";
+import { isExpired } from "./skillExpiry";
 import type { SkillStatus } from "./types";
 
 /**
@@ -22,6 +23,8 @@ export interface Evidence {
   score: number | null;
   label: string;
   tier: "project_backed" | "verified";
+  /** True once the proof is more than a year old (see skillExpiry). Expired evidence stays listed but no longer counts. */
+  expired?: boolean;
 }
 
 export interface TierInput {
@@ -33,13 +36,13 @@ export interface TierInput {
   /** AI Mock results (aptitude topics, executed coding tests). Entries from skill tests are read from `skillTests` instead. */
   mock: AssessmentResult[];
   /** Projects imported from GitHub (ownership and non-fork already validated) with what the repo analysis detected. */
-  githubProjects: Array<{ id: string; title: string; repoFullName: string; skills: string[]; detectedSkills: string[] }>;
+  githubProjects: Array<{ id: string; title: string; repoFullName: string; skills: string[]; detectedSkills: string[]; importedAt?: string | null }>;
 }
 
 const time = (e: Evidence): number => (e.verifiedAt ? new Date(e.verifiedAt).getTime() : -Infinity);
 
 /** Every piece of evidence behind one skill, newest first. Resume mentions, typed projects and AI inference are never evidence. */
-export function skillEvidence(name: string, input: TierInput): Evidence[] {
+export function skillEvidence(name: string, input: TierInput, now: Date = new Date()): Evidence[] {
   const out: Evidence[] = [];
   for (const c of input.confirmations) {
     if (sameSkill(c.skill, name)) out.push({ source: "officer_confirmation", refId: `confirm:${c.skill.toLowerCase()}`, verifiedAt: c.at ?? null, score: null, label: "Confirmed by a placement officer" + (c.note ? `: ${c.note}` : ""), tier: "verified" });
@@ -55,22 +58,23 @@ export function skillEvidence(name: string, input: TierInput): Evidence[] {
   for (const m of input.mock) {
     if (!sameSkill(m.topic, name) || m.total < VERIFY_RUBRIC.minItems) continue;
     const pct = Math.round((m.correct / m.total) * 100);
-    if (pct >= VERIFY_RUBRIC.minPercent) out.push({ source: "mock_assessment", refId: `mock:${m.topic.toLowerCase()}:${m.attemptNo}`, verifiedAt: null, score: pct, label: `Mock assessment ${m.attemptNo}: ${m.correct}/${m.total} on ${m.topic}`, tier: "verified" });
+    if (pct >= VERIFY_RUBRIC.minPercent) out.push({ source: "mock_assessment", refId: `mock:${m.topic.toLowerCase()}:${m.attemptNo}`, verifiedAt: m.at ?? null, score: pct, label: `Mock assessment ${m.attemptNo}: ${m.correct}/${m.total} on ${m.topic}`, tier: "verified" });
   }
   for (const p of input.githubProjects) {
     if (p.skills.some((s) => sameSkill(s, name)) && p.detectedSkills.some((s) => sameSkill(s, name))) {
-      out.push({ source: "github_project", refId: p.id, verifiedAt: null, score: null, label: `GitHub repository ${p.repoFullName} uses ${name}`, tier: "project_backed" });
+      out.push({ source: "github_project", refId: p.id, verifiedAt: p.importedAt ?? null, score: null, label: `GitHub repository ${p.repoFullName} uses ${name}`, tier: "project_backed" });
     }
   }
   const seen = new Set<string>();
   return out
     .filter((e) => (seen.has(`${e.source}:${e.refId}`) ? false : (seen.add(`${e.source}:${e.refId}`), true)))
-    .sort((a, b) => time(b) - time(a));
+    .sort((a, b) => time(b) - time(a))
+    .map((e) => (isExpired(e, now) ? { ...e, expired: true } : e));
 }
 
 export function skillTier(evidence: Evidence[]): SkillTier {
-  if (evidence.some((e) => e.tier === "verified")) return "verified";
-  if (evidence.some((e) => e.tier === "project_backed")) return "project_backed";
+  if (evidence.some((e) => e.tier === "verified" && !e.expired)) return "verified";
+  if (evidence.some((e) => e.tier === "project_backed" && !e.expired)) return "project_backed";
   return "claimed";
 }
 

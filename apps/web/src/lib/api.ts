@@ -85,7 +85,9 @@ export interface SkillView {
   support: Array<{ type: string; label: string }>;
   /** Added with the 3-tier trust model. Older API responses omit them. */
   tier?: "claimed" | "project_backed" | "verified";
-  evidences?: Array<{ source: string; refId: string; verifiedAt: string | null; score: number | null; label: string; tier: "project_backed" | "verified" }>;
+  evidences?: Array<{ source: string; refId: string; verifiedAt: string | null; score: number | null; label: string; tier: "project_backed" | "verified"; expired?: boolean }>;
+  /** Proof expiry (proofs last a year). Older API responses omit it. */
+  proof?: { state: "current" | "expiring" | "expired" | "untimed"; expiresAt: string | null; lastVerifiedAt: string | null };
 }
 
 export interface RepoInfo {

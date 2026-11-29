@@ -5,6 +5,8 @@ import { extractPdfText } from "./pdfText";
 import { parseResume, quickResume } from "./resumeParse";
 import {
   ONBOARDING_STEP_COUNT,
+  SKILL_BUNDLES,
+  normSkill,
   achievementsSchema,
   basicsSchema,
   canonicalLabel,
@@ -14,7 +16,7 @@ import {
   skillsSchema,
   sameSkill,
 } from "@praman/shared";
-import { ResumeFile, Roadmap, User } from "../../db/models";
+import { AuditLog, ResumeFile, Roadmap, User } from "../../db/models";
 import { requireAuth } from "../../middleware/auth";
 import { requireRole } from "../../middleware/rbac";
 import { AppError, notFound } from "../../util/errors";
@@ -106,6 +108,26 @@ export async function buildProfileView(userId: string) {
     })),
   };
 }
+
+/** Skills whose proof has lapsed or lapses within 30 days, with the quickest way to refresh each. Bundles are offered when two or more due skills share one. */
+profileRouter.get("/me/skills/refresh-plan", async (req, res) => {
+  const views = await loadSkillViews(req.user!.id, await ensureProfile(req.user!.id));
+  const due = views
+    .filter((v) => v.proof.state === "expired" || v.proof.state === "expiring")
+    .map((v) => ({ skill: v.name, state: v.proof.state as "expired" | "expiring", expiresAt: v.proof.expiresAt! }));
+  for (const d of due.filter((x) => x.state === "expired")) {
+    const subject = `skill:${normSkill(d.skill)}`;
+    // One entry each time a proof lapses, never one per read.
+    if (!(await AuditLog.exists({ actor: req.user!.id, action: "skill.expired", subject, "payload.expiresAt": d.expiresAt }))) await append(req.user!.id, "skill.expired", { skill: d.skill, expiresAt: d.expiresAt }, subject);
+  }
+  const items = due.map((d) => {
+    const best = SKILL_BUNDLES.map((b) => ({ id: b.id, n: due.filter((x) => b.skills.some((bs) => sameSkill(bs, x.skill))).length, has: b.skills.some((bs) => sameSkill(bs, d.skill)) }))
+      .filter((b) => b.has)
+      .sort((a, b) => b.n - a.n)[0];
+    return { ...d, route: best && best.n >= 2 ? { kind: "bundle" as const, id: best.id } : { kind: "skill_test" as const, id: d.skill } };
+  });
+  res.json({ items });
+});
 
 profileRouter.get("/me/profile", async (req, res) => {
   res.json(await buildProfileView(req.user!.id));

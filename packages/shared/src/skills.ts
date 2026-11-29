@@ -103,6 +103,8 @@ export interface AssessmentResult {
   attemptNo: number;
   /** "skilltest" results are only ever passed attempts, so they verify the skill on their own. */
   source?: "mock" | "skilltest";
+  /** When the attempt finished, if known. Used for proof expiry; results without it never expire. */
+  at?: string;
 }
 
 /** The per-skill AI test: 10 multiple-choice questions, 12 minutes, 80% to pass. Passing verifies the skill and earns a badge. */
