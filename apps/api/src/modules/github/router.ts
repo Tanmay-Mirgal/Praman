@@ -4,10 +4,10 @@ import { requireAuth } from "../../middleware/auth";
 import { requireRole } from "../../middleware/rbac";
 import { User } from "../../db/models";
 import { AppError, notFound } from "../../util/errors";
-import { decrypt } from "../../util/crypto";
 import { append } from "../audit/audit";
 import { ensureProfile } from "../profile/service";
 import { makeOctokit } from "./octokit";
+import { githubToken } from "./token";
 import { listOwnedRepos, parseRepoRef, validateAndAnalyse } from "./service";
 
 export const githubRouter = Router();
@@ -16,21 +16,21 @@ githubRouter.use(requireAuth, requireRole("student"));
 async function connection(req: Request) {
   const user = await User.findById(req.user!.id).lean();
   if (!user) throw notFound("User");
-  const enc = req.user!.ghToken;
-  if (!enc || !user.githubLogin) {
+  const token = await githubToken(req);
+  if (!token || !user.githubLogin) {
     throw new AppError(400, "github_not_connected", "Connect your GitHub account first. You can also skip this and add projects manually");
   }
   if (!user.consentAt || user.consentRevokedAt) {
     throw new AppError(403, "consent_required", "Allow Praman to read the repositories you select before connecting GitHub");
   }
-  return { login: user.githubLogin, octokit: makeOctokit(decrypt(enc)) };
+  return { login: user.githubLogin, octokit: makeOctokit(token) };
 }
 
 githubRouter.get("/status", async (req, res) => {
   const user = await User.findById(req.user!.id).lean();
   res.json({
     configured: Boolean(process.env.GITHUB_CLIENT_ID),
-    connected: Boolean(req.user!.ghToken && user?.githubLogin),
+    connected: Boolean((await githubToken(req)) && user?.githubLogin),
     login: user?.githubLogin ?? null,
     consent: Boolean(user?.consentAt && !user.consentRevokedAt),
   });

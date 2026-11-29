@@ -1,27 +1,34 @@
 import { vi } from "vitest";
 import request from "supertest";
 import PDFDocument from "pdfkit";
-import { signSession } from "../middleware/auth";
-import { encrypt } from "../util/crypto";
+import { setGithubTokenResolver } from "../modules/github/token";
 import type { OctokitLike } from "../modules/github/octokit";
 import type { createApp } from "../app";
 
 type App = ReturnType<typeof createApp>;
 
-/** Registers a student through the real endpoint and returns a cookie header (optionally with a GitHub token claim). */
+// userId -> GitHub token. The resolver is installed once; a student with `github` set looks connected to the API.
+const githubTokens = new Map<string, string>();
+let resolverInstalled = false;
+
+/** Registers a student through the real endpoint and returns a cookie header (optionally with a GitHub token). */
 export async function newStudent(app: App, tenantId: string, name: string, opts: { github?: string } = {}) {
   const email = `${name.toLowerCase().replace(/\s+/g, ".")}.${Math.random().toString(36).slice(2, 7)}@test.edu`;
   const res = await request(app).post("/api/auth/register").send({ name, email, password: "password123", tenantId });
   if (res.status !== 201) throw new Error(`register failed: ${res.status} ${JSON.stringify(res.body)}`);
   const id = String(res.body.user.id);
-  let cookie = (res.headers["set-cookie"] as unknown as string[])[0].split(";")[0];
+  const cookie = (res.headers["set-cookie"] as unknown as string[])[0].split(";")[0];
   if (opts.github) {
     const { User } = await import("../db/models");
     const { runWithTenant } = await import("../db/context");
     await runWithTenant(tenantId, async () => {
       await User.updateOne({ _id: id }, { $set: { githubLogin: opts.github, githubId: Math.floor(Math.random() * 1e9) } });
     });
-    cookie = `praman_session=${signSession({ id, tenantId, role: "student", name, ghToken: encrypt("test-token") })}`;
+    githubTokens.set(id, "test-token");
+    if (!resolverInstalled) {
+      resolverInstalled = true;
+      setGithubTokenResolver(async (req) => githubTokens.get(req.user!.id) ?? null);
+    }
   }
   const as = {
     id,

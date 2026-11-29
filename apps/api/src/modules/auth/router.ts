@@ -7,6 +7,7 @@ import { tenantIdOf, unscoped } from "../../db/tenantPlugin";
 import { COOKIE_NAME, requireAuth, setSessionCookie } from "../../middleware/auth";
 import { AppError, parseObjectId, unauthorized } from "../../util/errors";
 import { append } from "../audit/audit";
+import { githubToken } from "../github/token";
 import { finishGithub, startGithub } from "./githubLogin";
 
 export const authRouter = Router();
@@ -66,7 +67,7 @@ authRouter.get("/me", requireAuth, async (req, res) => {
       githubLogin: user.githubLogin,
       consentAt: user.consentAt,
       consentRevokedAt: user.consentRevokedAt,
-      githubConnected: Boolean(claims.ghToken),
+      githubConnected: Boolean(await githubToken(req)),
       onboardingDone: Boolean(user.onboardingDone),
     },
     tenant: tenant ? { id: tenant._id, name: tenant.name } : null,

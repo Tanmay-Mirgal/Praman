@@ -18,9 +18,9 @@ import { ResumeFile, Roadmap, User } from "../../db/models";
 import { requireAuth } from "../../middleware/auth";
 import { requireRole } from "../../middleware/rbac";
 import { AppError, notFound } from "../../util/errors";
-import { decrypt } from "../../util/crypto";
 import { append } from "../audit/audit";
 import { makeOctokit } from "../github/octokit";
+import { githubToken } from "../github/token";
 import { isGithubUrl, parseRepoRef, validateAndAnalyse } from "../github/service";
 import { assessmentsFor, basicsComplete, currentStep, ensureProfile, markStep, skillViews } from "./service";
 
@@ -156,12 +156,12 @@ profileRouter.put("/me/profile/skills", async (req, res) => {
 async function attachRepo(req: express.Request, profile: ProfileDoc, project: ProfileDoc["projects"][number], url: string) {
   const ref = parseRepoRef(url);
   if (!ref) throw new AppError(400, "bad_repo_url", "That GitHub link does not point at a repository (use github.com/owner/repo)");
-  const enc = req.user!.ghToken;
+  const token = await githubToken(req);
   const user = await User.findById(req.user!.id).lean();
-  if (!enc || !user?.githubLogin) {
+  if (!token || !user?.githubLogin) {
     throw new AppError(400, "github_not_connected", "Connect GitHub to add a repository link, or use a demo link that is not a GitHub repository");
   }
-  const analysed = await validateAndAnalyse(makeOctokit(decrypt(enc)), user.githubLogin, ref);
+  const analysed = await validateAndAnalyse(makeOctokit(token), user.githubLogin, ref);
   if (profile.projects.some((p) => p !== project && p.repo?.fullName.toLowerCase() === analysed.fullName.toLowerCase())) {
     throw new AppError(409, "repo_already_added", `${analysed.fullName} is already attached to another project`);
   }
