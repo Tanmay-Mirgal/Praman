@@ -60,6 +60,8 @@ const session = new Schema(
         deadlineAt: Date,
         finishedAt: Date,
         durationSec: Number,
+        skippedAt: Date,
+        skipReason: String,
         generation: { type: Schema.Types.Mixed },
         result: { type: Schema.Types.Mixed },
       },

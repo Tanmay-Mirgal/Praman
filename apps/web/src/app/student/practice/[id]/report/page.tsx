@@ -144,7 +144,7 @@ export default function ReportPage() {
             ))}
             <p className="text-xs text-claim">Test results come from executing your code in a sandbox; the AI review explains and grades quality but cannot override them.</p>
           </div>
-        ) : <p className="text-sm text-claim">Not taken.</p>}
+        ) : <p className="text-sm text-claim">{r.coding?.skipped ? "Skipped: no code runner was available, so this round has no score and the other rounds were re-weighted." : "Not taken."}</p>}
       </Section>
 
       <Section title="Round 3 · AI interview">

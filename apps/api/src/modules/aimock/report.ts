@@ -95,7 +95,7 @@ export async function buildReport(session: SessionDoc) {
     qualification: overall.qualification,
     competencies,
     aptitude: apt ? { ...apt, strongTopics: topicsBy(apt.byTopic, "strong"), weakTopics: topicsBy(apt.byTopic, "weak"), analysis: aptAnalysis?.status === "ready" ? aptAnalysis.data : null, analysisStatus: aptAnalysis?.status ?? "none" } : null,
-    coding,
+    coding: coding ? { ...coding, skipped: Boolean(session.rounds?.coding?.skippedAt) } : { skipped: Boolean(session.rounds?.coding?.skippedAt), items: [] as NonNullable<typeof coding>["items"] },
     interview: {
       plannedSec: session.rounds?.interview?.plannedSec ?? null,
       durationSec: session.rounds?.interview?.elapsedSec ?? null,

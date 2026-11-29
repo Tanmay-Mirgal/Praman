@@ -36,10 +36,30 @@ export default function CodingPage() {
   const s = q.data;
   const refresh = () => qc.invalidateQueries({ queryKey: ["aimock"] });
   const start = useMutation({ mutationFn: () => api(`/aimock/sessions/${id}/coding/start`, { body: {} }), onSuccess: refresh, onError: (e) => toast(errorText(e)) });
+  const router = useRouter();
+  const skip = useMutation({
+    mutationFn: async () => {
+      await api(`/aimock/sessions/${id}/coding/skip`, { body: {} });
+      await api(`/aimock/sessions/${id}/interview/lobby`, { body: {} });
+    },
+    onSuccess: () => {
+      refresh();
+      router.push(`/student/practice/${id}/lobby`);
+    },
+    onError: (e) => toast(errorText(e)),
+  });
   const retry = useMutation({ mutationFn: () => api(`/aimock/sessions/${id}/resume`, { body: {} }), onSuccess: refresh, onError: (e) => toast(errorText(e)) });
 
   if (!s) return <div className="p-6"><Skeleton className="h-64" /></div>;
   if (s.state === "CODING_IN_PROGRESS" && meta.data) return <Workspace session={s} meta={meta.data} onChange={refresh} />;
+  if (s.rounds.coding.skipped && ["CODING_COMPLETED", "INTERVIEW_LOBBY", "INTERVIEW_IN_PROGRESS", "INTERVIEW_COMPLETED", "EVALUATING", "COMPLETED"].includes(s.state)) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-4 p-4 md:p-8">
+        <Link href={`/student/practice/${id}`} className="text-xs text-evid underline underline-offset-2">Back to overview</Link>
+        <Notice tone="amber" title="Round 2 was skipped">The code runner was not available, so the coding round was skipped and has no score. You can take a full attempt, including Round 2, once it is available.</Notice>
+      </div>
+    );
+  }
   if (["CODING_COMPLETED", "INTERVIEW_LOBBY", "INTERVIEW_IN_PROGRESS", "INTERVIEW_COMPLETED", "EVALUATING", "COMPLETED"].includes(s.state)) return <Results session={s} />;
 
   const ex = meta.data?.services.codeExecution;
@@ -60,7 +80,13 @@ export default function CodingPage() {
             </ul>
             {ex && !ex.configured && <Notice tone="amber" title="Code runner not configured">This round needs a secure code execution service (Piston or Judge0). Ask your administrator to set PISTON_URL or JUDGE0_URL; see docs/AI_MOCK_INTERVIEW.md.</Notice>}
             {ex?.configured && !ex.reachable && <Notice tone="amber" title="Code runner not reachable">The execution service is configured but is not answering right now. Try again in a minute.</Notice>}
-            <Button variant="seal" disabled={start.isPending || !ex?.configured || !ex.reachable} onClick={() => start.mutate()}>{start.isPending ? "Starting..." : "Start coding round"}</Button>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button variant="seal" disabled={start.isPending || !ex?.configured || !ex.reachable} onClick={() => start.mutate()}>{start.isPending ? "Starting..." : "Start coding round"}</Button>
+              {ex && !(ex.configured && ex.reachable) && (
+                <Button variant="outline" disabled={skip.isPending} onClick={() => skip.mutate()}>{skip.isPending ? "Moving on..." : "Skip Round 2 for now and go to the interview"}</Button>
+              )}
+            </div>
+            {ex && !(ex.configured && ex.reachable) && <p className="text-xs text-claim">Skipping leaves Round 2 unscored. Your report will say so, and the other rounds are re-weighted instead of guessing a coding score.</p>}
           </CardContent>
         </Card>
       )}

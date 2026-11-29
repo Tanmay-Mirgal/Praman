@@ -340,6 +340,24 @@ describe("Round 2: coding", () => {
     expect(r.status).toBe(503);
     expect(r.body.error.code).toBe("executor_not_configured");
     expect(await stateOf(s, id)).toBe("APTITUDE_COMPLETED");
+
+    // With no runner the student may skip Round 2 and go on; the round is unscored, not guessed.
+    const skip = await s.post(`/api/aimock/sessions/${id}/coding/skip`).send({});
+    expect(skip.status).toBe(200);
+    expect(skip.body.session.state).toBe("CODING_COMPLETED");
+    expect(skip.body.session.rounds.coding.skipped).toBe(true);
+    expect((await s.post(`/api/aimock/sessions/${id}/coding/skip`).send({})).status).toBe(200); // idempotent
+    expect((await s.post(`/api/aimock/sessions/${id}/interview/lobby`).send({})).status).toBe(200);
+    expect(await stateOf(s, id)).toBe("INTERVIEW_LOBBY");
+
+    // With a working runner Round 2 stays a normal round and cannot be skipped.
+    setExecutor(fakeExecutor);
+    const s2 = await newStudent(app, tenantA, "Runner Rae");
+    const id2 = await toAptitude(s2);
+    await submitAptitudeCorrect(s2, id2);
+    const refused = await s2.post(`/api/aimock/sessions/${id2}/coding/skip`).send({});
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.code).toBe("runner_available");
   });
 
   it("scores correct code at 100 and unsubmitted challenges at zero", async () => {

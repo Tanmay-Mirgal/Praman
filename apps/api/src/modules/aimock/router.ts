@@ -99,7 +99,7 @@ function sessionView(s: SessionDoc) {
     currentRound: roundOfState((s.state === "FAILED" || s.state === "INTERRUPTED" ? (s.failedFrom ?? s.resumeState ?? "CREATED") : s.state) as SessionState),
     rounds: {
       aptitude: { status: doneApt ? "done" : s.state === "APTITUDE_IN_PROGRESS" ? "in_progress" : s.state === "GENERATING_APTITUDE" ? "generating" : "pending", percent: apt?.result?.percent ?? null, deadlineAt: apt?.deadlineAt ?? null, questions: apt?.questionCount ?? lens.aptitudeQuestions, minutes: lens.aptitudeMinutes },
-      coding: { status: doneCod ? "done" : s.state === "CODING_IN_PROGRESS" ? "in_progress" : s.state === "GENERATING_CODING_TEST" ? "generating" : "pending", percent: cod?.result?.percent ?? null, deadlineAt: cod?.deadlineAt ?? null, challenges: lens.codingChallenges, minutes: lens.codingMinutes },
+      coding: { status: doneCod ? "done" : s.state === "CODING_IN_PROGRESS" ? "in_progress" : s.state === "GENERATING_CODING_TEST" ? "generating" : "pending", percent: cod?.result?.percent ?? null, skipped: Boolean(cod?.skippedAt), deadlineAt: cod?.deadlineAt ?? null, challenges: lens.codingChallenges, minutes: lens.codingMinutes },
       interview: { status: doneItv ? "done" : s.state === "INTERVIEW_IN_PROGRESS" ? "in_progress" : s.state === "INTERVIEW_LOBBY" ? "lobby" : "pending", minutes: lens.interviewMinutes, elapsedSec: itv?.elapsedSec ?? null, endReason: itv?.endReason ?? null },
     },
     next: NEXT[s.state as SessionState] ?? null,
@@ -336,6 +336,22 @@ aiMockRouter.post("/sessions/:id/coding/start", limit("gen", 6, 10 * 60_000), as
   const n = await transition(s, "APTITUDE_COMPLETED", "GENERATING_CODING_TEST", {});
   startCodingGeneration(n);
   res.status(202).json({ session: sessionView(n) });
+});
+
+// Round 2 can be skipped only when no code runner is available. With a working runner it stays a normal round.
+aiMockRouter.post("/sessions/:id/coding/skip", async (req, res) => {
+  const s = await load(req, req.params.id);
+  if (s.state === "CODING_COMPLETED" && s.rounds?.coding?.skippedAt) return res.json({ session: sessionView(s) }); // idempotent
+  requireState(s, "APTITUDE_COMPLETED");
+  const ex = await executorStatus();
+  if (ex.configured && ex.reachable) throw new AppError(409, "runner_available", "The code runner is available, so Round 2 cannot be skipped.");
+  const n = await transition(s, "APTITUDE_COMPLETED", "CODING_COMPLETED", {
+    "rounds.coding.skippedAt": new Date(),
+    "rounds.coding.finishedAt": new Date(),
+    "rounds.coding.skipReason": ex.configured ? "code_runner_unreachable" : "code_runner_not_configured",
+  });
+  await append(String(s.userId), "aimock.coding_skipped", { sessionId: String(s._id), reason: ex.configured ? "unreachable" : "not_configured" });
+  res.json({ session: sessionView(n) });
 });
 
 aiMockRouter.get("/sessions/:id/coding", async (req, res) => {

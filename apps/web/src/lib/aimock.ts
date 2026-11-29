@@ -56,7 +56,7 @@ export interface SessionView {
   currentRound: 1 | 2 | 3 | 4 | null;
   rounds: {
     aptitude: { status: string; percent: number | null; deadlineAt: string | null; questions: number; minutes: number };
-    coding: { status: string; percent: number | null; deadlineAt: string | null; challenges: number; minutes: number };
+    coding: { status: string; skipped?: boolean; percent: number | null; deadlineAt: string | null; challenges: number; minutes: number };
     interview: { status: string; minutes: number; elapsedSec: number | null; endReason: string | null };
   };
   next: { kind: string; label: string } | null;
