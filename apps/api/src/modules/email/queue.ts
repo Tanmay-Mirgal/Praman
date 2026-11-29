@@ -5,7 +5,8 @@ import { EmailBatch, EmailJob } from "../../db/models";
 
 export interface Recipient {
   studentId: Types.ObjectId;
-  applicationId: Types.ObjectId;
+  applicationId?: Types.ObjectId;
+  appealId?: Types.ObjectId;
   to: string;
 }
 
@@ -23,7 +24,7 @@ export async function enqueueBatch(p: { driveId: Types.ObjectId; createdBy: stri
     try {
       const res = await EmailJob.updateOne(
         { driveId: p.driveId, studentId: r.studentId, templateType: p.templateType },
-        { $setOnInsert: { batchId: batch._id, applicationId: r.applicationId, key, to: r.to, status: "queued", attempts: 0, availableAt: new Date() } },
+        { $setOnInsert: { batchId: batch._id, ...(r.applicationId ? { applicationId: r.applicationId } : {}), ...(r.appealId ? { appealId: r.appealId } : {}), key, to: r.to, status: "queued", attempts: 0, availableAt: new Date() } },
         { upsert: true },
       );
       if (res.upsertedCount) queued++;

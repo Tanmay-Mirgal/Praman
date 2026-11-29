@@ -3,9 +3,9 @@ import { afterAttempt, classifySmtpError, EMAIL_QUEUE } from "@praman/shared";
 import { config } from "../../config";
 import { runWithTenant } from "../../db/context";
 import { unscoped } from "../../db/tenantPlugin";
-import { Application, EmailBatch, EmailJob, Drive, User } from "../../db/models";
+import { Appeal, Application, EmailBatch, EmailJob, Drive, User } from "../../db/models";
 import { emailConfigured, getTransport, mailFrom } from "./mailer";
-import { renderShortlistEmail } from "./templates";
+import { APPEAL_TEMPLATE, renderAppealEmail, renderShortlistEmail } from "./templates";
 
 type JobDoc = InstanceType<typeof EmailJob>;
 const workerId = randomUUID().slice(0, 8);
@@ -38,13 +38,16 @@ async function processJob(job: JobDoc, now: Date): Promise<"sent" | "failed" | "
       await settle(job, { status: "failed", lastError: reason });
       return "failed" as const;
     };
-    const [batch, drive, app, student] = await Promise.all([EmailBatch.findById(job.batchId).lean(), Drive.findById(job.driveId).lean(), Application.findById(job.applicationId).lean(), User.findById(job.studentId).lean()]);
+    const isAppeal = job.templateType === APPEAL_TEMPLATE;
+    const [batch, drive, app, appeal, student] = await Promise.all([EmailBatch.findById(job.batchId).lean(), Drive.findById(job.driveId).lean(), isAppeal ? null : Application.findById(job.applicationId).lean(), isAppeal ? Appeal.findById(job.appealId).lean() : null, User.findById(job.studentId).lean()]);
     if (!batch || !drive) return fail("The shortlist this email belonged to no longer exists");
     if (!student || student.erasedAt) return fail("The student's record was erased");
-    if (!app || !["shortlisted", "interview_scheduled"].includes(app.stage)) return fail("The student is no longer shortlisted for this drive");
+    if (isAppeal ? !appeal || !["accepted", "rejected"].includes(appeal.status) : !app || !["shortlisted", "interview_scheduled"].includes(app.stage)) return fail(isAppeal ? "The appeal is no longer decided" : "The student is no longer shortlisted for this drive");
     if (!job.to) return fail("No email address on record");
     const officer = await User.findById(batch.createdBy).lean();
-    const mail = renderShortlistEmail({ company: drive.company, roleTitle: drive.roleTitle, studentName: student.name, officerName: officer?.name ?? "Placement Cell", note: batch.note ?? "", subject: batch.subject });
+    const mail = isAppeal
+      ? renderAppealEmail({ company: drive.company, roleTitle: drive.roleTitle, studentName: student.name, officerName: officer?.name ?? "Placement Cell", accepted: appeal!.status === "accepted", note: appeal!.decisionNote ?? "" })
+      : renderShortlistEmail({ company: drive.company, roleTitle: drive.roleTitle, studentName: student.name, officerName: officer?.name ?? "Placement Cell", note: batch.note ?? "", subject: batch.subject });
     const messageId = messageIdFor(job._id);
     try {
       await getTransport().sendMail({ from: mailFrom(), to: job.to, replyTo: officer?.email && !officer.email.endsWith("@erased.invalid") ? officer.email : undefined, subject: mail.subject, text: mail.text, html: mail.html, messageId });

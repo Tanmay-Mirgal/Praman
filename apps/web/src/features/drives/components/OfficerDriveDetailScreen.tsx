@@ -12,6 +12,7 @@ import { Loading } from "@/components/shared/Loader";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { fmtDay } from "@/components/wizard";
 import type { ApplicantRow } from "../schemas/types";
+import { AppealsPanel } from "@/features/appeals/components/AppealsPanel";
 import { ApplicantsBoard } from "./ApplicantsBoard";
 import { DeliveryPanel } from "./DeliveryPanel";
 
@@ -106,6 +107,7 @@ export function OfficerDriveDetailScreen() {
       </Card>
 
       <ApplicantsBoard driveId={id} applications={applications} onReject={(appId) => reject.mutate(appId)} onCancelInterview={(slotId) => cancel.mutate(slotId)} />
+      <AppealsPanel driveId={id} />
       <DeliveryPanel driveId={id} />
 
       <Card>

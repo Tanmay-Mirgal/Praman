@@ -1,6 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { AppealState } from "@/features/appeals/components/AppealState";
 import { TierBadge } from "@/features/skills/components/TierBadge";
 import { fmtDay } from "@/components/wizard";
 import { BUCKET_LABEL, type StudentDriveRow } from "../schemas/types";
@@ -8,7 +9,7 @@ import { BUCKET_LABEL, type StudentDriveRow } from "../schemas/types";
 const STAGE: Record<string, string> = { applied: "Applied. Waiting for the officer's shortlist", shortlisted: "Shortlisted", interview_scheduled: "Interview scheduled", rejected: "Not selected", withdrawn: "Withdrawn" };
 
 /** One drive: what it needs, how you match, and the one thing you can do next. */
-export function DriveCard({ d, applying, onApply, onQualify }: { d: StudentDriveRow; applying: boolean; onApply: () => void; onQualify: () => void }) {
+export function DriveCard({ d, applying, onApply, onQualify, onAppeal }: { d: StudentDriveRow; applying: boolean; onApply: () => void; onQualify: () => void; onAppeal: () => void }) {
   const open = d.open;
   return (
     <Card>
@@ -39,6 +40,7 @@ export function DriveCard({ d, applying, onApply, onQualify }: { d: StudentDrive
           </div>
         )}
         {d.match.academics !== "met" && <p className="text-muted-foreground">{d.match.reasons.find((r) => /Academic/.test(r)) ?? ""}</p>}
+        {!d.application && <AppealState appeal={d.appeal} appealable={d.appealable} onAppeal={onAppeal} />}
         <div className="flex flex-wrap items-center gap-3">
           {d.application ? (
             <Badge variant="progress">{STAGE[d.application.stage] ?? d.application.stage}</Badge>

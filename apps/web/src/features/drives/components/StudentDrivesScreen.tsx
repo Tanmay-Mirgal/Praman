@@ -9,6 +9,7 @@ import { useStudentDrives } from "../hooks/useStudentDrives";
 import type { DriveTabId, StudentDriveRow } from "../schemas/types";
 import { DriveCard } from "./DriveCard";
 import { DriveFilters } from "./DriveFilters";
+import { AppealDialog } from "@/features/appeals/components/AppealDialog";
 import { QualifierDialog } from "./QualifierDialog";
 
 const TABS: Array<[DriveTabId, string, string]> = [
@@ -21,6 +22,7 @@ export function StudentDrivesScreen() {
   const d = useStudentDrives();
   const qc = useQueryClient();
   const [qualify, setQualify] = useState<StudentDriveRow | null>(null);
+  const [appeal, setAppeal] = useState<StudentDriveRow | null>(null);
   return (
     <div className="space-y-5">
       <PageHeader title="Placement drives" hint="Drives sorted by how ready you are. Practice results never decide eligibility." />
@@ -36,9 +38,10 @@ export function StudentDrivesScreen() {
       {!d.isLoading && d.byTab[d.tab].length === 0 && <EmptyState title={TABS.find((t) => t[0] === d.tab)![2]} action={d.tab !== "all" ? { label: "Open Skills", href: "/student/skills" } : undefined} />}
       <div className="space-y-3">
         {d.byTab[d.tab].map((row) => (
-          <DriveCard key={row.id} d={row} applying={d.applying === row.id} onApply={() => d.apply(row.id)} onQualify={() => setQualify(row)} />
+          <DriveCard key={row.id} d={row} applying={d.applying === row.id} onApply={() => d.apply(row.id)} onQualify={() => setQualify(row)} onAppeal={() => setAppeal(row)} />
         ))}
       </div>
+      <AppealDialog driveId={appeal?.id ?? ""} company={appeal?.company ?? ""} rules={appeal ? appeal.appealable : null} onClose={() => setAppeal(null)} />
       <QualifierDialog drive={qualify} onClose={() => setQualify(null)} onUnlocked={() => void qc.invalidateQueries({ queryKey: ["student-drives"] })} />
     </div>
   );

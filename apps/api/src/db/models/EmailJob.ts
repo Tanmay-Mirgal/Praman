@@ -8,6 +8,7 @@ const schema = new Schema(
     driveId: { type: Schema.Types.ObjectId, ref: "Drive", required: true },
     studentId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     applicationId: { type: Schema.Types.ObjectId, ref: "Application" },
+    appealId: { type: Schema.Types.ObjectId, ref: "Appeal" }, // set for appeal decision notices
     templateType: { type: String, required: true },
     key: { type: String, required: true }, // human-readable idempotency key (the unique index below enforces it)
     to: { type: String, default: "" },

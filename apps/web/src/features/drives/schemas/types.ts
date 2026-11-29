@@ -1,5 +1,6 @@
 import type { StudentDrive } from "@/lib/api";
 import type { Tier } from "@/features/skills/schemas/types";
+import type { Appealable, DriveAppeal } from "@/features/appeals/schemas/types";
 
 export type DriveTabId = "ready" | "almost" | "all";
 export type Bucket = "auto_shortlisted" | "borderline" | "below_threshold";
@@ -26,6 +27,8 @@ export type StudentDriveRow = StudentDrive & {
   match: MatchView;
   tab: DriveTabId;
   qualifier: { skills: string[]; minutes: number; questions: number } | null;
+  appeal: DriveAppeal | null;
+  appealable: Appealable[];
 };
 
 // ---- officer side

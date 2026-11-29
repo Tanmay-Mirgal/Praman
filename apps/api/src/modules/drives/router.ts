@@ -3,8 +3,11 @@ import { z } from "zod";
 import { Types } from "mongoose";
 import {
   canonicalLabel,
+  appealableRules,
+  canAppeal,
   compareMatches,
   driveInputSchema,
+  driveTab,
   EMAIL_QUEUE,
   evaluateEligibility,
   freeSlots,
@@ -16,14 +19,14 @@ import {
   SKILL_CATALOG,
   type EligibilityResult,
 } from "@praman/shared";
-import { AiMockReport, AiMockSession, Application, Decision, Drive, EmailJob, InterviewSlot, User } from "../../db/models";
+import { AiMockReport, AiMockSession, Appeal, Application, Decision, Drive, EmailJob, InterviewSlot, User } from "../../db/models";
 import { requireAuth } from "../../middleware/auth";
 import { requireRole } from "../../middleware/rbac";
 import { AppError, notFound, parseObjectId } from "../../util/errors";
 import { generateJson } from "../../ai/nvidia";
 import { jdPrompt } from "../../ai/prompts";
 import { append } from "../audit/audit";
-import { loadStudentContext, matchFor } from "./matching";
+import { loadStudentContext, matchFor, matchInputFrom } from "./matching";
 import { assertEmailConfigured, emailConfigured, mailFrom } from "../email/mailer";
 import { enqueueBatch, type Recipient } from "../email/queue";
 import { cleanSubject, defaultShortlistSubject, renderShortlistEmail, SHORTLIST_TEMPLATE } from "../email/templates";
@@ -53,7 +56,7 @@ const driveCard = (d: DriveDoc) => ({
   availability: d.availability,
 });
 
-async function evaluateFor(userId: Types.ObjectId, drives: DriveDoc[]) {
+export async function evaluateFor(userId: Types.ObjectId, drives: DriveDoc[]) {
   const ctx = await loadStudentContext(userId);
   const held = ctx.views.map((s) => ({ name: s.name, status: s.status }));
   return drives.map((d) => ({
@@ -86,23 +89,29 @@ const qualifierView = (skills: string[] | null) => (skills ? { skills, minutes: 
 drivesRouter.get("/me/drives", requireRole("student"), async (req, res) => {
   const uid = new Types.ObjectId(req.user!.id);
   const all = await Drive.find({ status: "published" }).sort({ deadline: 1, date: 1 });
-  const [evals, apps, slots] = await Promise.all([
+  const [evals, apps, slots, appeals] = await Promise.all([
     evaluateFor(uid, all),
     Application.find({ userId: uid }).lean(),
     InterviewSlot.find({ userId: uid, status: "confirmed" }).sort({ start: 1 }).lean(),
+    Appeal.find({ studentId: uid, active: true }).lean(),
   ]);
   const now = Date.now();
   res.json({
-    drives: evals.map(({ drive, result, dm }) => {
+    drives: evals.map(({ drive, result, dm, ctx }) => {
       const app = apps.find((a) => String(a.driveId) === String(drive._id));
+      const appeal = appeals.find((a) => String(a.driveId) === String(drive._id));
       const dl = deadlineOf(drive);
+      // An accepted appeal waives the academic rules for this drive, so it is judged on skills alone.
+      const waived = appeal?.status === "accepted" ? driveTab({ ...matchInputFrom(ctx, drive), academics: "met" }) : null;
       return {
         ...driveCard(drive),
         open: !dl || dl.getTime() >= now,
         eligibility: result,
         match: matchView(dm),
-        tab: dm.tab,
-        qualifier: qualifierView(dm.qualifier),
+        tab: waived?.tab ?? dm.tab,
+        qualifier: qualifierView(waived ? waived.qualifier : dm.qualifier),
+        appeal: appeal ? { id: String(appeal._id), status: appeal.status, ruleId: appeal.ruleId, decisionNote: appeal.decisionNote ?? null } : null,
+        appealable: !appeal && !app && canAppeal({ status: drive.status, deadline: dl }, new Date()) ? appealableRules(result) : [],
         application: app ? { id: app._id, stage: app.stage } : null,
         interviews: slots.filter((s) => String(s.driveId) === String(drive._id)).map((s) => ({ id: s._id, start: s.start, end: s.end, interviewer: s.interviewer })),
       };
@@ -119,13 +128,16 @@ drivesRouter.post("/me/applications", requireRole("student"), async (req, res) =
   if (dl && dl.getTime() < Date.now()) throw new AppError(409, "deadline_passed", "The application deadline for this drive has passed");
   if (await Application.findOne({ userId: uid, driveId: drive._id })) throw new AppError(409, "already_applied", "You already applied to this drive");
 
-  const [{ result, dm }] = await evaluateFor(uid, [drive]);
+  const [{ result, dm, ctx }] = await evaluateFor(uid, [drive]);
   // Academic rules decide eligibility. Skills no longer block outright: the weighted match decides whether the drive is open.
   const academicFails = result.reasons.filter((r) => r.ruleId !== "required_skills" && r.status === "not_met");
-  if (academicFails.length) {
+  // An officer's accepted appeal waives the academic rules for this one drive. It never waives the skill requirement.
+  const exception = academicFails.length ? await Appeal.findOne({ driveId: drive._id, studentId: uid, status: "accepted" }).lean() : null;
+  if (academicFails.length && !exception) {
     throw new AppError(403, "not_eligible", `You do not meet this drive's requirements. ${academicFails.map((r) => r.message.replace(/^Not met: /, "")).join(" ")}`);
   }
-  if (dm.tab !== "ready") {
+  const tab = exception ? driveTab({ ...matchInputFrom(ctx, drive), academics: "met" }).tab : dm.tab;
+  if (tab !== "ready") {
     const gap = dm.match.unverifiedMustHaves.length ? ` Skills to prove: ${dm.match.unverifiedMustHaves.join(", ")}.` : "";
     throw new AppError(403, "not_ready", `This drive is not open to you yet.${gap}${dm.qualifier ? " You can unlock it with a 10-minute qualifier." : ""}`, { missingMustHaves: dm.match.missingMustHaves, unverifiedMustHaves: dm.match.unverifiedMustHaves, qualifier: dm.qualifier });
   }
@@ -136,6 +148,7 @@ drivesRouter.post("/me/applications", requireRole("student"), async (req, res) =
     criteria: { minCgpa: drive.minCgpa ?? null, maxBacklogs: drive.maxBacklogs ?? null, required: drive.requiredSkills, preferred: drive.preferredSkills },
     skills: [...result.required, ...result.preferred],
     match: { score: dm.match.score, bucket: dm.match.bucket, mustHave: dm.match.mustHave, goodToHave: dm.match.goodToHave },
+    ...(exception ? { exception: { appealId: String(exception._id), ruleId: exception.ruleId } } : {}),
   };
   const decision = await Decision.create({
     userId: uid,
@@ -145,6 +158,7 @@ drivesRouter.post("/me/applications", requireRole("student"), async (req, res) =
     eligible: true,
     verdict: result.verdict,
     reasons: result.reasons,
+    ...(exception ? { overrideReason: `appeal:${exception._id}` } : {}),
   });
   const app = await Application.create({
     userId: uid,
@@ -155,7 +169,7 @@ drivesRouter.post("/me/applications", requireRole("student"), async (req, res) =
     match: { score: dm.match.score, bucket: dm.match.bucket, at: new Date() },
     decisionId: decision._id,
   });
-  await append(req.user!.id, "application.created", { applicationId: String(app._id), driveId: String(drive._id), verdict: result.verdict });
+  await append(req.user!.id, "application.created", { applicationId: String(app._id), driveId: String(drive._id), verdict: result.verdict, ...(exception ? { exceptionAppealId: String(exception._id) } : {}) });
   res.status(201).json({ application: { id: app._id, stage: app.stage } });
 });
 
@@ -317,7 +331,7 @@ async function driveApplicants(drive: DriveDoc) {
 
 const BUCKET_RANK = { auto_shortlisted: 0, borderline: 1, below_threshold: 2 } as const;
 /** A usable address, or null (erased students and placeholder addresses have none). */
-const emailOf = (u: { email?: string | null; collegeEmail?: string | null; erasedAt?: Date | null } | undefined): string | null => {
+export const emailOf = (u: { email?: string | null; collegeEmail?: string | null; erasedAt?: Date | null } | undefined): string | null => {
   if (!u || u.erasedAt) return null;
   const ok = (e?: string | null) => (e && !e.endsWith("@erased.invalid") ? e : null);
   return ok(u.collegeEmail) ?? ok(u.email);

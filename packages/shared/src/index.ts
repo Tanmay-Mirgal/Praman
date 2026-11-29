@@ -13,6 +13,7 @@ export * from "./verdict";
 export * from "./interviewMachine";
 export * from "./voices";
 export * from "./reportView";
+export * from "./appeals";
 export * from "./signoff";
 export * from "./skillExpiry";
 export * from "./skillTiers";
