@@ -176,6 +176,21 @@ describe("Round 1: batched generation", () => {
     expect(await generation(s, id)).toMatchObject({ status: "ready", loaded: 20 });
   });
 
+  it("carries on a first batch that a restart cut short, instead of failing the attempt", async () => {
+    const s = await newStudent(app, tenantA, "Cut Cai");
+    const id = await begin(s);
+    await inProgress(s, id);
+    await finished(s, id);
+    await waitForJobs();
+    await inTenant(async () => {
+      await AiMockQuestion.deleteMany({ sessionId: id });
+      await AiMockSession.updateOne({ _id: id }, { $set: { state: "GENERATING_APTITUDE" }, $unset: { "rounds.aptitude.generation": "" } });
+    });
+    await s.get(`/api/aimock/sessions/${id}`);
+    await inProgress(s, id);
+    expect((await view(s, id)).questions.length).toBeGreaterThanOrEqual(3);
+  });
+
   it("restarts stranded batch generation after a restart-style reload", async () => {
     const s = await newStudent(app, tenantA, "Restart Rue");
     const id = await begin(s);

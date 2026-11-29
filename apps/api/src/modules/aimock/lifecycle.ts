@@ -54,6 +54,9 @@ export function startAptitudeAnalysis(s: SessionDoc): void {
 
 const GRACE_MS = 3000;
 const DISCONNECT_GRACE_MS = 3 * 60_000;
+/** Generation that a restart cut short is carried on if it was started recently; an older one is failed so Retry shows it. */
+const RESTART_RESUME_MS = 15 * 60_000;
+const recent = (s: SessionDoc) => Date.now() - new Date((s as { updatedAt?: Date }).updatedAt ?? 0).getTime() < RESTART_RESUME_MS;
 
 /**
  * Applies time-based rules the moment a session is touched (and from the sweeper): expiry, the aptitude and coding
@@ -80,6 +83,10 @@ export async function settleSession(s: SessionDoc): Promise<SessionDoc> {
       return s;
     }
     if (s.state === "GENERATING_APTITUDE" && !jobRunning(`gen-apt:${id}`)) {
+      if (recent(s)) {
+        startAptitudeGeneration(s); // an API restart (a deploy, or a dev reload) killed the job: start it again, the student should not have to
+        return s;
+      }
       return await transition(s, "GENERATING_APTITUDE", "FAILED", { failedFrom: "GENERATING_APTITUDE", error: "Generation was interrupted. Please retry." });
     }
     if (s.state === "CODING_IN_PROGRESS" && s.rounds?.coding?.generation?.status === "generating" && !jobRunning(`gen-code:${id}`)) {
@@ -87,6 +94,10 @@ export async function settleSession(s: SessionDoc): Promise<SessionDoc> {
       return s;
     }
     if (s.state === "GENERATING_CODING_TEST" && !jobRunning(`gen-code:${id}`)) {
+      if (recent(s)) {
+        startCodingGeneration(s);
+        return s;
+      }
       return await transition(s, "GENERATING_CODING_TEST", "FAILED", { failedFrom: "GENERATING_CODING_TEST", error: "Generation was interrupted. Please retry." });
     }
     if (s.state === "EVALUATING") ensureEvaluationJob(id, tenantIdOf(s));

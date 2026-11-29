@@ -107,6 +107,34 @@ describe("Round 2: a runner that answers but cannot run code", () => {
   });
 });
 
+describe("Round 2: generation stranded by an API restart", () => {
+  async function stranded(name: string, age: "fresh" | "old") {
+    const s = await h.student(name);
+    const id = await startCoding(s, { length: "short" });
+    await h.waitState(s, id, "CODING_IN_PROGRESS");
+    await generated(s, id);
+    await waitForJobs();
+    await h.inTenant(async () => {
+      await AiMockChallenge.deleteMany({ sessionId: id });
+      await AiMockSession.updateOne({ _id: id }, { $set: { state: "GENERATING_CODING_TEST" }, $unset: { "rounds.coding.generation": "" } });
+      if (age === "old") await AiMockSession.updateOne({ _id: id }, { $set: { updatedAt: new Date(Date.now() - 3600_000) } }, { timestamps: false });
+    });
+    return { s, id };
+  }
+  it("is carried on after a restart instead of failing the student's attempt", async () => {
+    const { s, id } = await stranded("Restart Ria", "fresh");
+    await s.get(`/api/aimock/sessions/${id}`); // touching the session applies the lifecycle rules
+    await h.waitState(s, id, "CODING_IN_PROGRESS");
+    expect((await coding(s, id)).challenges).toHaveLength(1);
+  });
+  it("still fails an attempt that has been stranded for a long time", async () => {
+    const { s, id } = await stranded("Stale Sam", "old");
+    const sess = (await s.get(`/api/aimock/sessions/${id}`)).body.session;
+    expect(sess).toMatchObject({ state: "FAILED", failedFrom: "GENERATING_CODING_TEST" });
+    expect(sess.error).toContain("interrupted");
+  });
+});
+
 describe("Round 2: retry after a crash", () => {
   it("a retry after a failure that left challenge 1 stored still opens the round", async () => {
     const s = await h.student("Retry Ren");
