@@ -16,6 +16,7 @@ import {
   topicsBy,
   validateAptitudeQuestion,
   type GeneratedQuestion,
+  generatedChallengeSchema,
 } from "./aimock";
 
 const q = (over: Partial<GeneratedQuestion> = {}): GeneratedQuestion => ({
@@ -192,5 +193,42 @@ describe("model-written text is trimmed, not rejected", () => {
   });
   it("still rejects structurally wrong output", () => {
     expect(() => interviewEvaluationSchema.parse({ categories: [{ category: "nonsense", score: 5, summary: "x", evidence: [] }] })).toThrow();
+  });
+});
+
+describe("generated coding challenge: a model that writes too many list items is trimmed, not rejected", () => {
+  const base = {
+    title: "Pair sum",
+    statement: "Given a list of integers and a target, print the indices of two numbers that add up to the target.",
+    inputSpec: "First line n, then n integers, then the target.",
+    outputSpec: "Two indices separated by a space.",
+    constraints: ["1 <= n <= 1000"],
+    samples: [{ input: "4\n2 7 11 15\n9\n", output: "0 1\n", explanation: "2 + 7 = 9" }],
+    publicTests: [{ input: "4\n2 7 11 15\n9\n", expected: "0 1" }, { input: "3\n3 2 4\n6\n", expected: "1 2" }],
+    hiddenTests: Array.from({ length: 4 }, (_, i) => ({ input: `${i}\n`, expected: `${i}` })),
+    referenceSolution: "import sys\nprint(sys.stdin.read())",
+    expectedTimeComplexity: "O(n)",
+    expectedSpaceComplexity: "O(n)",
+    topic: "Hashing",
+  };
+  it("keeps the first hints, skill tags, constraints, samples and tests up to the limit", () => {
+    const r = generatedChallengeSchema.parse({
+      ...base,
+      hints: ["a", "b", "c", "d", "e"],
+      skillTags: Array.from({ length: 9 }, (_, i) => `t${i}`),
+      constraints: Array.from({ length: 14 }, (_, i) => `c${i}`),
+      samples: Array.from({ length: 5 }, () => base.samples[0]),
+      publicTests: Array.from({ length: 9 }, () => base.publicTests[0]),
+      hiddenTests: Array.from({ length: 22 }, (_, i) => ({ input: `${i}\n`, expected: `${i}` })),
+    });
+    expect(r.hints).toEqual(["a", "b", "c"]);
+    expect(r.skillTags).toHaveLength(6);
+    expect(r.constraints).toHaveLength(10);
+    expect(r.samples).toHaveLength(3);
+    expect(r.publicTests).toHaveLength(6);
+    expect(r.hiddenTests).toHaveLength(16);
+  });
+  it("still rejects a challenge with too few tests", () => {
+    expect(generatedChallengeSchema.safeParse({ ...base, hiddenTests: base.hiddenTests.slice(0, 1) }).success).toBe(false);
   });
 });

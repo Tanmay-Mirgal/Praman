@@ -371,26 +371,30 @@ export const topicsBy = (by: Record<string, TopicStat>, kind: "strong" | "weak",
 const testCaseSchema = z.object({ input: z.string().max(4000), expected: z.string().max(4000) });
 export type CodingTestCase = z.infer<typeof testCaseSchema>;
 
+/** A model that writes more list items than allowed should have the extras dropped, not the whole challenge thrown away. */
+const upTo = <T extends z.ZodTypeAny>(item: T, min: number, max: number) =>
+  z.preprocess((v) => (Array.isArray(v) ? v.slice(0, max) : v), z.array(item).min(min).max(max));
+
 export const generatedChallengeSchema = z.object({
   title: z.string().min(3).max(120),
   statement: z.string().min(40).max(5000),
   inputSpec: z.string().min(5).max(1200),
   outputSpec: z.string().min(5).max(1200),
-  constraints: z.array(z.string().max(300)).min(1).max(10),
-  samples: z.array(z.object({ input: z.string().max(2000), output: z.string().max(2000), explanation: z.string().max(600).default("") })).min(1).max(3),
+  constraints: upTo(z.string().max(300), 1, 10),
+  samples: upTo(z.object({ input: z.string().max(2000), output: z.string().max(2000), explanation: z.string().max(600).default("") }), 1, 3),
   /** Each test is a complete stdin and the exact stdout a correct program prints. */
-  publicTests: z.array(testCaseSchema).min(2).max(6),
-  hiddenTests: z.array(testCaseSchema).min(4).max(16),
+  publicTests: upTo(testCaseSchema, 2, 6),
+  hiddenTests: upTo(testCaseSchema, 4, 16),
   /** The reference is Python 3 reading stdin and printing stdout. It is only ever run inside the sandbox. */
   referenceSolution: z.string().min(10).max(8000),
   /** How the AI wrote the tests: true means expected values should be re-derived from the reference, not trusted. */
   expectedTimeComplexity: z.string().min(2).max(80),
   expectedSpaceComplexity: z.string().min(2).max(80),
   topic: z.string().min(2).max(80),
-  skillTags: z.array(z.string().max(40)).max(6).default([]),
+  skillTags: upTo(z.string().max(40), 0, 6).default([]),
   challengeType: z.string().max(60).default("Data structures and algorithms"),
   rubricNotes: z.string().max(800).default(""),
-  hints: z.array(z.string().max(300)).max(3).default([]),
+  hints: upTo(z.string().max(300), 0, 3).default([]),
 });
 export type GeneratedChallenge = z.infer<typeof generatedChallengeSchema>;
 
