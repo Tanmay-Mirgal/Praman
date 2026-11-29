@@ -12,6 +12,8 @@ import { AppError } from "../../util/errors";
 
 export type LlmTask = "aptitude" | "aptitude_verify" | "coding_gen" | "coding_eval" | "interview_turn" | "interview_eval" | "analysis" | "resume" | "recommend";
 
+export type StructuredMode = "json_schema" | "nvext" | "prompt";
+
 export interface LlmRequest {
   system: string;
   user?: string;
@@ -21,6 +23,10 @@ export interface LlmRequest {
   maxTokens?: number;
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** Ask the provider to enforce this JSON Schema. The reply is still zod-validated by the caller. */
+  jsonSchema?: { name: string; schema: Record<string, unknown> };
+  /** Set by llmJson: how the schema is sent. The live driver turns it into response_format or nvext. */
+  structured?: StructuredMode;
 }
 
 export interface LlmDriver {
@@ -50,6 +56,8 @@ function body(req: LlmRequest, stream: boolean) {
     max_tokens: req.maxTokens ?? 2048,
     messages,
     stream,
+    ...(req.jsonSchema && req.structured === "json_schema" ? { response_format: { type: "json_schema", json_schema: { name: req.jsonSchema.name, schema: req.jsonSchema.schema } } } : {}),
+    ...(req.jsonSchema && req.structured === "nvext" ? { nvext: { guided_json: req.jsonSchema.schema } } : {}),
     // Reasoning-capable NIM models accept this to skip hidden thinking; models that do not simply ignore it.
     chat_template_kwargs: { enable_thinking: false },
   } as never;
@@ -154,8 +162,34 @@ export function escapeControlCharsInStrings(json: string): string {
   return out;
 }
 
+// The hosted model may or may not support schema enforcement. Try the strongest mode first, step down when the provider
+// rejects it, and remember the answer for this process so later calls do not repeat the failed attempt.
+let structured: StructuredMode = "json_schema";
+export const structuredMode = (): StructuredMode => structured;
+export const resetStructuredMode = (): void => {
+  structured = "json_schema";
+};
+const looksLikeSchemaRejection = (e: unknown): boolean => /response_format|json_schema|guided_json|nvext|schema/i.test(e instanceof Error ? e.message : String(e));
+
+/** Runs fn, retrying after baseMs * 2^attempt on any error; the last error is thrown after `retries` retries. */
+export async function retryWithBackoff<T>(
+  fn: (attempt: number) => Promise<T>,
+  opts: { retries: number; baseMs: number; sleep?: (ms: number) => Promise<void> },
+): Promise<T> {
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn(attempt);
+    } catch (e) {
+      if (attempt >= opts.retries) throw e;
+      await sleep(opts.baseMs * 2 ** attempt);
+    }
+  }
+}
+
 export interface LlmJsonResult<T> {
   data: T;
+  structured: StructuredMode;
   model: string;
   promptHash: string;
   attempts: number;
@@ -167,18 +201,30 @@ export async function llmJson<T>(task: LlmTask, req: LlmRequest, schema: ZodType
   const model = req.model ?? modelFor(task);
   const hash = sha256(`${req.system}\n---\n${req.user ?? ""}`);
   let lastError = "unknown";
+  let mode: StructuredMode = "prompt";
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      const raw = await driver.complete({
-        ...req,
-        model,
-        messages: attempt === 1 ? req.messages : [...(req.messages ?? []), { role: "assistant", content: "(previous answer was rejected)" }],
-        user: attempt === 1 ? req.user : `${req.user ?? ""}\n\nYour previous reply was rejected: ${lastError.slice(0, 400)}. Reply again with ONLY valid JSON matching the schema.`,
-      });
+      let raw = "";
+      for (;;) {
+        mode = req.jsonSchema ? structured : "prompt";
+        try {
+          raw = await driver.complete({
+            ...req,
+            model,
+            structured: mode,
+            messages: attempt === 1 ? req.messages : [...(req.messages ?? []), { role: "assistant", content: "(previous answer was rejected)" }],
+            user: attempt === 1 ? req.user : `${req.user ?? ""}\n\nYour previous reply was rejected: ${lastError.slice(0, 400)}. Reply again with ONLY valid JSON matching the schema.`,
+          });
+          break;
+        } catch (e) {
+          if (mode === "prompt" || !looksLikeSchemaRejection(e)) throw e;
+          structured = mode === "json_schema" ? "nvext" : "prompt";
+        }
+      }
       const parsed = schema.safeParse(extractJson(raw));
       if (parsed.success) {
         console.log(`[aimock-ai] task=${task} model=${model} prompt=${hash.slice(0, 10)} attempts=${attempt}`);
-        return { data: parsed.data, model, promptHash: hash, attempts: attempt };
+        return { data: parsed.data, structured: mode, model, promptHash: hash, attempts: attempt };
       }
       lastError = parsed.error.issues.slice(0, 4).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
     } catch (e) {
