@@ -42,6 +42,35 @@ function create() {
         clientSecret: config.githubClientSecret,
         // Public profile is enough. user:email lets us match a registered student by a verified address.
         scope: ["read:user", "user:email"],
+        // Better Auth refuses a GitHub login that has no readable email ("email_not_found"). That happens for GitHub Apps without the
+        // "Email addresses: read" permission and for users with a private email. Praman does its own email matching in the bridge,
+        // so here we only need a stable identity: fall back to GitHub's no-reply address instead of failing.
+        getUserInfo: async (tokens: { accessToken?: string }) => {
+          if (!tokens.accessToken) return null;
+          const headers = { Authorization: `Bearer ${tokens.accessToken}`, Accept: "application/vnd.github+json", "User-Agent": "praman" };
+          const res = await fetch("https://api.github.com/user", { headers, signal: AbortSignal.timeout(10_000) });
+          if (!res.ok) return null;
+          const profile = (await res.json()) as { id: number; login: string; name?: string | null; email?: string | null; avatar_url?: string };
+          let email = profile.email ?? "";
+          let verified = Boolean(email);
+          if (!email) {
+            try {
+              const er = await fetch("https://api.github.com/user/emails", { headers, signal: AbortSignal.timeout(10_000) });
+              if (er.ok) {
+                const list = (await er.json()) as Array<{ email: string; primary: boolean; verified: boolean }>;
+                const pick = list.find((e) => e.primary && e.verified) ?? list.find((e) => e.verified);
+                if (pick) {
+                  email = pick.email;
+                  verified = true;
+                }
+              }
+            } catch {
+              /* no email permission: fall through to the no-reply address */
+            }
+          }
+          if (!email) email = `${profile.id}+${profile.login}@users.noreply.github.com`;
+          return { user: { id: String(profile.id), name: profile.name || profile.login, email, image: profile.avatar_url, emailVerified: verified }, data: profile } as never;
+        },
       },
     },
   });
