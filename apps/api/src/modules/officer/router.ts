@@ -8,9 +8,9 @@ import { notFound, parseObjectId } from "../../util/errors";
 import { append } from "../audit/audit";
 import { confirmSkill } from "./confirm";
 import { buildProfileView } from "../profile/router";
-import { publishedDemand } from "../roadmap/router";
+import { publishedDemand } from "../cohort/service";
+import { loadStudentContexts } from "../drives/matching";
 import { sameSkill } from "@praman/shared";
-import { assessmentsFor, skillViews } from "../profile/service";
 
 export const officerRouter = Router();
 officerRouter.use(requireAuth, requireRole("officer"));
@@ -83,13 +83,11 @@ officerRouter.get("/dashboard", async (_req, res) => {
  */
 officerRouter.get("/readiness", async (_req, res) => {
   const [demand, studentRows] = await Promise.all([publishedDemand(), students().lean()]);
-  const profiles = await Profile.find({ userId: { $in: studentRows.map((s) => s._id) } });
-  const byUser = new Map(profiles.map((p) => [String(p.userId), p]));
+  const ctxs = await loadStudentContexts(studentRows.map((s) => s._id), { createMissing: false });
   const wanted = demand.skills.slice(0, 12);
   const rows = wanted.map((d) => ({ skill: d.skill, drives: d.drives, verified: 0, evidence: 0, self: 0, missing: 0, unproven: [] as Array<{ id: string; name: string; state: "missing" | "self_declared" }> }));
   for (const s of studentRows) {
-    const profile = byUser.get(String(s._id));
-    const views = profile ? skillViews(profile, await assessmentsFor(s._id)) : [];
+    const views = ctxs.get(String(s._id))?.views ?? [];
     for (const r of rows) {
       const v = views.find((x) => sameSkill(x.name, r.skill));
       if (v?.status === "verified") r.verified++;

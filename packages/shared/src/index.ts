@@ -14,6 +14,8 @@ export * from "./interviewMachine";
 export * from "./voices";
 export * from "./reportView";
 export * from "./appeals";
+export * from "./cohort";
+export * from "./demand";
 export * from "./companyFit";
 export * from "./signoff";
 export * from "./skillExpiry";

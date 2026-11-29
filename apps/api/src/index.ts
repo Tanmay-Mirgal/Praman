@@ -4,6 +4,7 @@ import { connectDb } from "./db/connect";
 import { attachInterviewSocket } from "./modules/aimock/ws";
 import { startSweeper } from "./modules/aimock/lifecycle";
 import { startEmailWorker } from "./modules/email/worker";
+import { startDemandSnapshots } from "./modules/cohort/service";
 
 async function main() {
   await connectDb();
@@ -12,6 +13,7 @@ async function main() {
   });
   attachInterviewSocket(server); // real-time interview room (WebSocket)
   startSweeper();
+  startDemandSnapshots(); // weekly demand history for the officer's industry-demand view
   startEmailWorker(); // persistent email queue: claims due jobs, retries, recovers stale locks
 }
 

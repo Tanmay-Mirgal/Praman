@@ -14,11 +14,12 @@ export interface StudentContext {
 }
 
 /** Contexts for many students with a fixed number of queries (not a handful per student). */
-export async function loadStudentContexts(userIds: Array<string | Types.ObjectId>): Promise<Map<string, StudentContext>> {
+export async function loadStudentContexts(userIds: Array<string | Types.ObjectId>, opts: { createMissing?: boolean } = {}): Promise<Map<string, StudentContext>> {
   const ids = [...new Set(userIds.map(String))].map((u) => new Types.ObjectId(u));
   const [users, profiles] = await Promise.all([User.find({ _id: { $in: ids } }).lean(), Profile.find({ userId: { $in: ids } })]);
   const profileOf = new Map(profiles.map((p) => [String(p.userId), p]));
-  for (const id of ids) if (!profileOf.has(String(id))) profileOf.set(String(id), await ensureProfile(id)); // a student who never opened their profile
+  // A student who never opened their profile: created on first use, or (for read-only views) treated as an empty profile without writing one.
+  for (const id of ids) if (!profileOf.has(String(id))) profileOf.set(String(id), opts.createMissing === false ? new Profile({ userId: id }) : await ensureProfile(id));
   const assessments = await assessmentsForMany(ids);
   const tierInputs = await tierInputsForMany(ids.map((id) => ({ userId: id, profile: profileOf.get(String(id))!, assessments: assessments.get(String(id)) ?? [] })));
   const userOf = new Map(users.map((u) => [String(u._id), u]));

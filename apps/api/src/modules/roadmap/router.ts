@@ -14,7 +14,7 @@ import {
   type EvidenceState,
   type RoadmapContext,
 } from "@praman/shared";
-import { AiMockReport, AiMockSession, Drive, Roadmap, User } from "../../db/models";
+import { AiMockReport, AiMockSession, Roadmap, User } from "../../db/models";
 import { requireAuth } from "../../middleware/auth";
 import { requireRole } from "../../middleware/rbac";
 import { AppError, notFound } from "../../util/errors";
@@ -24,22 +24,8 @@ import { resourcesPrompt, roadmapPrompt } from "../../ai/prompts";
 import { append } from "../audit/audit";
 import { assessmentsFor, ensureProfile, skillViews } from "../profile/service";
 
-/** Published drives' demand for skills: the sample the numbers come from is always reported with them. */
-export async function publishedDemand(): Promise<{ total: number; skills: Array<{ skill: string; drives: number; sample: string[] }> }> {
-  const drives = await Drive.find({ status: "published" }).lean();
-  const map = new Map<string, { skill: string; drives: number; sample: string[] }>();
-  for (const d of drives) {
-    const wanted = new Set([...d.requiredSkills, ...d.preferredSkills].map(normSkill));
-    for (const w of wanted) {
-      const label = [...d.requiredSkills, ...d.preferredSkills].find((s) => normSkill(s) === w) ?? w;
-      const row = map.get(w) ?? { skill: label, drives: 0, sample: [] };
-      row.drives++;
-      if (row.sample.length < 5) row.sample.push(`${d.company} (${d.roleTitle})`);
-      map.set(w, row);
-    }
-  }
-  return { total: drives.length, skills: [...map.values()].sort((a, b) => b.drives - a.drives) };
-}
+import { publishedDemand } from "../cohort/service";
+export { publishedDemand };
 
 export async function buildRoadmapContext(userId: string): Promise<RoadmapContext> {
   const uid = new Types.ObjectId(userId);
