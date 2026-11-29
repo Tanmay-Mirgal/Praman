@@ -8,7 +8,7 @@ import { useProfile } from "@/features/profile/hooks";
 import { OverviewPanel } from "@/features/profile/OverviewPanel";
 import { ProfileHeader } from "@/features/profile/ProfileHeader";
 import { ResumePanel } from "@/features/resume/ResumePanel";
-import { SkillMatrix } from "@/features/skills/SkillMatrix";
+import { SkillMatrix } from "@/features/skills/components/SkillMatrix";
 
 const TABS = ["overview", "academics", "skills", "resume"] as const;
 type Tab = (typeof TABS)[number];

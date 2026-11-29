@@ -1,6 +1,5 @@
-"use client";
-import { DriveForm } from "@/components/DriveForm";
+import { NewDriveScreen } from "@/features/drives/components/NewDriveScreen";
 
-export default function NewDrive() {
-  return <DriveForm />;
+export default function Page() {
+  return <NewDriveScreen />;
 }
