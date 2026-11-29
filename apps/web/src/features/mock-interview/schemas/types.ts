@@ -78,7 +78,9 @@ export interface DeckGeneration { status: "generating" | "ready" | "partial"; ba
 export interface AptitudeDeck {
   questions: AptitudeQuestion[];
   responses: Record<string, { selected: number | null; marked: boolean; timeSpentSec: number }>;
-  generation: DeckGeneration;
+  /** Missing once the round has been submitted: the server then answers with `{ submitted: true }` and no deck. */
+  generation?: DeckGeneration;
+  submitted?: boolean;
   deadlineAt: string;
   durationSec: number;
   serverNow: string;

@@ -12,13 +12,13 @@ export function useAptitudeDeck(sessionId: string) {
     queryFn: () => api<AptitudeDeck>(`/aimock/sessions/${sessionId}/aptitude`),
     staleTime: Infinity,
     gcTime: 0,
-    refetchInterval: (query) => (query.state.data?.generation.status === "generating" ? 2500 : false),
+    refetchInterval: (query) => (query.state.data?.generation?.status === "generating" ? 2500 : false),
   });
   const deck = q.data;
   const questions = deck?.questions ?? [];
   const generation = deck?.generation;
   const preparing = generation?.status === "generating";
   /** What the student should see as "of N": the planned total while more are coming, otherwise what exists. */
-  const expectedTotal = preparing ? Math.max(generation.target, questions.length) : questions.length;
+  const expectedTotal = generation && preparing ? Math.max(generation.target, questions.length) : questions.length;
   return { deck, isLoading: q.isLoading, questions, generation, preparing, expectedTotal };
 }

@@ -155,6 +155,11 @@ describe("Round 1: batched generation", () => {
     const sub = await s.post(`/api/aimock/sessions/${id}/aptitude/submit`).send({});
     expect(sub.status).toBe(200);
     expect(sub.body.result.total).toBe(5);
+    // After submitting, the deck endpoint has no deck: the web app must cope with a response that carries no `generation`.
+    const after = await s.get(`/api/aimock/sessions/${id}/aptitude`);
+    expect(after.status).toBe(200);
+    expect(after.body).toMatchObject({ submitted: true });
+    expect(after.body.generation).toBeUndefined();
     release();
     await waitForJobs();
     expect(await inTenant(() => AiMockQuestion.countDocuments({ sessionId: id }))).toBe(5);
