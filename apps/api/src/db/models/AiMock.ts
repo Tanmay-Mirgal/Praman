@@ -222,6 +222,9 @@ const evaluation = new Schema(
     kind: { type: String, enum: ["interview"], required: true },
     data: { type: Schema.Types.Mixed },
     score: { type: Schema.Types.Mixed },
+    // Skills this interview backed (project-backed at most), computed on the server from transcript-verified quotes.
+    // Only skill names and counts: deleting the transcript removes the quotes but not these tags.
+    signals: { type: [{ _id: false, skill: String, quotes: Number }], default: undefined },
     model: String,
     promptHash: String,
   },

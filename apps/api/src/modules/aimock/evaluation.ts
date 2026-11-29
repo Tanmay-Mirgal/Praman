@@ -1,12 +1,13 @@
 import {
   DEFAULT_SCORING,
   interviewEvaluationSchema,
+  interviewSkillSignals,
   scoreInterview,
   type InterviewEvaluation,
   type InterviewWeights,
   type ScoringConfig,
 } from "@praman/shared";
-import { AiMockEvaluation, AiMockMessage, AiMockSession } from "../../db/models";
+import { AiMockEvaluation, AiMockMessage, AiMockSession, Profile } from "../../db/models";
 import { append } from "../audit/audit";
 import { contextBlock, type InterviewContext } from "./context";
 import { settleCoding } from "./coding";
@@ -97,7 +98,10 @@ export async function evaluateInterview(session: SessionDoc): Promise<void> {
   );
   const { evaluation, dropped } = verifyEvaluation(out.data, studentText);
   const score = scoreInterview(evaluation, weights);
-  await AiMockEvaluation.create({ sessionId: session._id, userId: session.userId, kind: "interview", data: { ...evaluation, droppedEvidence: dropped }, score, model: out.model, promptHash: out.promptHash });
+  // Deterministic, from quotes already checked against the transcript. The model never says which skills are proven.
+  const profile = await Profile.findOne({ userId: session.userId }).select("skills").lean();
+  const signals = interviewSkillSignals(evaluation.categories, (profile?.skills ?? []).map((x) => x.name)).map(({ skill, quotes }) => ({ skill, quotes }));
+  await AiMockEvaluation.create({ sessionId: session._id, userId: session.userId, kind: "interview", data: { ...evaluation, droppedEvidence: dropped }, score, signals, model: out.model, promptHash: out.promptHash });
 }
 
 /** Moves a finished interview into EVALUATING and runs the evaluation as a background job. Safe to call twice. */

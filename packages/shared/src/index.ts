@@ -18,6 +18,7 @@ export * from "./appeals";
 export * from "./cohort";
 export * from "./demand";
 export * from "./interventions";
+export * from "./interviewSignals";
 export * from "./companyFit";
 export * from "./signoff";
 export * from "./skillExpiry";

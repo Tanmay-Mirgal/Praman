@@ -371,7 +371,8 @@ drivesRouter.get("/drives/:id/applications/:appId/proof", officer, async (req, r
   const app = await Application.findOne({ _id: parseObjectId(req.params.appId, "Application"), driveId: drive._id });
   if (!app) throw notFound("Application");
   const [user, ctx] = await Promise.all([User.findById(app.userId).lean(), loadStudentContext(app.userId)]);
-  const pick = (tier: string) => ctx.views.filter((v) => v.tier === tier).map((v) => ({ name: v.name, evidences: v.evidences }));
+  // The mock interview is private unless the student opts in (see `mock` below), so its evidence lines are never listed here.
+  const pick = (tier: string) => ctx.views.filter((v) => v.tier === tier).map((v) => ({ name: v.name, evidences: v.evidences.filter((e) => e.source !== "mock_interview") }));
   let mock: { shared: false } | { shared: true; overall: number | null; rounds: unknown; completedAt: Date | null } = { shared: false };
   if (user?.shareMockSummary) {
     const session = await AiMockSession.findOne({ userId: app.userId, state: "COMPLETED" }).sort({ completedAt: -1 }).lean();

@@ -14,7 +14,7 @@ export const TIER_LABEL: Record<SkillTier, string> = { claimed: "Claimed", proje
 export const TIER_WEIGHT: Record<SkillTier, number> = { verified: 1, project_backed: 0.7, claimed: 0.25 };
 export const MISSING_WEIGHT = 0;
 
-export type EvidenceSource = "skill_test" | "bundle_assessment" | "drive_qualifier" | "mock_assessment" | "officer_confirmation" | "github_project" | "roadmap_project";
+export type EvidenceSource = "skill_test" | "bundle_assessment" | "drive_qualifier" | "mock_assessment" | "officer_confirmation" | "github_project" | "roadmap_project" | "mock_interview";
 
 export interface Evidence {
   source: EvidenceSource;
@@ -36,6 +36,8 @@ export interface TierInput {
   /** AI Mock results (aptitude topics, executed coding tests). Entries from skill tests are read from `skillTests` instead. */
   mock: AssessmentResult[];
   /** Projects imported from GitHub (ownership and non-fork already validated) with what the repo analysis detected. */
+  /** Skills a mock interview backed (see interviewSkillSignals). Project-backed at most. Optional so older callers still work. */
+  interviewSignals?: Array<{ id: string; skill: string; quotes: number; at: string | null }>;
   /** Roadmap milestones backed by a validated repository the student submitted. Optional so older callers still work. */
   roadmapProjects?: Array<{ id: string; skill: string; repoFullName: string; at: string | null }>;
   githubProjects: Array<{ id: string; title: string; repoFullName: string; skills: string[]; detectedSkills: string[]; importedAt?: string | null }>;
@@ -69,6 +71,9 @@ export function skillEvidence(name: string, input: TierInput, now: Date = new Da
   }
   for (const r of input.roadmapProjects ?? []) {
     if (sameSkill(r.skill, name)) out.push({ source: "roadmap_project", refId: r.id, verifiedAt: r.at, score: null, label: `Roadmap project ${r.repoFullName} uses ${name}`, tier: "project_backed" });
+  }
+  for (const g of input.interviewSignals ?? []) {
+    if (sameSkill(g.skill, name)) out.push({ source: "mock_interview", refId: g.id, verifiedAt: g.at, score: null, label: `Mock interview: ${name} came up in ${g.quotes} of your answers, each backed by the transcript`, tier: "project_backed" });
   }
   const seen = new Set<string>();
   return out

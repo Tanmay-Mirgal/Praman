@@ -22,7 +22,7 @@
 
 1. **Tier is computed, not stored.** A stored copy could outlive its source (a deleted mock attempt would leave a "verified" skill). Legacy skills resolve themselves.
 2. **Project-backed is strict:** a GitHub-imported project whose repo analysis detected the skill. Typed projects and achievements stay claimed; a roadmap tick is self-reported and never raises a tier.
-3. **Interview transcripts never verify skills.** Only answer-keyed or executed results do.
+3. **Interview transcripts never verify skills.** Only answer-keyed or executed results do. (Amended 2026-11-30: a mock interview can now make a listed skill *project-backed*, never verified; see below.)
 4. **Matching** uses must-have skills only (good-to-have breaks ties). A must-have missing from the profile caps the bucket at Borderline even at 80%+. This replaces the old rule that every required skill must be Verified.
 5. **Who may apply:** at least Borderline with academics not failed. One or two unverified must-haves can be closed with a 10-minute qualifier whose skills the server chooses.
 6. **Assessments:** bundle = 4 questions per skill, a skill passes at 3 of 4 when the bundle scores 60%+; qualifier = 5 per skill, 4 of 5. Questions get a blinded second solve.
@@ -37,3 +37,11 @@
 2. **`EMAIL_TRANSPORT=log`** prints messages (recipient masked) instead of sending. It is honoured only outside production; in production, no SMTP still means `503 email_not_configured`.
 3. **`npm run smtp:check -w @praman/api`** connects and authenticates; `-- --send` also mails the test message to `SMTP_USER`. Real delivery has not been verified from this repository's test runs (all tests use a fake transport).
 4. **Applicants and drive matching load students in batches** (one query per collection, not about seven per student).
+
+## Interview-backed skills (2026-11-30)
+
+1. **Round 3 can raise a listed skill to project-backed, never verified.** Rule (`interviewSkillSignals`, shared): a score of 7+/10 in a technical category and at least two different quotes, already checked against the transcript, that mention the skill as a whole word. The model never names the skills; the server finds them in verified quotes.
+2. **Stored as tags.** `AiMockEvaluation.signals` keeps only skill names and counts, so deleting a transcript removes the quotes but not the tag. Evaluations saved earlier have no tags and count as no evidence.
+3. **Private by default.** Officers never see interview evidence lines in the applicant proof drawer; the interview summary still needs the student's opt-in. The tier itself (and so the match score) does count.
+4. **New-session default length is already "Standard"** (two coding questions); "Short" has one. Nothing changed there.
+5. **Live checks** (`AIMOCK_LIVE=1 ... aimock.live.test.ts`, a Riva voice walk-through, the Piston runner) need real keys and were not run as part of this change.
