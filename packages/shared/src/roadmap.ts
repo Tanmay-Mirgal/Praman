@@ -230,7 +230,7 @@ const ROLE_SKILLS: Array<{ match: RegExp; skills: string[] }> = [
   { match: /java/i, skills: ["Java", "OOP", "Spring Boot", "SQL", "Data Structures", "Testing", "Git"] },
   { match: /software|sde|engineer|developer|programmer/i, skills: ["Data Structures", "OOP", "SQL", "Git", "Testing", "System Design"] },
 ];
-const DEFAULT_ROLE_SKILLS = ["Data Structures", "SQL", "Git", "Testing", "System Design"];
+const DEFAULT_ROLE_SKILLS = ["Data Structures", "OOP", "SQL", "Git", "Testing", "System Design"];
 
 export const roleSkills = (role: string): string[] => ROLE_SKILLS.find((r) => r.match.test(role))?.skills ?? DEFAULT_ROLE_SKILLS;
 
