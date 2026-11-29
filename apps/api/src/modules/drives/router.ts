@@ -10,6 +10,7 @@ import {
   normSkill,
   overlaps,
   proposeShortlist,
+  QUALIFIER_TEST,
   SKILL_CATALOG,
   type EligibilityResult,
 } from "@praman/shared";
@@ -20,7 +21,7 @@ import { AppError, notFound, parseObjectId } from "../../util/errors";
 import { generateJson } from "../../ai/nvidia";
 import { jdPrompt } from "../../ai/prompts";
 import { append } from "../audit/audit";
-import { assessmentsFor, ensureProfile, skillViews } from "../profile/service";
+import { loadStudentContext, matchFor } from "./matching";
 
 export const drivesRouter = Router();
 drivesRouter.use(requireAuth);
@@ -48,18 +49,31 @@ const driveCard = (d: DriveDoc) => ({
 });
 
 async function evaluateFor(userId: Types.ObjectId, drives: DriveDoc[]) {
-  const [user, profile, assessments] = await Promise.all([User.findById(userId).lean(), ensureProfile(userId), assessmentsFor(userId)]);
-  const held = skillViews(profile, assessments).map((s) => ({ name: s.name, status: s.status }));
-  const academics = { cgpa: user?.cgpa, backlogs: user?.backlogs, selfCgpa: user?.selfCgpa, selfBacklogs: user?.selfBacklogs };
+  const ctx = await loadStudentContext(userId);
+  const held = ctx.views.map((s) => ({ name: s.name, status: s.status }));
   return drives.map((d) => ({
     drive: d,
     result: evaluateEligibility(
-      { minCgpa: d.minCgpa, maxBacklogs: d.maxBacklogs, requiredSkills: d.requiredSkills, preferredSkills: d.preferredSkills },
-      academics,
+      { minCgpa: d.minCgpa, maxBacklogs: d.maxBacklogs, requiredSkills: d.requiredSkills, preferredSkills: d.preferredSkills, allowedBranches: d.allowedBranches ?? [] },
+      ctx.academics,
       held,
     ),
+    dm: matchFor(ctx, d),
   }));
 }
+
+/** What the student sees about a drive's match: score, bucket, each skill's tier, and the qualifier that would close the gap. */
+const matchView = (dm: ReturnType<typeof matchFor>) => ({
+  score: dm.match.score,
+  bucket: dm.match.bucket,
+  academics: dm.match.academics,
+  mustHave: dm.match.mustHave,
+  goodToHave: dm.match.goodToHave,
+  missingMustHaves: dm.match.missingMustHaves,
+  unverifiedMustHaves: dm.match.unverifiedMustHaves,
+  reasons: dm.match.reasons,
+});
+const qualifierView = (skills: string[] | null) => (skills ? { skills, minutes: QUALIFIER_TEST.minutes, questions: skills.length * QUALIFIER_TEST.questionsPerSkill } : null);
 
 // ---------------------------------------------------------------- student
 
@@ -73,13 +87,16 @@ drivesRouter.get("/me/drives", requireRole("student"), async (req, res) => {
   ]);
   const now = Date.now();
   res.json({
-    drives: evals.map(({ drive, result }) => {
+    drives: evals.map(({ drive, result, dm }) => {
       const app = apps.find((a) => String(a.driveId) === String(drive._id));
       const dl = deadlineOf(drive);
       return {
         ...driveCard(drive),
         open: !dl || dl.getTime() >= now,
         eligibility: result,
+        match: matchView(dm),
+        tab: dm.tab,
+        qualifier: qualifierView(dm.qualifier),
         application: app ? { id: app._id, stage: app.stage } : null,
         interviews: slots.filter((s) => String(s.driveId) === String(drive._id)).map((s) => ({ id: s._id, start: s.start, end: s.end, interviewer: s.interviewer })),
       };
@@ -96,9 +113,15 @@ drivesRouter.post("/me/applications", requireRole("student"), async (req, res) =
   if (dl && dl.getTime() < Date.now()) throw new AppError(409, "deadline_passed", "The application deadline for this drive has passed");
   if (await Application.findOne({ userId: uid, driveId: drive._id })) throw new AppError(409, "already_applied", "You already applied to this drive");
 
-  const [{ result }] = await evaluateFor(uid, [drive]);
-  if (result.verdict === "not_eligible") {
-    throw new AppError(403, "not_eligible", `You do not meet this drive's requirements. ${result.summary}`);
+  const [{ result, dm }] = await evaluateFor(uid, [drive]);
+  // Academic rules decide eligibility. Skills no longer block outright: the weighted match decides whether the drive is open.
+  const academicFails = result.reasons.filter((r) => r.ruleId !== "required_skills" && r.status === "not_met");
+  if (academicFails.length) {
+    throw new AppError(403, "not_eligible", `You do not meet this drive's requirements. ${academicFails.map((r) => r.message.replace(/^Not met: /, "")).join(" ")}`);
+  }
+  if (dm.tab !== "ready") {
+    const gap = dm.match.unverifiedMustHaves.length ? ` Skills to prove: ${dm.match.unverifiedMustHaves.join(", ")}.` : "";
+    throw new AppError(403, "not_ready", `This drive is not open to you yet.${gap}${dm.qualifier ? " You can unlock it with a 10-minute qualifier." : ""}`, { missingMustHaves: dm.match.missingMustHaves, unverifiedMustHaves: dm.match.unverifiedMustHaves, qualifier: dm.qualifier });
   }
   const user = await User.findById(uid).lean();
   const snapshot = {
@@ -106,6 +129,7 @@ drivesRouter.post("/me/applications", requireRole("student"), async (req, res) =
     backlogs: user?.backlogs ?? null,
     criteria: { minCgpa: drive.minCgpa ?? null, maxBacklogs: drive.maxBacklogs ?? null, required: drive.requiredSkills, preferred: drive.preferredSkills },
     skills: [...result.required, ...result.preferred],
+    match: { score: dm.match.score, bucket: dm.match.bucket, mustHave: dm.match.mustHave, goodToHave: dm.match.goodToHave },
   };
   const decision = await Decision.create({
     userId: uid,
@@ -122,6 +146,7 @@ drivesRouter.post("/me/applications", requireRole("student"), async (req, res) =
     stage: "applied",
     stageHistory: [{ stage: "applied", at: new Date(), by: req.user!.id }],
     verdictAtApply: result.verdict,
+    match: { score: dm.match.score, bucket: dm.match.bucket, at: new Date() },
     decisionId: decision._id,
   });
   await append(req.user!.id, "application.created", { applicationId: String(app._id), driveId: String(drive._id), verdict: result.verdict });
