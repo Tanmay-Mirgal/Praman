@@ -43,7 +43,7 @@ export interface Persona {
   title: string;
   interviewType: string;
   focus: string; // steers the interviewer prompt
-  gender: "female" | "male"; // voice selection only
+  gender: "male"; // interviewers are male: voices and personas are a curated male set (voices.ts)
   tone: string;
   attire: { jacket: string; shirt: string; tie: string | null };
   room: "office" | "library" | "studio";
@@ -51,9 +51,9 @@ export interface Persona {
 
 export const PERSONAS: Persona[] = [
   { id: "senior-swe", name: "Alex Morgan", title: "Senior Software Engineer", interviewType: "Technical interview", gender: "male", focus: "engineering depth: design decisions, data structures, debugging and practical coding judgement", tone: "calm, precise, curious", attire: { jacket: "#2b3445", shirt: "#e8edf5", tie: "#7a2630" }, room: "office" },
-  { id: "eng-manager", name: "Priya Nair", title: "Engineering Manager", interviewType: "Managerial and technical interview", gender: "female", focus: "ownership, trade-offs, collaboration on engineering teams, prioritisation and delivery", tone: "warm but probing", attire: { jacket: "#3b2f45", shirt: "#f3eef7", tie: null }, room: "studio" },
+  { id: "eng-manager", name: "Rohan Nair", title: "Engineering Manager", interviewType: "Managerial and technical interview", gender: "male", focus: "ownership, trade-offs, collaboration on engineering teams, prioritisation and delivery", tone: "warm but probing", attire: { jacket: "#3b2f45", shirt: "#f3eef7", tie: null }, room: "studio" },
   { id: "tech-recruiter", name: "Daniel Reed", title: "Technical Recruiter", interviewType: "Screening interview", gender: "male", focus: "role fit, motivation, communication, and a light technical screen of the resume", tone: "friendly and efficient", attire: { jacket: "#4a4f58", shirt: "#ffffff", tie: "#2f5d8a" }, room: "library" },
-  { id: "hr", name: "Meera Iyer", title: "HR Interviewer", interviewType: "HR and behavioural interview", gender: "female", focus: "teamwork, conflict resolution, leadership, learning ability and professional communication", tone: "gentle, attentive", attire: { jacket: "#22483f", shirt: "#f2f6f4", tie: null }, room: "library" },
+  { id: "hr", name: "Vikram Iyer", title: "HR Interviewer", interviewType: "HR and behavioural interview", gender: "male", focus: "teamwork, conflict resolution, leadership, learning ability and professional communication", tone: "gentle, attentive", attire: { jacket: "#22483f", shirt: "#f2f6f4", tie: null }, room: "library" },
   { id: "ai-specialist", name: "Dr. Arjun Rao", title: "AI/ML Specialist", interviewType: "AI/ML technical interview", gender: "male", focus: "machine learning fundamentals, data handling, model evaluation, and how the student's ML projects were actually built", tone: "thoughtful, academic", attire: { jacket: "#1f3b57", shirt: "#e9f0f6", tie: null }, room: "studio" },
 ];
 export const personaById = (id: string): Persona => PERSONAS.find((p) => p.id === id) ?? PERSONAS[0];

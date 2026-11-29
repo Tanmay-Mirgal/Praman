@@ -29,7 +29,6 @@ export function InterviewRoom({ sessionId, persona }: { sessionId: string; perso
   const [chatOpen, setChatOpen] = useState(false);
   const iv = useInterview({
     sessionId,
-    gender: persona.gender,
     onEnded: () => {
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
       router.replace(`/student/practice/${sessionId}/report`);

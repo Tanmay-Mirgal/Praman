@@ -11,3 +11,4 @@ export * from "./roadmap";
 export * from "./aimock";
 export * from "./verdict";
 export * from "./interviewMachine";
+export * from "./voices";

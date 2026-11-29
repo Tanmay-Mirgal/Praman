@@ -19,7 +19,7 @@ import type { Agent } from "@/features/mock-interview/hooks/useInterview";
  */
 
 export interface AvatarProps {
-  persona: Pick<Persona, "attire" | "room" | "gender">;
+  persona: Pick<Persona, "attire" | "room">;
   agent: Agent;
   analyser: AnalyserNode | null;
   fallbackEnergy: MutableRefObject<number>;
@@ -319,7 +319,7 @@ function Scene({ persona, agent, analyser, fallbackEnergy, onStatus }: AvatarPro
         <group>
           <group ref={headGroup}>
             <primitive object={rig.root} />
-            <Hair rig={rig} gender={persona.gender} seed={persona.attire.jacket} />
+            <Hair rig={rig} seed={persona.attire.jacket} />
           </group>
           <group ref={body} position={[0, rig.neckY + 0.035, -0.01]}>
             <Torso jacket={a.jacket} shirt={a.shirt} tie={a.tie} />
@@ -424,7 +424,7 @@ function Room({ kind }: { kind: "office" | "library" | "studio" }) {
 const HAIR_COLOURS = ["#1b1411", "#2a1d16", "#3a281c", "#15110f", "#4a3626"];
 
 /** Procedural hair and eyebrows. The scanned head is bald, so a real-looking interviewer needs both. */
-function Hair({ rig, gender, seed }: { rig: Rig; gender: string; seed: string }) {
+function Hair({ rig, seed }: { rig: Rig; seed: string }) {
   const colour = useMemo(() => HAIR_COLOURS[[...seed].reduce((n, c) => n + c.charCodeAt(0), 0) % HAIR_COLOURS.length], [seed]);
   const mat = useMemo(() => {
     const c = document.createElement("canvas");
@@ -458,7 +458,6 @@ function Hair({ rig, gender, seed }: { rig: Rig; gender: string; seed: string })
     return { l, r };
   }, [rig]);
   const crown = eye.l.y + 0.098;
-  const long = gender === "female";
   return (
     <group>
       {/* skull cap: sits just outside the scalp, open at the front so the forehead stays visible */}
@@ -469,11 +468,6 @@ function Hair({ rig, gender, seed }: { rig: Rig; gender: string; seed: string })
       <mesh material={mat} position={[0.004, crown - 0.026, 0.036]} rotation={[0.5, 0, -0.08]} scale={[0.06, 0.01, 0.03]}>
         <sphereGeometry args={[1, 32, 16]} />
       </mesh>
-      {long && (
-        <>
-          <mesh material={mat} position={[0, crown - 0.1, -0.075]} scale={[0.08, 0.12, 0.035]}><sphereGeometry args={[1, 24, 20]} /></mesh>
-        </>
-      )}
       {/* eyebrows */}
       {[eye.l, eye.r].map((e, i) => (
         <mesh key={i} material={brow} position={[e.x, e.y + 0.02, e.z + 0.022]} rotation={[-0.12, 0, (i === 0 ? -1 : 1) * 0.1]} scale={[0.026, 0.0038, 0.006]}>

@@ -1,3 +1,4 @@
+import { PERSONAS, voiceForPersona } from "@praman/shared";
 import { config } from "../../config";
 import { asrStub, rivaAsrConfigured, rivaTtsConfigured, ttsStub } from "./riva";
 
@@ -15,14 +16,8 @@ export interface TtsProvider {
   voices: Record<string, string>;
 }
 
-/** Interviewer personas map to distinct Magpie voices (names come from the hosted model's own voice list). */
-export const PERSONA_VOICES: Record<string, string> = {
-  "senior-swe": "Magpie-Multilingual.EN-US.Jason",
-  "eng-manager": "Magpie-Multilingual.EN-US.Aria",
-  "tech-recruiter": "Magpie-Multilingual.EN-US.Ray",
-  hr: "Magpie-Multilingual.EN-US.Mia.Calm",
-  "ai-specialist": "Magpie-Multilingual.EN-US.Leo.Calm",
-};
+/** Interviewer personas map to male Magpie voices (the curated list lives in packages/shared voices.ts). */
+export const PERSONA_VOICES: Record<string, string> = Object.fromEntries(PERSONAS.map((p) => [p.id, voiceForPersona(p.id)]));
 
 async function* rivaSynth(text: string, voice: string, signal?: AbortSignal): AsyncGenerator<Buffer> {
   const call = ttsStub().SynthesizeOnline(
