@@ -17,6 +17,7 @@ import { privacyRouter } from "./modules/privacy/router";
 import { shareRouter } from "./modules/share/router";
 import { skillTestRouter } from "./modules/skilltests/router";
 import { assessmentRouter } from "./modules/assessments/router";
+import { jdRouter } from "./modules/jd/router";
 
 export function createApp() {
   const app = express();
@@ -34,6 +35,7 @@ export function createApp() {
   app.use("/api/github", githubRouter);
   app.use("/api", profileRouter); // /me/profile/*, /me/resume/*, /me/onboarding/*
   app.use("/api", roadmapRouter); // /me/roadmap
+  app.use("/api", jdRouter); // POST /drives/parse-jd (before drivesRouter, which requires auth on every path)
   app.use("/api", drivesRouter); // /drives/*, /me/drives, /me/applications, /me/interviews
   app.use("/api/aimock", aiMockRouter); // AI Mock Interview: sessions, rounds, reports
   app.use("/api", skillTestRouter); // /me/skill-tests/*, /me/badges

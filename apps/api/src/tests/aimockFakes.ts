@@ -108,6 +108,8 @@ export const fakeLlm = {
   failCue: null as string | null,
   /** How many question variants the blinded assessment solver gets "wrong" (disagrees with the key). */
   assessmentFlip: 0,
+  /** What the job-description parser "model" answers: an object (sent as JSON), a raw string, or null for a default. */
+  jdReply: null as unknown,
   /** Emit the meta JSON without the ###META marker (a model that forgot the protocol). */
   metaWithoutMarker: false,
   /** Batch numbers of every aptitude generation call, in order (retries repeat the number). */
@@ -123,6 +125,7 @@ export const fakeLlm = {
       const user = req.user ?? "";
       let kind = "other";
       let out: unknown = {};
+      let raw: string | null = null; // a reply sent verbatim instead of JSON.stringify(out)
       if (sys.includes("careful examinee")) {
         // Blinded verifier: solves the fake arithmetic questions itself, never looking at an answer key.
         kind = "aptitude_verify";
@@ -150,6 +153,11 @@ export const fakeLlm = {
             explanation: `Because ${skill} variant ${i}.`,
           })),
         };
+      } else if (sys.includes("job description parser")) {
+        kind = "jd_parse";
+        const reply: unknown = fakeLlm.jdReply;
+        if (typeof reply === "string") raw = reply;
+        out = reply ?? { mustHave: ["React", "Node.js"], goodToHave: ["Docker"], minCgpa: 7, maxBacklogs: 0, allowedBranches: ["CSE", "IT"], ctcLpa: 8, notes: "" };
       } else if (sys.includes("exam solver")) {
         kind = "assessment_verify";
         const blocks = user.split(/Question \d+: /).slice(1);
@@ -203,7 +211,7 @@ export const fakeLlm = {
         fakeLlm.failNext--;
         return "not json at all";
       }
-      return JSON.stringify(out);
+      return raw ?? JSON.stringify(out);
     },
     async *stream(req: LlmRequest): AsyncGenerator<string> {
       const last = (req.messages ?? [])[(req.messages ?? []).length - 1]?.content ?? "";
@@ -233,6 +241,7 @@ export const fakeLlm = {
     this.forceEnd = false;
     this.failCue = null;
     this.assessmentFlip = 0;
+    this.jdReply = null;
     this.metaWithoutMarker = false;
     this.aptitudeBatches = [];
     this.beforeAptitude = null;

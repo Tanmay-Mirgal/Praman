@@ -40,6 +40,8 @@ const driveCard = (d: DriveDoc) => ({
   preferredSkills: d.preferredSkills,
   minCgpa: d.minCgpa ?? null,
   maxBacklogs: d.maxBacklogs ?? null,
+  allowedBranches: d.allowedBranches ?? [],
+  ctcLpa: d.ctcLpa ?? null,
   interviewMinutes: d.interviewMinutes,
   interviewer: d.interviewer,
   availability: d.availability,
@@ -227,6 +229,8 @@ drivesRouter.patch("/drives/:id", officer, async (req, res) => {
     ["preferredSkills", drive.preferredSkills, preferred],
     ["minCgpa", drive.minCgpa ?? null, body.minCgpa ?? null],
     ["maxBacklogs", drive.maxBacklogs ?? null, body.maxBacklogs ?? null],
+    ["allowedBranches", drive.allowedBranches ?? [], body.allowedBranches],
+    ["ctcLpa", drive.ctcLpa ?? null, body.ctcLpa ?? null],
     ["availability", drive.availability.map((w) => [w.start?.toISOString(), w.end?.toISOString()]), body.availability.map((w) => [w.start.toISOString(), w.end.toISOString()])],
   ]
     .filter(([, a, b]) => !same(a, b))
@@ -244,6 +248,8 @@ drivesRouter.patch("/drives/:id", officer, async (req, res) => {
     preferredSkills: preferred,
     minCgpa: body.minCgpa ?? null,
     maxBacklogs: body.maxBacklogs ?? null,
+    allowedBranches: body.allowedBranches,
+    ctcLpa: body.ctcLpa ?? null,
   });
   await drive.save();
   if (changed.length) await append(req.user!.id, "drive.edited", { driveId: String(drive._id), fields: changed });
