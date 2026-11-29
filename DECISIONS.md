@@ -16,3 +16,17 @@
 - **Tenant scoping** uses `AsyncLocalStorage` + a Mongoose plugin. Queries without a tenant context throw; `unscoped()` is used only for login/registration lookups and the seed.
 - **AI Mock Interview** replaces the old practice drive (question bank, browser-run tests and text interview removed). Everything is generated at run time, code runs only in an external sandbox, scores come from the answer key, executed tests and transcript-verified evidence, and results stay practice-only (they feed the roadmap and skill evidence, never drive eligibility). See docs/AI_MOCK_INTERVIEW.md. Legacy MockAttempt rows stay read-only for skill verification, export and erasure.
 - **Tests** run with one fork and `MONGOMS_MD5_CHECK=false` because parallel `mongod` starts race and the md5 check allocates the whole archive in memory on this machine. Binaries and temp files live in `.cache/` (gitignored).
+
+
+## Skills, shortlisting and email (2026-11-29)
+
+1. **Tier is computed, not stored.** A stored copy could outlive its source (a deleted mock attempt would leave a "verified" skill). Legacy skills resolve themselves.
+2. **Project-backed is strict:** a GitHub-imported project whose repo analysis detected the skill. Typed projects and achievements stay claimed; a roadmap tick is self-reported and never raises a tier.
+3. **Interview transcripts never verify skills.** Only answer-keyed or executed results do.
+4. **Matching** uses must-have skills only (good-to-have breaks ties). A must-have missing from the profile caps the bucket at Borderline even at 80%+. This replaces the old rule that every required skill must be Verified.
+5. **Who may apply:** at least Borderline with academics not failed. One or two unverified must-haves can be closed with a 10-minute qualifier whose skills the server chooses.
+6. **Assessments:** bundle = 4 questions per skill, a skill passes at 3 of 4 when the bundle scores 60%+; qualifier = 5 per skill, 4 of 5. Questions get a blinded second solve.
+7. **The mock interview summary reaches officers only if the student opts in** (off by default).
+8. **New drive fields:** `ctcLpa`, `allowedBranches`. There is no roll number in the data model.
+9. **Emails** go to the college email, else the account email; Reply-To is the officer; the body is a fixed escaped template.
+10. **Delivery is at-least-once.** The queue never loses or duplicates a job; SMTP cannot give exactly-once. Later asynchronous bounces are not tracked.
