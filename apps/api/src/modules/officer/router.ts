@@ -10,7 +10,7 @@ import { confirmSkill } from "./confirm";
 import { buildProfileView } from "../profile/router";
 import { publishedDemand } from "../cohort/service";
 import { loadStudentContexts } from "../drives/matching";
-import { sameSkill } from "@praman/shared";
+import { normSkill, sameSkill } from "@praman/shared";
 
 export const officerRouter = Router();
 officerRouter.use(requireAuth, requireRole("officer"));
@@ -191,6 +191,6 @@ officerRouter.delete("/students/:id/skills/confirm", async (req, res) => {
   if (!profile) throw notFound("Profile");
   profile.set("confirmations", profile.confirmations.filter((c) => !sameSkill(c.skill ?? "", skill)));
   await profile.save();
-  await append(req.user!.id, "skill.confirmation_removed", { studentId: String(u._id), skill });
+  await append(req.user!.id, "skill.confirmation_removed", { studentId: String(u._id), skill }, `skill:${normSkill(skill)}`);
   res.json({ ok: true });
 });

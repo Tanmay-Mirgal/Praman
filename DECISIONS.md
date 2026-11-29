@@ -45,3 +45,13 @@
 3. **Private by default.** Officers never see interview evidence lines in the applicant proof drawer; the interview summary still needs the student's opt-in. The tier itself (and so the match score) does count.
 4. **New-session default length is already "Standard"** (two coding questions); "Short" has one. Nothing changed there.
 5. **Live checks** (`AIMOCK_LIVE=1 ... aimock.live.test.ts`, a Riva voice walk-through, the Piston runner) need real keys and were not run as part of this change.
+
+## Proof expiry, sign-off, appeals, planning (2026-11-30)
+
+1. **Proofs last 365 days** (warning at 30). Evidence without a date (officer confirmations made before dates were kept, old mock results) never expires, so the rollout removes nobody's skill. An expired skill is shown as Expired, is no longer Verified for readiness, eligibility or the public link, and scores as Claimed in matching.
+2. **No mentor role.** Sign-off is a request to a placement officer; approval is an ordinary officer confirmation (one pending request per skill, decisions are atomic).
+3. **Appeals cover academic rules only.** One per student per drive; a declined one is final. An accepted appeal waives the academic rules for that drive, never the skill requirement, and the exception is stored in `Decision.overrideReason`.
+4. **Target companies reuse the drive match score** (`matchFor`), so the two screens cannot disagree.
+5. **Industry demand means this college's published drives**, not an outside market feed; trend comes from weekly snapshots.
+6. **Gain tracking is a before/after, not a causal claim**, and says so on screen.
+7. **Per-skill history is the student's own.** Planned training sessions and other students' events never appear in it. Revoking proof links is by issue time, so a link made afterwards works.

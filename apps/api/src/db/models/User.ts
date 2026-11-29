@@ -15,6 +15,8 @@ const schema = new Schema(
     consentRevokedAt: Date,
     // The student lets their college's placement officers see a summary of their latest mock interview (default: no).
     shareMockSummary: { type: Boolean, default: false },
+    // Public proof links issued at or before this moment no longer work.
+    shareRevokedAt: Date,
     // Officer-confirmed academic records (what eligibility uses).
     cgpa: Number,
     backlogs: Number,

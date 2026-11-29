@@ -18,3 +18,12 @@ export function useSkillsHub() {
     error: profile.error ?? bundles.error,
   };
 }
+
+export interface HistoryEvent {
+  at: string;
+  action: string;
+  label: string;
+}
+/** One skill's timeline: proofs added, lapsed and renewed, and sign-off activity. Loaded only when its drawer opens. */
+export const useSkillHistory = (skill: string | null) =>
+  useQuery({ queryKey: ["skill-history", skill], queryFn: () => api<{ events: HistoryEvent[] }>(`/me/skills/${encodeURIComponent(skill!)}/history`), enabled: skill !== null });

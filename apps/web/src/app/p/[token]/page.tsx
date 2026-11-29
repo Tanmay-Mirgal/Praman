@@ -15,7 +15,7 @@ interface Proof {
   targetRole: string | null;
   readiness: { percent: number; verified: number; total: number };
   verifiedSkills: Array<{ name: string; category: string; proof: Array<{ type: string; label: string }> }>;
-  unverifiedCount: number;
+  unverifiedCount: number | null;
   expiresAt: string;
 }
 
@@ -25,7 +25,7 @@ export default function PublicProof() {
   return (
     <main className="mx-auto max-w-2xl space-y-4 p-6">
       {q.isLoading && <Loading />}
-      {q.isError && <EmptyState compact title="This proof link is invalid or has expired. Ask the student for a new one." />}
+      {q.isError && <EmptyState compact title="This proof link is invalid, has expired or was turned off. Ask the student for a new one." />}
       {q.data && (
         <>
           <header>
@@ -70,7 +70,7 @@ export default function PublicProof() {
               </ul>
             )}
             <p className="mt-4 text-xs text-claim">
-              Only verified skills are shown. {q.data.unverifiedCount} other claimed skill(s) are hidden because nothing proves them yet. Link valid until{" "}
+              Only verified skills are shown{q.data.unverifiedCount === null ? ", chosen by the student" : `. ${q.data.unverifiedCount} other claimed skill(s) are hidden because nothing proves them yet`}. Link valid until{" "}
               {new Date(q.data.expiresAt).toLocaleDateString()}.
             </p>
           </Card>

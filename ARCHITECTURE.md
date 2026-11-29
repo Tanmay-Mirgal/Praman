@@ -15,6 +15,11 @@ packages/shared/src
   resume.ts       extractFromResume(): deterministic suggestions from PDF text
   roadmap.ts      evidence ledger, fingerprint, buildTemplateRoadmap() (offline template)
   aimock.ts       mock interview state machine, validators, scoring
+  skillTiers.ts   tiers and the evidence ledger; skillExpiry.ts one-year proof expiry
+  matching.ts     weighted drive match; companyFit.ts company ranking and gap breakdown
+  signoff.ts, appeals.ts, interventions.ts, roadmapProof.ts, interviewSignals.ts   small state machines and rules
+  cohort.ts, demand.ts   heatmap, demand alignment, weekly trend
+  bundles.ts, jd.ts, emailQueue.ts, academics.ts   stack assessments, JD parsing, queue rules, academic rules
 apps/api/src
   db/models       User, Profile, ResumeFile, Roadmap, Drive, Application, InterviewSlot, Decision,
                   MockQuestion/Attempt, AuditLog, Skill, TargetRole, LlmCache, Tenant
@@ -24,10 +29,14 @@ apps/api/src
   modules/roadmap generate/save/update, milestone completion, drive-demand counts
   modules/drives  student eligibility + apply; officer drives, shortlist, interview slots
   modules/officer dashboard, students, academic confirmation, skill confirmation
+  modules/assessments, skilltests   stack/qualifier assessments, single-skill tests; modules/jd   JD parsing
+  modules/email   persistent Nodemailer queue (EmailBatch/EmailJob), worker, templates
+  modules/signoff, appeals, targets, cohort, interventions, share   officer sign-offs, appeals, target companies, cohort views, training sessions, public proof links
   modules/aimock  AI Mock Interview (sessions, aptitude, coding sandbox, real-time interview, reports); modules/privacy export/erase; modules/consent
   ai/             nvidia.ts gateway (cache, live, labelled offline fallback), prompts, fixtures
 apps/web/src/app
-  login, onboarding (7 steps), student/{page,practice,drives,privacy}, officer/{page,drives,students}
+  login, onboarding (7 steps), p/[token], student/{page,skills,targets,roadmap,practice,drives,badges,privacy}, officer/{page,drives,students,signoffs,cohort}
+apps/web/src/features   feature code (components, hooks, services, schemas); app pages are thin wrappers
 ```
 
 ## Data flow

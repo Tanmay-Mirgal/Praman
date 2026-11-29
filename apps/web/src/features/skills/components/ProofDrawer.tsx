@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, SheetContent } from "@/components/ui/dialog";
 import { TIER_HELP, type TieredSkill } from "../schemas/types";
 import { RequestSignoffButton } from "@/features/signoff/components/RequestSignoffButton";
+import { SkillTimeline } from "./SkillTimeline";
 import { TierBadge } from "./TierBadge";
 
 const SOURCE: Record<string, string> = {
@@ -53,6 +54,7 @@ export function ProofDrawer({ skill, onClose, onVerify }: { skill: TieredSkill |
             ) : (
               <p className="mt-2 text-sm text-muted-foreground">Nothing verifies this yet. That is where every skill starts.</p>
             )}
+            <SkillTimeline skill={skill.name} />
             {skill.support.length > 0 && (
               <>
                 <h4 className="mt-5 text-sm font-semibold">On your profile</h4>

@@ -6,6 +6,7 @@ import { parseResume, quickResume } from "./resumeParse";
 import {
   ONBOARDING_STEP_COUNT,
   SKILL_BUNDLES,
+  evidenceExpiry,
   normSkill,
   achievementsSchema,
   basicsSchema,
@@ -127,6 +128,35 @@ profileRouter.get("/me/skills/refresh-plan", async (req, res) => {
     return { ...d, route: best && best.n >= 2 ? { kind: "bundle" as const, id: best.id } : { kind: "skill_test" as const, id: d.skill } };
   });
   res.json({ items });
+});
+
+/** Audit actions that belong on a skill's timeline: the key the web app reads and the sentence it shows. */
+const HISTORY: Record<string, { key: string; label: string }> = {
+  "signoff.requested": { key: "signoff_requested", label: "You asked a placement officer to sign this off" },
+  "signoff.withdrawn": { key: "signoff_withdrawn", label: "You withdrew your sign-off request" },
+  "signoff.approved": { key: "signoff_approved", label: "A placement officer approved your sign-off request" },
+  "signoff.declined": { key: "signoff_declined", label: "A placement officer declined your sign-off request" },
+  "skill.confirmed": { key: "confirmed", label: "A placement officer confirmed this skill" },
+  "skill.confirmation_removed": { key: "confirmation_removed", label: "A placement officer removed their confirmation" },
+};
+const SOURCE_WORD: Record<string, string> = { skill_test: "Skill test", bundle_assessment: "Stack assessment", drive_qualifier: "Drive qualifier", mock_assessment: "Mock practice", mock_interview: "Mock interview", officer_confirmation: "Officer confirmation", github_project: "GitHub project", roadmap_project: "Roadmap project" };
+
+/** The life of one skill's proof, oldest first: proofs added, lapsed and renewed, and sign-off activity. Only this student's own events. */
+profileRouter.get("/me/skills/:name/history", async (req, res) => {
+  const name = req.params.name;
+  const view = (await loadSkillViews(req.user!.id, await ensureProfile(req.user!.id))).find((v) => sameSkill(v.name, name));
+  const events: Array<{ at: string; action: string; label: string }> = [];
+  const rows = await AuditLog.find({ subject: `skill:${normSkill(name)}`, action: { $in: Object.keys(HISTORY) }, $or: [{ actor: req.user!.id }, { "payload.studentId": req.user!.id }] }).sort({ seq: 1 }).lean();
+  // Confirmations made since the audit subject existed are listed from the audit log (so a later removal still shows them); older ones come from the evidence.
+  const confirmationsLogged = rows.some((r) => r.action === "skill.confirmed");
+  for (const e of view?.evidences ?? []) {
+    if (!e.verifiedAt || (confirmationsLogged && e.source === "officer_confirmation")) continue; // undated proof has no place on a timeline
+    events.push({ at: e.verifiedAt, action: "proof_added", label: `${SOURCE_WORD[e.source] ?? e.source}: ${e.label}` });
+    const lapse = evidenceExpiry(e);
+    if (e.expired && lapse) events.push({ at: lapse.toISOString(), action: "proof_expired", label: `${SOURCE_WORD[e.source] ?? e.source} proof expired after a year` });
+  }
+  for (const r of rows) events.push({ at: new Date((r as unknown as { createdAt: Date }).createdAt).toISOString(), action: HISTORY[r.action].key, label: HISTORY[r.action].label });
+  res.json({ events: events.sort((a, b) => a.at.localeCompare(b.at)) });
 });
 
 profileRouter.get("/me/profile", async (req, res) => {

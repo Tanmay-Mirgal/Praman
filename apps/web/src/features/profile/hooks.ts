@@ -38,7 +38,8 @@ export function useChangeTargetRole(p: ProfileView) {
 export function useShareProof() {
   const toast = useToast();
   return useMutation({
-    mutationFn: () => api<{ token: string }>("/me/share", { body: {} }),
+    /** `skills` limits the link to those verified skills; leave it out to show every verified skill. */
+    mutationFn: (skills?: string[]) => api<{ token: string }>("/me/share", { body: skills?.length ? { skills } : {} }),
     onSuccess: async (r) => {
       const url = `${window.location.origin}/p/${r.token}`;
       try {
@@ -48,5 +49,15 @@ export function useShareProof() {
         window.prompt("Copy your proof link", url);
       }
     },
+  });
+}
+
+/** Turns off every proof link made so far. Links made afterwards work. */
+export function useRevokeShare() {
+  const toast = useToast();
+  return useMutation({
+    mutationFn: () => api("/me/share", { method: "DELETE" }),
+    onSuccess: () => toast("All earlier proof links are turned off", "success"),
+    onError: (e) => toast(e instanceof Error ? e.message : "Could not turn the links off"),
   });
 }

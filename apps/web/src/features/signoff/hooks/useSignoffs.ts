@@ -16,6 +16,7 @@ export function useRequestSignoff(onDone: () => void) {
     onSuccess: () => {
       toast("Sent to your placement officer", "success");
       void qc.invalidateQueries({ queryKey: ["my-signoffs"] });
+      void qc.invalidateQueries({ queryKey: ["skill-history"] });
       onDone();
     },
     onError: (e) => toast(msg(e, "Could not send the request")),
@@ -27,7 +28,10 @@ export function useWithdrawSignoff() {
   const toast = useToast();
   return useMutation({
     mutationFn: withdrawSignoff,
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["my-signoffs"] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["my-signoffs"] });
+      void qc.invalidateQueries({ queryKey: ["skill-history"] });
+    },
     onError: (e) => toast(msg(e, "Could not withdraw the request")),
   });
 }
