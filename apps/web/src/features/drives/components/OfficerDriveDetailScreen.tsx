@@ -3,32 +3,18 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, api, type DriveCard, type Eligibility } from "@/lib/api";
+import { ApiError, api, type DriveCard } from "@/lib/api";
 import { useToast } from "@/components/providers";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Loading } from "@/components/shared/Loader";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { Table, Td, Th } from "@/components/ui/table";
-import { fmtDate, fmtDay } from "@/components/wizard";
+import { fmtDay } from "@/components/wizard";
+import type { ApplicantRow } from "../schemas/types";
+import { ApplicantsBoard } from "./ApplicantsBoard";
+import { DeliveryPanel } from "./DeliveryPanel";
 
-interface AppRow {
-  id: string;
-  stage: string;
-  appliedAt: string;
-  verdictAtApply: string | null;
-  proposal: { score: number; reasons: string[] } | null;
-  student: { id: string; name: string; branch: string | null; gradYear: number | null };
-  eligibility: Eligibility;
-  interview: { id: string; start: string; end: string } | null;
-}
-interface Proposal {
-  proposed: Array<{ applicationId: string; name: string; score: number; reasons: string[]; needsConfirmation: boolean }>;
-  excluded: Array<{ applicationId: string; name: string; reason: string }>;
-  sampleSize: number;
-}
 interface SlotSuggestion {
   applicationId: string;
   name: string;
@@ -36,8 +22,6 @@ interface SlotSuggestion {
   end: string | null;
 }
 
-const STAGE: Record<string, string> = { applied: "Applied", shortlisted: "Shortlisted", interview_scheduled: "Interview scheduled", rejected: "Rejected", withdrawn: "Withdrawn" };
-const VERDICT = { eligible: ["verified", "Eligible"], needs_confirmation: ["attention", "Needs confirmation"], not_eligible: ["blocked", "Not eligible"] } as const;
 
 const toLocalInput = (iso: string | null) => {
   if (!iso) return "";
@@ -50,7 +34,7 @@ export function OfficerDriveDetailScreen() {
   const { id } = useParams<{ id: string }>();
   const qc = useQueryClient();
   const toast = useToast();
-  const list = useQuery({ queryKey: ["drive-apps", id], queryFn: () => api<{ drive: DriveCard; applications: AppRow[] }>(`/drives/${id}/applications`) });
+  const list = useQuery({ queryKey: ["drive-apps", id], queryFn: () => api<{ drive: DriveCard; applications: ApplicantRow[] }>(`/drives/${id}/applications`) });
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["drive-apps", id] });
     qc.invalidateQueries({ queryKey: ["officer-dash"] });
@@ -58,25 +42,6 @@ export function OfficerDriveDetailScreen() {
 
   const publish = useMutation({ mutationFn: () => api(`/drives/${id}/publish`, { body: {} }), onSuccess: () => { toast("Published to students", "success"); refresh(); } });
   const reject = useMutation({ mutationFn: (appId: string) => api(`/applications/${appId}/reject`, { body: {} }), onSuccess: refresh });
-
-  // shortlist
-  const [proposal, setProposal] = useState<Proposal | null>(null);
-  const [chosen, setChosen] = useState<Set<string>>(new Set());
-  const propose = useMutation({
-    mutationFn: () => api<Proposal>(`/drives/${id}/shortlist/propose`, { body: {} }),
-    onSuccess: (r) => {
-      setProposal(r);
-      setChosen(new Set(r.proposed.map((p) => p.applicationId)));
-    },
-  });
-  const approve = useMutation({
-    mutationFn: () => api(`/drives/${id}/shortlist/approve`, { body: { applicationIds: [...chosen] } }),
-    onSuccess: () => {
-      toast("Shortlist approved", "success");
-      setProposal(null);
-      refresh();
-    },
-  });
 
   // interviews
   const [slots, setSlots] = useState<SlotSuggestion[] | null>(null);
@@ -140,133 +105,8 @@ export function OfficerDriveDetailScreen() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Applications ({applications.length})</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {applications.length === 0 ? (
-            <EmptyState compact title="No applications yet." />
-          ) : (
-            <Table>
-              <thead>
-                <tr>
-                  <Th>Student</Th>
-                  <Th>Eligibility now</Th>
-                  <Th>Stage</Th>
-                  <Th>Interview</Th>
-                  <Th />
-                </tr>
-              </thead>
-              <tbody>
-                {applications.map((a) => {
-                  const [tone, label] = VERDICT[a.eligibility.verdict];
-                  return (
-                    <tr key={a.id}>
-                      <Td>
-                        <Link className="underline" href={`/officer/students/${a.student.id}`}>
-                          {a.student.name}
-                        </Link>
-                        <span className="block text-xs text-claim">{[a.student.branch, a.student.gradYear].filter(Boolean).join(" · ")}</span>
-                      </Td>
-                      <Td>
-                        <Badge variant={tone}>{label}</Badge>
-                        <span className="mt-0.5 block max-w-xs text-xs text-claim">
-                          Required: {a.eligibility.required.filter((r) => r.matched).length}/{a.eligibility.required.length}
-                        </span>
-                      </Td>
-                      <Td>{STAGE[a.stage] ?? a.stage}</Td>
-                      <Td>
-                        {a.interview ? (
-                          <>
-                            {fmtDate(a.interview.start)}{" "}
-                            <Button variant="link" size="sm" className="text-xs" onClick={() => cancel.mutate(a.interview!.id)}>
-                              cancel
-                            </Button>
-                          </>
-                        ) : (
-                          "-"
-                        )}
-                      </Td>
-                      <Td>
-                        {["applied", "shortlisted"].includes(a.stage) && (
-                          <Button variant="ghost" onClick={() => reject.mutate(a.id)}>
-                            Reject
-                          </Button>
-                        )}
-                      </Td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Shortlist</CardTitle>
-          <p className="text-sm text-claim">Built strictly from verified skills: a student is proposed only when every required skill is Verified. Each line says why. Nothing changes until you approve.</p>
-        </CardHeader>
-        <CardContent className="space-y-3 text-sm">
-          <Button variant="outline" disabled={propose.isPending} onClick={() => propose.mutate()}>
-            {propose.isPending ? "Working..." : "Propose a shortlist"}
-          </Button>
-          {proposal && (
-            <>
-              <p className="text-claim">Based on {proposal.sampleSize} application(s) still at the Applied stage.</p>
-              {proposal.proposed.length === 0 && <EmptyState compact title="No applicant has every required skill verified yet. Open a student, review their evidence and confirm a skill, or wait for their assessments." />}
-              <ul className="space-y-2">
-                {proposal.proposed.map((p) => (
-                  <li key={p.applicationId} className="rounded-lg border border-line bg-white p-3">
-                    <label className="flex items-start gap-2">
-                      <input
-                        type="checkbox"
-                        className="mt-1"
-                        checked={chosen.has(p.applicationId)}
-                        onChange={(e) =>
-                          setChosen((c) => {
-                            const n = new Set(c);
-                            if (e.target.checked) n.add(p.applicationId);
-                            else n.delete(p.applicationId);
-                            return n;
-                          })
-                        }
-                      />
-                      <span>
-                        <b>{p.name}</b> <Badge>{`score ${p.score}`}</Badge> {p.needsConfirmation && <Badge variant="attention">Records need confirmation</Badge>}
-                        <ul className="mt-1 list-disc pl-5 text-claim">
-                          {p.reasons.map((r, i) => (
-                            <li key={i}>{r}</li>
-                          ))}
-                        </ul>
-                      </span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
-              {proposal.excluded.length > 0 && (
-                <details>
-                  <summary className="cursor-pointer text-claim">{proposal.excluded.length} not proposed (required skills not verified, or not eligible)</summary>
-                  <ul className="mt-1 list-disc pl-5 text-claim">
-                    {proposal.excluded.map((x) => (
-                      <li key={x.applicationId}>
-                        {x.name}: {x.reason}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-              {proposal.proposed.length > 0 && (
-                <Button disabled={chosen.size === 0 || approve.isPending} onClick={() => approve.mutate()}>
-                  Approve {chosen.size} for the shortlist
-                </Button>
-              )}
-            </>
-          )}
-        </CardContent>
-      </Card>
+      <ApplicantsBoard driveId={id} applications={applications} onReject={(appId) => reject.mutate(appId)} onCancelInterview={(slotId) => cancel.mutate(slotId)} />
+      <DeliveryPanel driveId={id} />
 
       <Card>
         <CardHeader>

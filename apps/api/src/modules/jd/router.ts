@@ -36,7 +36,8 @@ const JD_JSON_SCHEMA = {
 
 jdRouter.post("/drives/parse-jd", requireAuth, requireRole("officer"), express.raw({ type: "application/pdf", limit: MAX_PDF + 1024 }), async (req, res) => {
   let text: string;
-  if (Buffer.isBuffer(req.body)) {
+  const fromPdf = Buffer.isBuffer(req.body);
+  if (fromPdf) {
     const pdf = req.body;
     if (pdf.length === 0) throw new AppError(400, "pdf_required", "Upload a PDF file");
     if (pdf.length > MAX_PDF) throw new AppError(413, "pdf_too_large", "The PDF must be under 5 MB");
@@ -70,5 +71,5 @@ jdRouter.post("/drives/parse-jd", requireAuth, requireRole("officer"), express.r
     },
     jdParseSchema,
   );
-  res.json({ ...normalizeJdParse(r.data), source: "ai", model: r.model, structured: r.structured });
+  res.json({ ...normalizeJdParse(r.data), ...(fromPdf ? { text } : {}), source: "ai", model: r.model, structured: r.structured });
 });

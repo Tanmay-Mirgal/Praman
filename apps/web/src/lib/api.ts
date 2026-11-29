@@ -192,6 +192,8 @@ export interface DriveCard {
   preferredSkills: string[];
   minCgpa: number | null;
   maxBacklogs: number | null;
+  allowedBranches?: string[];
+  ctcLpa?: number | null;
   interviewMinutes: number;
   interviewer: string;
   availability: Array<{ start: string; end: string }>;

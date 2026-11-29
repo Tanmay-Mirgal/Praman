@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, type DriveCard } from "@/lib/api";
+import { api, uploadPdf, type DriveCard } from "@/lib/api";
 import { useToast } from "@/components/providers";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,6 +14,16 @@ interface Suggest {
   required: string[];
   preferred: string[];
   source: "ai" | "template" | "officer";
+}
+/** What POST /drives/parse-jd returns (structured output from the model, normalised by the server). Nothing is saved by it. */
+interface Parsed {
+  mustHave: string[];
+  goodToHave: string[];
+  minCgpa: number | null;
+  maxBacklogs: number | null;
+  allowedBranches: string[];
+  ctcLpa: number | null;
+  text?: string;
 }
 interface Window {
   start: string;
@@ -50,14 +60,37 @@ export function DriveForm({ initial, applications = 0 }: { initial?: DriveCard; 
   const [minCgpa, setMinCgpa] = useState(initial?.minCgpa != null ? String(initial.minCgpa) : "");
   const [maxBacklogs, setMaxBacklogs] = useState(initial?.maxBacklogs != null ? String(initial.maxBacklogs) : "");
 
+  const [branches, setBranches] = useState<string[]>(initial?.allowedBranches ?? []);
+  const [ctc, setCtc] = useState(initial?.ctcLpa != null ? String(initial.ctcLpa) : "");
+  const applyParsed = (r: Parsed) => {
+    setReviewed({ required: r.mustHave, preferred: r.goodToHave, source: "ai" });
+    setRequired(r.mustHave);
+    setPreferred(r.goodToHave);
+    if (r.minCgpa !== null) setMinCgpa(String(r.minCgpa));
+    if (r.maxBacklogs !== null) setMaxBacklogs(String(r.maxBacklogs));
+    if (r.allowedBranches.length) setBranches(r.allowedBranches);
+    if (r.ctcLpa !== null) setCtc(String(r.ctcLpa));
+    if (r.text) setJdText(r.text);
+  };
   const analyze = useMutation({
-    mutationFn: () => api<Suggest>("/drives/analyze", { body: { jdText } }),
+    // The structured parser first; without a model the older offline keyword suggestions still work and are labelled as such.
+    mutationFn: async () => {
+      try {
+        return { parsed: await api<Parsed>("/drives/parse-jd", { body: { jdText } }) };
+      } catch {
+        return { legacy: await api<Suggest>("/drives/analyze", { body: { jdText } }) };
+      }
+    },
     onSuccess: (r) => {
-      setReviewed(r);
-      setRequired(r.required);
-      setPreferred(r.preferred);
+      if ("parsed" in r && r.parsed) return applyParsed(r.parsed);
+      if ("legacy" in r && r.legacy) {
+        setReviewed(r.legacy);
+        setRequired(r.legacy.required);
+        setPreferred(r.legacy.preferred);
+      }
     },
   });
+  const importPdf = useMutation({ mutationFn: (file: File) => uploadPdf<Parsed>("/drives/parse-jd", file), onSuccess: applyParsed, onError: (e) => toast(e instanceof Error ? e.message : "Could not read that PDF") });
   const basicsOk = company.trim() && roleTitle.trim() && jdText.trim().length >= 20 && deadline;
 
   const fields = () => ({
@@ -72,6 +105,8 @@ export function DriveForm({ initial, applications = 0 }: { initial?: DriveCard; 
     preferredSkills: preferred,
     minCgpa: minCgpa === "" ? null : Number(minCgpa),
     maxBacklogs: maxBacklogs === "" ? null : Number(maxBacklogs),
+    allowedBranches: branches,
+    ctcLpa: ctc === "" ? null : Number(ctc),
   });
 
   const refresh = () => {
@@ -156,9 +191,16 @@ export function DriveForm({ initial, applications = 0 }: { initial?: DriveCard; 
               Add another window
             </Button>
           </fieldset>
-          <Button variant={editing ? "outline" : "default"} disabled={!basicsOk || analyze.isPending} onClick={() => analyze.mutate()}>
-            {analyze.isPending ? "Reading the job description..." : editing ? "Re-suggest skills from the job description" : reviewed ? "Suggest requirements again" : "Suggest required and preferred skills"}
-          </Button>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant={editing ? "outline" : "default"} disabled={!basicsOk || analyze.isPending} onClick={() => analyze.mutate()}>
+              {analyze.isPending ? "Reading the job description..." : editing ? "Re-read the job description" : reviewed ? "Read it again" : "Read must-have and good-to-have skills"}
+            </Button>
+            <label className="text-sm text-muted-foreground">
+              <span className="mr-2">or upload the JD as a PDF</span>
+              <input type="file" accept="application/pdf" disabled={importPdf.isPending} onChange={(e) => { const f = e.target.files?.[0]; if (f) importPdf.mutate(f); e.target.value = ""; }} />
+            </label>
+            {importPdf.isPending && <span role="status" className="text-sm text-muted-foreground">Reading the PDF...</span>}
+          </div>
         </CardContent>
       </Card>
 
@@ -168,14 +210,15 @@ export function DriveForm({ initial, applications = 0 }: { initial?: DriveCard; 
             <h2 className="text-lg font-semibold">2. {editing ? "Criteria" : "Review the criteria"}</h2>
             {!editing && (
               <p className="rounded-lg bg-evid-soft p-2 text-sm text-evid">
-                {reviewed.source === "ai" ? "Skills were suggested by an AI model." : "Skills were suggested by Praman's offline keyword template (no AI model is configured)."} Nothing is published until you
+                {reviewed.source === "ai" ? "Parsed by an AI model. Check every field: the model can misread a job description." : "Skills were suggested by Praman's offline keyword template (no AI model is configured)."} Nothing is published until you
                 confirm. Students are checked only against what you publish here.
               </p>
             )}
-            <Field label="Required skills" hint="Every one must be on a student's profile to qualify. The shortlist proposes only students who have them Verified.">
+            <Field label="Must-have skills" hint="The 3 to 5 skills the job really needs. Students are matched on these: verified counts fully, project-backed 70%, claimed 25%.">
               <TagInput value={required} onChange={setRequired} />
+              {required.length > 5 && <p className="mt-1 text-sm text-lapse">More than 5 must-have skills makes a good match hard to reach. Consider moving some to good-to-have.</p>}
             </Field>
-            <Field label="Preferred skills" hint="Used only to rank. They never block anyone.">
+            <Field label="Good-to-have skills" hint="Used only to rank. They never block anyone.">
               <TagInput value={preferred} onChange={setPreferred} />
             </Field>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -184,6 +227,12 @@ export function DriveForm({ initial, applications = 0 }: { initial?: DriveCard; 
               </Field>
               <Field label="Maximum active backlogs (optional)">
                 <Input type="number" min={0} value={maxBacklogs} onChange={(e) => setMaxBacklogs(e.target.value)} />
+              </Field>
+              <Field label="Open to branches (optional)" hint="Leave empty for every branch. A student whose branch cannot be matched is flagged for you, not rejected.">
+                <TagInput value={branches} onChange={setBranches} />
+              </Field>
+              <Field label="CTC in lakhs per annum (optional)" hint="Shown to students and used for their CTC filter.">
+                <Input type="number" min={0} step="0.5" value={ctc} onChange={(e) => setCtc(e.target.value)} />
               </Field>
             </div>
             <div className="flex flex-wrap gap-2">
