@@ -1,9 +1,9 @@
 import type { WebSocket, RawData } from "ws";
-import { personaById, phaseAt } from "@praman/shared";
+import { endAllowed, FORCE_END_GRACE_SEC, initialMachine, maxQuestionsFor, personaById, phaseAt, reduce, type Directive, type InterviewMachine, type MachineEvent, type MachineLimits } from "@praman/shared";
 import { AiMockMessage, AiMockSession } from "../../db/models";
 import { append } from "../audit/audit";
 import { type InterviewContext } from "./context";
-import { CUES, interviewerSystem, parseMeta, speakable, studentContent, TurnStream, type TurnMeta } from "./interviewer";
+import { CUES, evaluateAnswer, interviewerSystem, parseMeta, speakable, studentContent, TurnStream, type CueName, type TurnMeta } from "./interviewer";
 import { llmStream } from "./llm";
 import { startEvaluation } from "./evaluation";
 import { PERSONA_VOICES, getTts, openAsr, speechStatus, type AsrStream } from "./speech";
@@ -21,12 +21,13 @@ import { chargeLlm, errMessage, transition } from "./session";
  */
 
 type RoomState = "idle" | "thinking" | "speaking" | "listening";
-type CueName = keyof typeof CUES;
 
 const SILENCE_NUDGE_MS = 28_000;
 const MAX_NUDGES = 2;
 const HISTORY_LIMIT = 44;
-const TIME_UP_GRACE_SEC = 150;
+
+/** Live rooms by session, so ending over REST can close the socket of the room that is open. */
+const rooms = new Map<string, Room>();
 
 export interface RoomInit {
   ws: WebSocket;
@@ -48,6 +49,7 @@ interface CurrentTurn {
   closing: boolean;
 }
 
+
 export class Room {
   private state: RoomState = "idle";
   private turnSeq = 0;
@@ -64,6 +66,8 @@ export class Room {
   private closeTimer?: NodeJS.Timeout;
   private clientLatencyPending: number | null = null;
   private avatar: AvatarSession | null = null;
+  private machine: InterviewMachine = initialMachine();
+  private limits: MachineLimits = { plannedSec: 900, maxQuestions: maxQuestionsFor(900) };
   readonly ttsMode: "riva" | "browser" = getTts() ? "riva" : "browser";
 
   constructor(private init: RoomInit) {}
@@ -100,7 +104,9 @@ export class Room {
         case "hello":
           return await this.onHello();
         case "turn":
-          return await this.onTurn(String(m.text ?? ""), String(m.id ?? ""), typeof m.endedAtClientMs === "number" ? m.endedAtClientMs : undefined);
+          return await this.onTurn(String(m.text ?? ""), String(m.id ?? ""), "voice");
+        case "chat":
+          return await this.onTurn(String(m.text ?? ""), String(m.id ?? ""), "chat");
         case "barge_in":
           return await this.onBargeIn(Number(m.played ?? 0));
         case "playback_done":
@@ -143,6 +149,7 @@ export class Room {
     let s = await this.load();
     if (!s || String(s.userId) !== this.init.userId) return this.fail("not_found", "Interview not found");
     const planned = s.rounds?.interview?.plannedSec ?? 900;
+    this.limits = { plannedSec: planned, maxQuestions: maxQuestionsFor(planned) };
     let resumed = false;
     if (s.state === "INTERVIEW_LOBBY") {
       s = await transition(s, "INTERVIEW_LOBBY", "INTERVIEW_IN_PROGRESS", { "rounds.interview.startedAt": new Date(), "rounds.interview.phase": "introduction", "rounds.interview.latency": { turns: [] } });
@@ -162,21 +169,41 @@ export class Room {
     const last = await AiMockMessage.findOne({ sessionId: s._id }).sort({ seq: -1 }).lean();
     this.msgSeq = last?.seq ?? 0;
     const history = await AiMockMessage.find({ sessionId: s._id }).sort({ seq: 1 }).limit(HISTORY_LIMIT).lean();
+    // A session saved before the state machine existed has no machine: rebuild a sensible one from the transcript.
+    this.machine = (s.rounds?.interview?.machine as InterviewMachine | undefined) ?? seedMachine(history.length, last?.role, history.filter((m) => m.role === "student").length);
     const persona = personaById(s.config.persona);
+    rooms.set(this.init.sessionId, this);
     this.send({
       t: "ready",
       resumed,
       persona: { id: persona.id, name: persona.name, title: persona.title },
       elapsedSec: this.elapsedSec(s),
       plannedSec: planned,
+      maxQuestions: this.limits.maxQuestions,
+      stage: this.machine.stage,
+      questionIndex: this.machine.questionIndex,
       speech: { ...speechStatus(), tts: this.ttsMode },
-      transcript: history.map((m) => ({ role: m.role, text: m.text, interrupted: m.interrupted })),
+      transcript: history.map((m) => ({ role: m.role, text: m.text, interrupted: m.interrupted, source: m.source ?? "voice" })),
     });
     await this.startAvatar(persona.id);
     this.tick = setInterval(() => void this.onTick().catch(() => undefined), 5000);
-    if (!history.length) await this.runAiTurn("begin");
-    else if (last?.role === "student") await this.runAiTurn();
-    else await this.runAiTurn("resume");
+    // The student's last words were saved but never answered (the connection dropped in between): answer them first.
+    if (last?.role === "student" && this.machine.stage === "LISTENING_OR_TYPING") await this.dispatch({ type: "STUDENT_ANSWERED" });
+    const directive = await this.dispatch({ type: "JOINED" });
+    if (this.machine.stage === "EVALUATING_ANSWER") return void (await this.respond());
+    if (directive !== "none") await this.runAiTurn(directive);
+  }
+
+  /** Applies one event to the state machine, saves the result and tells the client when the stage changed. */
+  private async dispatch(e: MachineEvent): Promise<Directive> {
+    const before = this.machine;
+    const r = reduce(before, e, this.limits);
+    this.machine = r.machine;
+    if (JSON.stringify(before) !== JSON.stringify(r.machine)) {
+      await AiMockSession.updateOne({ _id: this.init.sessionId }, { $set: { "rounds.interview.machine": r.machine } });
+      this.send({ t: "stage", stage: r.machine.stage, questionIndex: r.machine.questionIndex, maxQuestions: this.limits.maxQuestions });
+    }
+    return r.directive;
   }
 
   /** Photoreal avatar (LiveAvatar). Optional: without it, or if it fails, the room keeps the 3D head and says so. */
@@ -224,6 +251,7 @@ export class Room {
     this.clearNudge();
     if (this.tick) clearInterval(this.tick);
     if (this.closeTimer) clearTimeout(this.closeTimer);
+    if (rooms.get(this.init.sessionId) === this) rooms.delete(this.init.sessionId);
   }
 
   // ------------------------------------------------------------ the clock
@@ -235,34 +263,64 @@ export class Room {
     const el = this.elapsedSec(s);
     const planned = s.rounds?.interview?.plannedSec ?? 900;
     this.send({ t: "clock", elapsedSec: el, plannedSec: planned });
-    if (el >= planned + TIME_UP_GRACE_SEC) return void (await this.finish("time"));
-    if (el >= planned && !this.cur && !this.studentSpeaking && this.state !== "speaking" && Date.now() - this.lastTurnAt > 4000) {
+    // Past the grace period the interview closes whatever is happening; before it, wait for a quiet moment.
+    const hard = el >= planned + FORCE_END_GRACE_SEC;
+    const busy = Boolean(this.cur) || this.studentSpeaking || this.state === "speaking" || Date.now() - this.lastTurnAt < 4000;
+    if (busy && !hard) return;
+    const directive = await this.dispatch({ type: "TICK", elapsedSec: el });
+    if (this.machine.stage === "COMPLETED") return void (await this.finish("time"));
+    if (directive === "wrap_up") {
       this.lastTurnAt = Date.now();
-      await this.runAiTurn("timeUp");
+      await this.runAiTurn("wrap_up");
     }
   }
 
   // ------------------------------------------------------------ student turns
 
-  private async onTurn(textRaw: string, id: string, endedAtClientMs?: number): Promise<void> {
+  private async onTurn(textRaw: string, id: string, source: "voice" | "chat"): Promise<void> {
     const text = textRaw.replace(/\s+/g, " ").trim().slice(0, 3000);
-    if (!text) return;
+    if (!text || this.ended) return;
     if (id) {
       if (this.seenTurnIds.has(id)) return; // a replayed event must not create a second turn
       this.seenTurnIds.add(id);
     }
-    void endedAtClientMs;
     this.clearNudge();
     this.nudges = 0;
     this.lastTurnAt = Date.now();
-    if (this.cur) await this.interrupt(this.cur.sentences.length); // student spoke over a reply that was still in flight
-    await this.saveMessage("student", text, {});
-    await this.runAiTurn();
+    if (this.cur) await this.interrupt(this.cur.sentences.length); // the student spoke or typed over a reply that was still in flight
+    await this.saveMessage("student", text, { source });
+    if (this.machine.stage === "COMPLETED") return;
+    // During the goodbye the student may still say something: answer it briefly and say goodbye again.
+    if (this.machine.stage === "WRAPPING_UP") return void (await this.runAiTurn("wrap_up"));
+    await this.dispatch({ type: "STUDENT_ANSWERED" });
+    await this.respond();
   }
 
-  private async saveMessage(role: "interviewer" | "student", text: string, extra: { phase?: string; interrupted?: boolean; meta?: unknown }): Promise<void> {
+  /** EVALUATING_ANSWER: sort the latest answer, let the state machine choose what comes next, then have the interviewer say it. */
+  private async respond(): Promise<void> {
+    const s = await this.load();
+    if (!s || s.state !== "INTERVIEW_IN_PROGRESS") return;
+    const turn: CurrentTurn = { id: ++this.turnSeq, abort: new AbortController(), sentences: [], persisted: false, t0: Date.now(), closing: false };
+    this.cur = turn;
+    this.setState("thinking");
+    const rows = await AiMockMessage.find({ sessionId: s._id }).sort({ seq: -1 }).limit(12).lean();
+    const question = rows.find((r) => r.role === "interviewer")?.text ?? "";
+    const answer = rows.slice(0, rows.findIndex((r) => r.role === "interviewer") < 0 ? rows.length : rows.findIndex((r) => r.role === "interviewer")).reverse().map((r) => r.text).join(" ");
+    const quality = await evaluateAnswer(s, question, answer, turn.abort.signal);
+    if (turn.abort.signal.aborted) return;
+    const directive = await this.dispatch({ type: "EVALUATED", quality, elapsedSec: this.elapsedSec(s) });
+    if (directive === "none") {
+      this.cur = null;
+      return void this.setState("listening");
+    }
+    await this.runAiTurn(directive, turn);
+  }
+
+  private async saveMessage(role: "interviewer" | "student", text: string, extra: { phase?: string; interrupted?: boolean; meta?: unknown; source?: "voice" | "chat" }): Promise<void> {
     const seq = ++this.msgSeq;
-    await AiMockMessage.create({ sessionId: this.init.sessionId, userId: this.init.userId, seq, role, text, phase: extra.phase, interrupted: extra.interrupted ?? false, meta: extra.meta });
+    await AiMockMessage.create({ sessionId: this.init.sessionId, userId: this.init.userId, seq, role, text, phase: extra.phase, interrupted: extra.interrupted ?? false, source: extra.source ?? "voice", meta: extra.meta });
+    // Both transcript views (captions and the chat panel) are fed from this one event, so they can never disagree.
+    if (role === "student") this.send({ t: "student_msg", seq, text, source: extra.source ?? "voice" });
   }
 
   private async onBargeIn(played: number): Promise<void> {
@@ -284,6 +342,7 @@ export class Room {
       const heard = t.sentences.slice(0, Math.max(0, Math.min(playedSentences, t.sentences.length)));
       if (heard.length) await this.saveMessage("interviewer", heard.join(" "), { interrupted: true, meta: { interruptedAfter: heard.length, planned: t.sentences.length } });
     }
+    await this.dispatch({ type: "INTERRUPTED" });
   }
 
   private onPlaybackDone(turn: number): void {
@@ -304,9 +363,12 @@ export class Room {
     this.clearNudge();
     if (this.nudges >= MAX_NUDGES) return;
     this.nudgeTimer = setTimeout(() => {
-      if (this.ended || this.studentSpeaking || this.cur) return;
+      if (this.ended || this.studentSpeaking || this.cur || this.machine.stage !== "LISTENING_OR_TYPING") return;
       this.nudges++;
-      void this.runAiTurn("silence").catch(() => undefined);
+      void (async () => {
+        const directive = await this.dispatch({ type: "NUDGED" });
+        if (directive === "nudge") await this.runAiTurn("nudge");
+      })().catch(() => undefined);
     }, SILENCE_NUDGE_MS);
   }
   private clearNudge(): void {
@@ -325,7 +387,7 @@ export class Room {
 
   // ------------------------------------------------------------ the AI turn
 
-  private async runAiTurn(cue?: CueName): Promise<void> {
+  private async runAiTurn(directive: CueName, existing?: CurrentTurn): Promise<void> {
     if (this.ended) return;
     const s = await this.load();
     if (!s || s.state !== "INTERVIEW_IN_PROGRESS") return;
@@ -334,7 +396,7 @@ export class Room {
     const total = s.rounds?.interview?.plannedSec ?? 900;
     const elapsed = this.elapsedSec(s);
 
-    const turn: CurrentTurn = { id: ++this.turnSeq, abort: new AbortController(), sentences: [], persisted: false, t0: Date.now(), closing: false };
+    const turn: CurrentTurn = existing ?? { id: ++this.turnSeq, abort: new AbortController(), sentences: [], persisted: false, t0: Date.now(), closing: false };
     this.cur = turn;
     this.setState("thinking");
 
@@ -356,18 +418,16 @@ export class Room {
       if (prev && prev.role === role) prev.content += `\n${content}`;
       else messages.push({ role, content });
     }
-    if (cue || !messages.length || messages[messages.length - 1].role === "assistant") {
-      const cueText = CUES[cue ?? (messages.length ? "resume" : "begin")];
-      const prev = messages[messages.length - 1];
-      if (prev && prev.role === "user") prev.content += `\n${cueText}`;
-      else messages.push({ role: "user", content: cueText });
-    }
-    if (messages[0]?.role !== "user") messages.unshift({ role: "user", content: CUES.begin });
+    const cueText = CUES[directive];
+    const prev = messages[messages.length - 1];
+    if (prev && prev.role === "user") prev.content += `\n${cueText}`;
+    else messages.push({ role: "user", content: cueText });
+    if (messages[0]?.role !== "user") messages.unshift({ role: "user", content: "[Cue from the interview system, not the student: the interview is in progress.]" });
 
     const cov = (s.rounds?.interview?.coverage ?? []) as string[];
     const studentTurns = rows.filter((r) => r.role === "student").length;
     const difficulty = ((s.rounds?.interview?.difficulty as "easier" | "same" | "harder" | undefined) ?? "same");
-    const system = interviewerSystem(persona, ctx, { elapsedSec: elapsed, totalSec: total, coverage: cov.slice(-12), difficulty, studentTurns });
+    const system = interviewerSystem(persona, ctx, { elapsedSec: elapsed, totalSec: total, coverage: cov.slice(-12), difficulty, studentTurns, questionIndex: this.machine.questionIndex, maxQuestions: this.limits.maxQuestions });
 
     const stream = new TurnStream();
     const tts = getTts();
@@ -424,7 +484,7 @@ export class Room {
       const spoken = turn.sentences.join(" ");
       const latency = { llmFirstTokenMs: turn.firstTokenAt ? turn.firstTokenAt - turn.t0 : null, firstSentenceMs: turn.firstSentenceAt ? turn.firstSentenceAt - turn.t0 : null, ttsFirstAudioMs: turn.firstAudioAt ? turn.firstAudioAt - turn.t0 : null, totalMs: Date.now() - turn.t0 };
       turn.persisted = true;
-      await this.saveMessage("interviewer", spoken, { phase: parsed.phase, meta: { ...latency, quality: parsed.answerQuality, cue: cue ?? null } });
+      await this.saveMessage("interviewer", spoken, { phase: parsed.phase, meta: { ...latency, cue: directive } });
       await AiMockSession.updateOne(
         { _id: s._id },
         {
@@ -433,7 +493,10 @@ export class Room {
           $push: { "rounds.interview.latency.turns": { $each: [{ turn: turn.id, serverMs: latency.ttsFirstAudioMs ?? latency.firstSentenceMs ?? latency.totalMs, llmFirstTokenMs: latency.llmFirstTokenMs }], $slice: -80 } },
         },
       );
-      turn.closing = parsed.end;
+      // Only the machine can end the interview: the goodbye is the one turn spoken while it is WRAPPING_UP, whatever the model's meta says.
+      const wasWrapping = endAllowed(this.machine);
+      await this.dispatch({ type: "AI_SPOKE" });
+      turn.closing = wasWrapping;
       this.send({ t: "ai_done", turn: turn.id, text: spoken, tts: this.ttsMode, closing: turn.closing, latency });
       if (this.ttsMode === "browser") this.setState("speaking");
       else if (!turn.firstAudioAt) this.setState("listening");
@@ -446,6 +509,7 @@ export class Room {
       console.error("[aimock-turn]", msg);
       const code = (e as { code?: string })?.code;
       this.send({ t: "error", code: code ?? "ai_unavailable", message: code === "ai_not_configured" ? "The AI provider is not configured." : "The interviewer could not respond just now. You can repeat your answer; the interview is still open.", retryable: true });
+      await this.dispatch({ type: "INTERRUPTED" }); // hand the floor back so the student can try again
       this.setState("listening");
     }
   }
@@ -473,6 +537,7 @@ export class Room {
     if (this.ended) return;
     this.ended = true;
     this.cleanup();
+    await this.dispatch({ type: "STUDENT_ENDED" }).catch(() => undefined); // whatever ended it, the conversation is over
     const s = await this.load();
     if (s && s.state === "INTERVIEW_IN_PROGRESS") {
       const elapsed = this.elapsedSec(s);
@@ -491,10 +556,18 @@ export class Room {
 
 /** Ends an interview from REST (the "End interview" fallback) with the same single, guarded transition. */
 export async function endInterviewRest(sessionId: string, userId: string, tenantId: string): Promise<void> {
+  const live = rooms.get(sessionId);
+  if (live) return live.finish("student"); // the open room closes its socket and does the one guarded transition
   const s = await AiMockSession.findOne({ _id: sessionId, userId });
   if (!s || s.state !== "INTERVIEW_IN_PROGRESS") return;
   const started = s.rounds?.interview?.startedAt ? new Date(s.rounds.interview.startedAt).getTime() : Date.now();
   const elapsed = Math.max(0, Math.round((Date.now() - started - (s.rounds?.interview?.pausedMs ?? 0)) / 1000));
   await transition(s, "INTERVIEW_IN_PROGRESS", "INTERVIEW_COMPLETED", { "rounds.interview.endedAt": new Date(), "rounds.interview.elapsedSec": elapsed, "rounds.interview.endReason": "student" });
   await startEvaluation(sessionId, tenantId);
+}
+
+/** A machine for a session saved before the state machine existed, from what its transcript shows. */
+function seedMachine(messages: number, lastRole: string | undefined, studentAnswers: number): InterviewMachine {
+  if (!messages) return initialMachine();
+  return { ...initialMachine(), stage: lastRole === "student" ? "EVALUATING_ANSWER" : "LISTENING_OR_TYPING", questionIndex: Math.max(1, studentAnswers) };
 }

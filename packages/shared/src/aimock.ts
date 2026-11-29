@@ -64,6 +64,8 @@ export const AIMOCK_CONFIG_SCHEMA = z.object({
   persona: z.string().refine((id) => PERSONAS.some((p) => p.id === id), "Unknown interviewer persona"),
   language: z.enum(AIMOCK_LANGUAGE_IDS),
   length: z.enum(["short", "standard", "extended"]),
+  /** Overrides the interview round's length (the length preset otherwise decides). */
+  interviewMinutes: z.union([z.literal(15), z.literal(20), z.literal(25), z.literal(30)]).optional(),
 });
 export type AiMockConfig = z.infer<typeof AIMOCK_CONFIG_SCHEMA>;
 

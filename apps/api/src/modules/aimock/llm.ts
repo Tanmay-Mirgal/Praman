@@ -10,7 +10,7 @@ import { AppError } from "../../util/errors";
  * Provider credentials stay on the server. Output is untrusted: JSON is always zod-validated.
  */
 
-export type LlmTask = "aptitude" | "aptitude_verify" | "coding_gen" | "coding_eval" | "interview_turn" | "interview_eval" | "analysis" | "resume" | "recommend";
+export type LlmTask = "aptitude" | "aptitude_verify" | "coding_gen" | "coding_eval" | "interview_turn" | "answer_check" | "interview_eval" | "analysis" | "resume" | "recommend";
 
 export type StructuredMode = "json_schema" | "nvext" | "prompt";
 
@@ -34,7 +34,7 @@ export interface LlmDriver {
   stream(req: LlmRequest): AsyncIterable<string>;
 }
 
-const FAST_TASKS: LlmTask[] = ["interview_turn"];
+const FAST_TASKS: LlmTask[] = ["interview_turn", "answer_check"];
 export const modelFor = (task: LlmTask): string => (FAST_TASKS.includes(task) ? config.nvidiaModelFast : config.nvidiaModelReasoning);
 
 let client: OpenAI | null = null;

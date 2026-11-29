@@ -24,6 +24,8 @@ export type MachineEvent =
   | { type: "JOINED" }
   | { type: "AI_SPOKE" }
   | { type: "NUDGED" }
+  /** The student spoke (or typed) over the interviewer, or a reply in flight was cancelled. */
+  | { type: "INTERRUPTED" }
   | { type: "STUDENT_ANSWERED" }
   | { type: "EVALUATED"; quality: AnswerQuality; elapsedSec: number }
   | { type: "TICK"; elapsedSec: number }
@@ -79,6 +81,8 @@ export function reduce(m: InterviewMachine, e: MachineEvent, lim: MachineLimits)
       if (m.stage === "ASKING_QUESTION" || m.stage === "FOLLOW_UP" || m.stage === "NEXT_QUESTION") return go(m, { stage: "LISTENING_OR_TYPING" });
       if (m.stage === "WRAPPING_UP") return go(m, { stage: "COMPLETED" });
       return stay(m);
+    case "INTERRUPTED":
+      return ["GREETING", "ASKING_QUESTION", "FOLLOW_UP", "NEXT_QUESTION", "EVALUATING_ANSWER"].includes(m.stage) ? go(m, { stage: "LISTENING_OR_TYPING", questionIndex: Math.max(1, m.questionIndex) }) : stay(m);
     case "NUDGED":
       return m.stage === "LISTENING_OR_TYPING" ? go(m, { stage: "ASKING_QUESTION" }, "nudge") : stay(m);
     case "STUDENT_ANSWERED":

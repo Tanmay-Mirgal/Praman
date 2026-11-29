@@ -1,7 +1,9 @@
 import { z } from "zod";
-import { INTERVIEW_PHASES, phaseAt, type InterviewPhaseId, type Persona } from "@praman/shared";
+import { INTERVIEW_PHASES, phaseAt, type AnswerQuality, type Directive, type InterviewPhaseId, type Persona } from "@praman/shared";
 import { contextBlock, type InterviewContext } from "./context";
-import { sanitiseUntrusted, UNTRUSTED_RULE } from "./llm";
+import { llmJson, sanitiseUntrusted, UNTRUSTED_RULE } from "./llm";
+import { ANSWER_CHECK_JSON_SCHEMA } from "./schemas";
+import { chargeLlm, type SessionDoc } from "./session";
 
 /**
  * The conversational interviewer: system prompt, per-turn cues, the spoken-text/meta protocol and the sentence
@@ -16,6 +18,9 @@ export interface TurnState {
   coverage: string[];
   difficulty: "easier" | "same" | "harder";
   studentTurns: number;
+  /** Which main question this is (1-based) and the most the interview will ask. Set by the state machine, not the model. */
+  questionIndex: number;
+  maxQuestions: number;
 }
 
 export function interviewerSystem(persona: Persona, ctx: InterviewContext, st: TurnState): string {
@@ -51,8 +56,8 @@ export function interviewerSystem(persona: Persona, ctx: InterviewContext, st: T
     `Interview plan (internal, never announce phases): Introduction, then resume and projects, then technical assessment, then scenario discussion, then behavioural and HR, then closing. Move on when you have enough evidence or time says so, and make transitions sound natural.`,
     `Right now: ${Math.round(st.elapsedSec / 60)} of ${Math.round(st.totalSec / 60)} minutes used (${Math.round(remaining / 60)} min left). The clock suggests the "${phaseInfo.label}" phase: ${phaseInfo.goal}${remaining < 120 ? " Time is nearly up: begin closing." : ""}`,
     `Topics already covered: ${st.coverage.length ? st.coverage.join("; ") : "none yet"}. Current difficulty: ${st.difficulty}. The student has given ${st.studentTurns} answers so far.`,
-    `In the closing phase: ask whether the student has questions, answer relevant ones honestly and briefly (you may say you do not know company-specific details), thank them and end the interview. Set "end": true only on your final goodbye.`,
-    `OUTPUT FORMAT (strict). First the words you will say aloud, nothing else. Then a line containing exactly ${META_MARK} and, on the next line, a JSON object:\n{"phase":"introduction|projects|technical|scenario|behavioural|closing","covered":["short topic just assessed"],"difficulty":"easier|same|harder","answerQuality":"strong|ok|weak|unclear|none","end":false}\nExample:\nThat's interesting. How did you decide between polling and WebSockets for the updates?\n${META_MARK}\n{"phase":"projects","covered":["real-time sync in workspace project"],"difficulty":"same","answerQuality":"ok","end":false}`,
+    `The interview follows a loop that the system runs, not you: you greet once and ask question 1; after each answer the system tells you either to ask ONE follow-up (FOLLOW-UP) or to move to a new topic (NEXT QUESTION); when it is time to finish it tells you to WRAP UP. This is main question ${Math.max(1, st.questionIndex)} of at most ${st.maxQuestions}. You never decide when the interview ends: do not say that the interview or session is ending, over or finished, and do not say goodbye, unless the system cue says WRAP UP. When wrapping up, thank the student warmly, give one sentence of closing and say goodbye; ask no new question.`,
+    `OUTPUT FORMAT (strict). First the words you will say aloud, nothing else. Then a line containing exactly ${META_MARK} and, on the next line, a JSON object:\n{"phase":"introduction|projects|technical|scenario|behavioural|closing","covered":["short topic just assessed"],"difficulty":"easier|same|harder"}\nExample:\nThat's interesting. How did you decide between polling and WebSockets for the updates?\n${META_MARK}\n{"phase":"projects","covered":["real-time sync in workspace project"],"difficulty":"same"}`,
   ].join("\n\n");
 }
 
@@ -83,12 +88,15 @@ export function studentContent(text: string): string {
   return `<<<DATA\n${sanitiseUntrusted(text, 2500)}\nDATA>>>`;
 }
 
-export const CUES = {
-  begin: "[Cue from the interview system, not the student: the student has just joined the room. Greet them naturally, introduce yourself and your role in one sentence, and ask them to introduce themselves and their technical background.]",
-  silence: "[Cue from the interview system, not the student: the student has been silent for a while. Gently check in, offer to rephrase the question or give a small hint as a question. Do not give the answer. Keep it to one or two sentences.]",
-  timeUp: "[Cue from the interview system, not the student: the scheduled time is over. Wrap up now: if the student has not yet had a chance, invite one last question; otherwise thank them warmly and close the interview with a goodbye, and set end to true.]",
-  resume: "[Cue from the interview system, not the student: the connection dropped briefly and the student is back. Say one short sentence welcoming them back and calmly continue from where you were, repeating the last question in a few words if it was unanswered.]",
-  closing: "[Cue from the interview system, not the student: it is time to move to the closing phase. Ask whether the student has any questions for you, and respond naturally.]",
+/** What the system asks the interviewer to do next, one cue per machine directive. The capitalised word is the contract. */
+export type CueName = Exclude<Directive, "none">;
+export const CUES: Record<CueName, string> = {
+  greet: "[Cue from the interview system, not the student: GREET. The student has just joined the room. Greet them once, introduce yourself and your role in one sentence, say in one sentence that this is a short practice interview for the target role with a few questions and follow-ups, then ask question 1: ask them to introduce themselves and their technical background.]",
+  ask_followup: "[Cue from the interview system, not the student: FOLLOW-UP. React briefly to what the student just said, then ask exactly ONE targeted follow-up that digs into that answer. Do not change topic and do not ask a second question.]",
+  ask_next: "[Cue from the interview system, not the student: NEXT QUESTION. Acknowledge the answer in a few words, then move to a NEW topic from the profile, the role or the plan and ask ONE question.]",
+  wrap_up: "[Cue from the interview system, not the student: WRAP UP. The interview is finished. Thank the student warmly, give one sentence of closing feedback and say goodbye. Ask no new question.]",
+  nudge: "[Cue from the interview system, not the student: NUDGE. The student has been silent for a while. Gently check in, offer to rephrase the question or give a small hint as a question. Do not give the answer. One or two sentences.]",
+  resume: "[Cue from the interview system, not the student: RESUME. The connection dropped briefly and the student is back. Say one short sentence welcoming them back and repeat the last question in a few words.]",
 };
 
 // ---------------------------------------------------------------- spoken-text streaming
@@ -109,7 +117,10 @@ export class TurnStream {
       return [];
     }
     this.buf += delta;
-    const idx = this.buf.indexOf("###");
+    // The meta block starts at the marker; a model that forgot the marker still must not have its JSON read aloud.
+    const marker = this.buf.indexOf("###");
+    const bare = this.buf.indexOf('{"phase"');
+    const idx = marker >= 0 && bare >= 0 ? Math.min(marker, bare) : Math.max(marker, bare);
     if (idx >= 0) {
       const before = this.buf.slice(0, idx);
       this.metaBuf = this.buf.slice(idx);
@@ -165,4 +176,38 @@ export function speakable(text: string): string {
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+// ---------------------------------------------------------------- answer triage (EVALUATING_ANSWER)
+
+const answerCheckSchema = z.object({ quality: z.enum(["strong", "ok", "weak", "unclear"]), note: z.string().max(300).catch("") });
+
+/**
+ * A fast, separate call that sorts the student's answer into strong / ok / weak / unclear so the state machine (not the
+ * model that speaks) decides between a follow-up and the next question. Any failure counts as "ok": the interview goes on.
+ */
+export async function evaluateAnswer(session: SessionDoc, question: string, answer: string, signal?: AbortSignal): Promise<AnswerQuality> {
+  try {
+    await chargeLlm(session._id);
+    const r = await llmJson(
+      "answer_check",
+      {
+        system:
+          "You are an answer triage assistant for a mock interview. Classify the student's answer to the interviewer's question: " +
+          '"strong" (specific, correct, shows depth), "ok" (relevant but shallow or partly complete), "weak" (wrong, vague, off-topic or "I don\'t know"), "unclear" (cannot tell: very short or likely speech-recognition noise). ' +
+          UNTRUSTED_RULE +
+          " Reply with JSON only.",
+        user: `Interviewer's question: ${sanitiseUntrusted(question, 400)}\nStudent's answer:\n<<<DATA\n${sanitiseUntrusted(answer, 1500)}\nDATA>>>\nReturn JSON: {"quality":"strong|ok|weak|unclear","note":"one short reason"}`,
+        maxTokens: 120,
+        temperature: 0,
+        timeoutMs: 4000,
+        signal,
+        jsonSchema: ANSWER_CHECK_JSON_SCHEMA,
+      },
+      answerCheckSchema,
+    );
+    return r.data.quality;
+  } catch {
+    return "ok";
+  }
 }

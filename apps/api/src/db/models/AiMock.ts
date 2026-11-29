@@ -26,6 +26,7 @@ const session = new Schema(
           persona: { type: String, required: true },
           language: { type: String, required: true },
           length: { type: String, required: true },
+          interviewMinutes: Number,
         },
         { _id: false },
       ),
@@ -76,6 +77,8 @@ const session = new Schema(
         coverage: { type: [String], default: [] },
         difficulty: String,
         pausedMs: { type: Number, default: 0 },
+        // The conversation state machine (packages/shared interviewMachine.ts). Absent on sessions saved before it existed.
+        machine: { type: Schema.Types.Mixed },
         disconnectedAt: Date,
         consent: { _id: false, microphone: Boolean, camera: Boolean, storeTranscript: Boolean, at: Date },
         provider: { type: Schema.Types.Mixed },
@@ -201,6 +204,8 @@ const message = new Schema(
     text: { type: String, required: true, maxlength: 6000 },
     phase: String,
     interrupted: { type: Boolean, default: false },
+    // How the student answered: spoken (default, also for old rows) or typed in the chat panel.
+    source: { type: String, enum: ["voice", "chat"], default: "voice" },
     meta: { type: Schema.Types.Mixed },
   },
   { timestamps: true },

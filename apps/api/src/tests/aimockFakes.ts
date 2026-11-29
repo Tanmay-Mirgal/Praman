@@ -100,8 +100,12 @@ function interviewEval(user: string) {
 }
 
 export const fakeLlm = {
-  calls: [] as Array<{ kind: string; system: string; user: string }>,
+  calls: [] as Array<{ kind: string; system: string; user: string; cue?: string }>,
   failNext: 0,
+  /** Make every interviewer reply claim end:true (a model that ends the interview on its own). */
+  forceEnd: false,
+  /** Emit the meta JSON without the ###META marker (a model that forgot the protocol). */
+  metaWithoutMarker: false,
   /** Batch numbers of every aptitude generation call, in order (retries repeat the number). */
   aptitudeBatches: [] as number[],
   /** Awaited before an aptitude generation call is answered: block it, or throw to make that call fail. */
@@ -143,6 +147,11 @@ export const fakeLlm = {
         kind = "interview_eval";
         out = interviewEval(user);
       }
+      else if (sys.includes("answer triage")) {
+        kind = "answer_check";
+        const words = (/<<<DATA\n([\s\S]*?)\nDATA>>>/.exec(user)?.[1] ?? "").trim().split(/\s+/).filter(Boolean).length;
+        out = { quality: words < 6 ? "weak" : words >= 18 ? "strong" : "ok", note: "fake triage" };
+      }
       else if (sys.includes("aptitude coach")) {
         kind = "analysis";
         out = { summary: "Good.", reasoning: "Careful.", timeManagement: "Fine.", strongTopics: ["Arithmetic"], weakTopics: [], practiceAreas: ["DI"] };
@@ -166,28 +175,32 @@ export const fakeLlm = {
       }
       return JSON.stringify(out);
     },
-    async *stream(req: LlmRequest) {
-      fakeLlm.calls.push({ kind: "interview_turn", system: req.system, user: JSON.stringify(req.messages ?? []) });
+    async *stream(req: LlmRequest): AsyncGenerator<string> {
       const last = (req.messages ?? [])[(req.messages ?? []).length - 1]?.content ?? "";
+      const cue = /\b(GREET|FOLLOW-UP|NEXT QUESTION|WRAP UP|NUDGE|RESUME)\b/.exec(last)?.[1] ?? "ANSWER";
+      fakeLlm.calls.push({ kind: "interview_turn", system: req.system, user: JSON.stringify(req.messages ?? []), cue });
       let text: string;
-      let meta = '{"phase":"projects","covered":["intro"],"difficulty":"same","answerQuality":"ok","end":false}';
-      if (last.includes("has just joined the room")) text = "Good morning, I am Alex. Could you introduce yourself and your technical background?";
-      else if (last.includes("scheduled time is over")) {
-        text = "That is all the time we have. Thank you, and good luck. Goodbye.";
-        meta = '{"phase":"closing","covered":[],"difficulty":"same","answerQuality":"ok","end":true}';
-      }
-      else if (last.includes("connection dropped")) text = "Welcome back. Let us continue where we were.";
+      if (cue === "GREET") text = "Good morning, I am Alex. Could you introduce yourself and your technical background?";
+      else if (cue === "WRAP UP") text = "That is all the time we have. Thank you, and good luck. Goodbye.";
+      else if (cue === "RESUME") text = "Welcome back. Let us continue where we were.";
+      else if (cue === "NUDGE") text = "Take your time. Would it help if I rephrased the question?";
       else {
         const spoken = last.replace(/<<<DATA|DATA>>>/g, "");
         const word = spoken.split(/[^A-Za-z]+/).filter((w) => w.length > 5).sort((a, b) => b.length - a.length)[0] ?? "that";
         text = `You mentioned ${word}. Could you explain how you used it? And what would break first at scale?`;
       }
-      for (const piece of (text + `\n###META\n${meta}`).match(/.{1,12}/gs) ?? []) yield piece;
+      const forceEnd: boolean = fakeLlm.forceEnd;
+      const bare: boolean = fakeLlm.metaWithoutMarker;
+      const meta = `{"phase":"projects","covered":["intro"],"difficulty":"same","answerQuality":"ok","end":${forceEnd || cue === "WRAP UP"}}`;
+      const full: string = text + (bare ? `\n${meta}` : `\n###META\n${meta}`);
+      for (const piece of full.match(/.{1,12}/gs) ?? []) yield piece;
     },
   } satisfies LlmDriver,
   reset() {
     this.calls = [];
     this.failNext = 0;
+    this.forceEnd = false;
+    this.metaWithoutMarker = false;
     this.aptitudeBatches = [];
     this.beforeAptitude = null;
     this.codingCalls = 0;

@@ -101,6 +101,18 @@ describe("interview state machine", () => {
     expect(m).toMatchObject({ stage: "LISTENING_OR_TYPING", questionIndex: 2 });
   });
 
+  it("an interrupted turn hands the floor back to the student, except during the goodbye", () => {
+    for (const stage of ["GREETING", "ASKING_QUESTION", "FOLLOW_UP", "NEXT_QUESTION", "EVALUATING_ANSWER"] as InterviewStage[]) {
+      const r = reduce({ ...initialMachine(), stage }, { type: "INTERRUPTED" }, LIM);
+      expect(r.machine).toMatchObject({ stage: "LISTENING_OR_TYPING" });
+      expect(r.machine.questionIndex).toBeGreaterThanOrEqual(1);
+      expect(r.directive).toBe("none");
+    }
+    for (const stage of ["IDLE", "LISTENING_OR_TYPING", "WRAPPING_UP", "COMPLETED"] as InterviewStage[]) {
+      expect(reduce({ ...initialMachine(), stage }, { type: "INTERRUPTED" }, LIM).machine.stage).toBe(stage);
+    }
+  });
+
   it("rejoining repeats whatever the interviewer owed the student", () => {
     const at = (stage: InterviewStage): InterviewMachine => ({ ...initialMachine(), stage, questionIndex: 2 });
     expect(reduce(at("LISTENING_OR_TYPING"), { type: "JOINED" }, LIM).directive).toBe("resume");

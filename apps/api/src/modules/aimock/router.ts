@@ -100,7 +100,7 @@ function sessionView(s: SessionDoc) {
     rounds: {
       aptitude: { status: doneApt ? "done" : s.state === "APTITUDE_IN_PROGRESS" ? "in_progress" : s.state === "GENERATING_APTITUDE" ? "generating" : "pending", percent: apt?.result?.percent ?? null, deadlineAt: apt?.deadlineAt ?? null, questions: apt?.questionCount ?? lens.aptitudeQuestions, minutes: lens.aptitudeMinutes },
       coding: { status: doneCod ? "done" : s.state === "CODING_IN_PROGRESS" ? "in_progress" : s.state === "GENERATING_CODING_TEST" ? "generating" : "pending", percent: cod?.result?.percent ?? null, skipped: Boolean(cod?.skippedAt), deadlineAt: cod?.deadlineAt ?? null, challenges: lens.codingChallenges, minutes: lens.codingMinutes },
-      interview: { status: doneItv ? "done" : s.state === "INTERVIEW_IN_PROGRESS" ? "in_progress" : s.state === "INTERVIEW_LOBBY" ? "lobby" : "pending", minutes: lens.interviewMinutes, elapsedSec: itv?.elapsedSec ?? null, endReason: itv?.endReason ?? null },
+      interview: { status: doneItv ? "done" : s.state === "INTERVIEW_IN_PROGRESS" ? "in_progress" : s.state === "INTERVIEW_LOBBY" ? "lobby" : "pending", minutes: Math.round((s.rounds?.interview?.plannedSec ?? lens.interviewMinutes * 60) / 60), elapsedSec: itv?.elapsedSec ?? null, endReason: itv?.endReason ?? null },
     },
     next: NEXT[s.state as SessionState] ?? null,
     createdAt: s.createdAt,
@@ -203,7 +203,7 @@ aiMockRouter.post("/sessions", limit("create", 10, 10 * 60_000), async (req, res
   const context = await buildInterviewContext(req.user!.id, cfg);
   let s: SessionDoc;
   try {
-    s = await AiMockSession.create({ userId: uid, config: cfg, scoring: DEFAULT_SCORING, context, expiresAt: newExpiry(), "rounds.interview.plannedSec": AIMOCK_LENGTHS[cfg.length].interviewMinutes * 60 });
+    s = await AiMockSession.create({ userId: uid, config: cfg, scoring: DEFAULT_SCORING, context, expiresAt: newExpiry(), "rounds.interview.plannedSec": (cfg.interviewMinutes ?? AIMOCK_LENGTHS[cfg.length].interviewMinutes) * 60 });
   } catch (e) {
     if ((e as { code?: number }).code === 11000) throw new AppError(409, "active_session_exists", "You already have a mock interview in progress.");
     throw e;
@@ -441,7 +441,7 @@ aiMockRouter.get("/sessions/:id/interview/prep", async (req, res) => {
   res.json({
     session: sessionView(s),
     persona: { id: p.id, name: p.name, title: p.title, interviewType: p.interviewType, attire: p.attire, room: p.room, gender: p.gender, avatarPreview: (await avatarPreviews([p.id]))[p.id] ?? null },
-    minutes: lens.interviewMinutes,
+    minutes: Math.round((s.rounds?.interview?.plannedSec ?? lens.interviewMinutes * 60) / 60),
     speech: speechStatus(),
     aiConfigured: llmConfigured(),
     consentVersion: CONSENT_VERSION,
