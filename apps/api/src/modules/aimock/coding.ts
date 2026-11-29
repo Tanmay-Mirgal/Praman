@@ -15,7 +15,7 @@ import {
 import { AiMockChallenge, AiMockSession, AiMockSubmission } from "../../db/models";
 import { AppError } from "../../util/errors";
 import { assertSandboxWorks, requireExecutor, runTests, type Executor, type TestIn, type TestSetResult } from "./executor";
-import { contextBlock, type InterviewContext } from "./context";
+import type { InterviewContext } from "./context";
 import { llmJson, sanitiseUntrusted, UNTRUSTED_RULE } from "./llm";
 import { chargeExec, chargeLlm, errMessage, transition, type SessionDoc } from "./session";
 
@@ -28,16 +28,25 @@ export const LIMITS: Record<AiMockLanguage, { timeMs: number; memoryMb: number }
 };
 export const MAX_CODE_BYTES = 40_000;
 
-const TYPES: Record<string, string[]> = {
-  "Software Development Engineer": ["Data structures and algorithms", "Data structures and algorithms", "Object-oriented design simulation"],
-  "Full-Stack Developer": ["API request/response logic", "Data transformation", "Data structures and algorithms"],
-  "Frontend Developer": ["Data transformation for UI state", "String and DOM-tree style processing", "Data structures and algorithms"],
-  "Backend Developer": ["API implementation logic", "Database-query style data processing", "Data structures and algorithms"],
-  "AI/ML Engineer": ["Numerical data processing", "Data transformation", "Data structures and algorithms"],
-  "Data Analyst": ["Database-query style aggregation", "Data transformation", "Debugging a flawed approach"],
-  "DevOps Engineer": ["Log and text processing", "Scheduling and resource logic", "Data structures and algorithms"],
-  "Mobile Application Developer": ["State and event processing", "Data transformation", "Data structures and algorithms"],
-};
+/** Every role gets classic data-structures-and-algorithms problems: the same plain, abstract kind a campus coding round uses. */
+export const DSA_TOPICS = [
+  "Arrays and hashing (frequency counts, duplicates, two-sum style)",
+  "Strings (palindromes, anagrams, valid parentheses, character counts)",
+  "Two pointers or sliding window on an array or string",
+  "Sorting and binary search",
+  "Stacks and queues",
+  "Simple recursion or beginner dynamic programming (fibonacci style, climbing stairs, max subarray)",
+  "Prefix sums and simple array maths",
+  "Grids and matrices (traversal, counting)",
+];
+/** A stable topic per attempt and challenge: a different one for each challenge, and not the same first topic for everybody. */
+export function dsaTopicFor(seed: string, index: number): string {
+  let h = 2166136261; // FNV-1a, then mixed so that neighbouring ids do not land on neighbouring topics
+  for (const ch of seed) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  h ^= h >>> 15;
+  h = Math.imul(h, 2246822519) >>> 0;
+  return DSA_TOPICS[(h + index) % DSA_TOPICS.length];
+}
 
 export function starterFor(lang: AiMockLanguage, title: string): string {
   const head = `Challenge: ${title}`;
@@ -63,9 +72,9 @@ export function challengePrompt(ctx: InterviewContext, type: string, difficulty:
       UNTRUSTED_RULE +
       " Reply with JSON only.",
     user:
-      `Create ONE ${difficulty} coding challenge (challenge ${index + 1}). Type: ${type}. Target role: ${ctx.role}.\n` +
-      `Make it relevant to the student's skills and projects where natural, but it must be solvable with general programming knowledge and must not need external libraries.\n` +
-      `${contextBlock(ctx, { resume: false })}\n` +
+      `Create ONE ${difficulty} coding challenge (challenge ${index + 1}). Type: a classic data structures and algorithms problem. Topic: ${type}.\n` +
+      `Keep it simple and abstract, like a LeetCode Easy (for intermediate, an easy-to-medium one; for advanced, a medium one): one core idea, solvable in under 30 lines with general programming knowledge and no external libraries. ` +
+      `State it in plain terms about an array, a string, a grid or numbers, in at most 4 or 5 sentences. NO business story or scenario (no registrations, APIs, databases, orders, users or events), no real-world framing and no tricky wording.\n` +
       (priorSession ? `Earlier performance in this attempt: ${priorSession}. Calibrate difficulty accordingly.\n` : "") +
       (prior.length ? `Do NOT reuse these titles/ideas: ${prior.join("; ")}.\n` : "") +
       `Requirements:\n- Fully specify the input format and output format. Output must be deterministic and unique for each input (no "any valid answer" problems).\n` +
@@ -113,8 +122,7 @@ type MadeChallenge = Awaited<ReturnType<typeof generateOne>>;
 const FATAL = ["ai_not_configured", "usage_limit", "executor_not_configured", "executor_unavailable"];
 
 async function generateOne(ex: Executor, session: SessionDoc, ctx: InterviewContext, index: number, prior: string[], priorSession: string, signal?: AbortSignal) {
-  const types = TYPES[session.config.role] ?? TYPES["Software Development Engineer"];
-  const type = types[index % types.length];
+  const type = dsaTopicFor(String(session._id), index);
   let lastErr = "";
   for (let attempt = 0; attempt < 2; attempt++) {
     if (signal?.aborted) throw new AppError(499, "aborted", "Generation was cancelled.");

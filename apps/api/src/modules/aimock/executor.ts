@@ -77,11 +77,16 @@ export class PistonExecutor implements Executor {
     return this.apiKey ? { "Content-Type": "application/json", Authorization: this.apiKey } : { "Content-Type": "application/json" };
   }
   async health() {
-    try {
-      return (await http(`${this.root}/runtimes`, { headers: this.headers(), timeoutMs: 4000 })).ok;
-    } catch {
-      return false;
+    // A hosted service can drop or delay one request; the answer is cached for 30 s and gates the Start button, so ask twice before saying no.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        if ((await http(`${this.root}/runtimes`, { headers: this.headers(), timeoutMs: 8000 })).ok) return true;
+        return false; // an answer such as 401 will not change on a retry
+      } catch {
+        /* network error or timeout: try once more */
+      }
     }
+    return false;
   }
   async run(req: ExecRequest): Promise<ExecResult> {
     const lang = PISTON_LANG[req.language];

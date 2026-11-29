@@ -46,6 +46,16 @@ describe("Piston client: hosted, Piston-compatible service", () => {
     expect(await new PistonExecutor("https://api.onlinecompiler.io/api/v2/piston", "bad").health()).toBe(false);
   });
 
+  it("one slow or dropped health request does not mark a working runner as unreachable", async () => {
+    let n = 0;
+    vi.stubGlobal("fetch", async () => {
+      if (++n === 1) throw new TypeError("fetch failed");
+      return new Response("[]", { status: 200 });
+    });
+    expect(await new PistonExecutor("https://api.onlinecompiler.io/api/v2/piston", "k").health()).toBe(true);
+    expect(n).toBe(2);
+  });
+
   const compileFails: Array<[string, ExecRequest["language"], string]> = [
     ["python", "python", '  File "main.py", line 1\n    print("a"\n         ^\nSyntaxError: \'(\' was never closed\n'],
     ["python indentation", "python", '  File "main.py", line 2\n    x = 1\nIndentationError: unexpected indent\n'],

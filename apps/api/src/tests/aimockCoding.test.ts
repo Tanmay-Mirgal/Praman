@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AiMockChallenge, AiMockSession } from "../db/models";
 import { waitForJobs } from "../modules/aimock/session";
+import { challengePrompt, DSA_TOPICS, dsaTopicFor } from "../modules/aimock/coding";
 import { resetSandboxCheck } from "../modules/aimock/executor";
 import { fakeExecutor, fakeLlm } from "./aimockFakes";
 import { useMockHarness, type Student } from "./aimockHarness";
@@ -104,6 +105,26 @@ describe("Round 2: a runner that answers but cannot run code", () => {
       resetSandboxCheck();
     }
     expect((await s.post(`/api/aimock/sessions/${id}/coding/start`).send({})).status).toBe(202); // and it starts once the runner works
+  });
+});
+
+describe("Round 2: problems are plain data-structures-and-algorithms questions", () => {
+  const ctx = { role: "Full-Stack Developer", skills: ["React", "Node.js"], projects: ["Campus event portal"] } as never;
+  it("asks for a classic, simple DSA problem with no business scenario, whatever the role", () => {
+    const roles = ["Full-Stack Developer", "Frontend Developer", "Backend Developer", "Data Analyst", "DevOps Engineer"];
+    for (const role of roles) {
+      const topic = dsaTopicFor(role, 0);
+      expect(DSA_TOPICS).toContain(topic);
+      const user = challengePrompt({ ...(ctx as object), role } as never, topic, "intermediate", [], "", 0).user;
+      expect(user).toMatch(/data structures and algorithms/i);
+      expect(user).toMatch(/no (business )?(story|scenario)/i);
+      expect(user).toMatch(/LeetCode Easy/);
+      expect(user).not.toMatch(/API request|database-query|Relevant to the student/i);
+    }
+  });
+  it("gives each challenge of an attempt a different topic, and attempts do not all start the same", () => {
+    expect(new Set([0, 1, 2].map((i) => dsaTopicFor("sess-a", i))).size).toBe(3);
+    expect(new Set(["a1", "b2", "c3", "d4", "e5", "f6", "g7", "h8"].map((id) => dsaTopicFor(id, 0))).size).toBeGreaterThan(2);
   });
 });
 
