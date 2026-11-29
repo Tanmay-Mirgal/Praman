@@ -33,3 +33,11 @@ export async function revokeAllAuth(userId: string): Promise<{ sessions: number;
   const [s, a] = await Promise.all([sessions().deleteMany({ userId: oid(userId) }), accounts().deleteMany({ userId: oid(userId) })]);
   return { sessions: s.deletedCount, accounts: a.deletedCount };
 }
+
+/** Creates a token-less GitHub link for a user who linked GitHub before Better Auth; returns false if one already exists. */
+export async function ensureGithubStub(userId: string, githubId: number): Promise<boolean> {
+  if (await accounts().findOne({ userId: oid(userId), providerId: "github" }, { projection: { _id: 1 } })) return false;
+  const now = new Date();
+  await accounts().insertOne({ userId: oid(userId), providerId: "github", accountId: String(githubId), createdAt: now, updatedAt: now });
+  return true;
+}
