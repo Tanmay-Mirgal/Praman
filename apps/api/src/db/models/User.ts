@@ -10,7 +10,7 @@ const schema = new Schema(
     passwordHash: String,
     githubLogin: String,
     githubId: { type: Number, unique: true, sparse: true },
-    githubTokenEnc: String, // unused: the token lives only in the encrypted session claim
+    githubTokenEnc: String, // legacy and unused: the GitHub token now lives in Better Auth's ba_account row, encrypted
     consentAt: Date,
     consentRevokedAt: Date,
     // Officer-confirmed academic records (what eligibility uses).

@@ -50,7 +50,6 @@ consentRouter.post("/revoke", async (req, res) => {
   }
   user.consentAt = undefined;
   user.consentRevokedAt = new Date();
-  user.githubTokenEnc = undefined;
   await user.save();
   await append(req.user!.id, "consent.revoked", { reposRemoved: removed });
   await dropGithubAccounts(req.user!.id);

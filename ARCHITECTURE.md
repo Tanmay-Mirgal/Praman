@@ -18,7 +18,7 @@ packages/shared/src
 apps/api/src
   db/models       User, Profile, ResumeFile, Roadmap, Drive, Application, InterviewSlot, Decision,
                   MockQuestion/Attempt, AuditLog, Skill, TargetRole, LlmCache, Tenant
-  modules/auth    login, student registration, GitHub OAuth (sign in or connect)
+  modules/auth    Better Auth setup, login, student registration, GitHub OAuth (sign in or connect)
   modules/profile wizard endpoints, resume upload/serve, suggestions
   modules/github  repo picker (metadata), validated selection, removal
   modules/roadmap generate/save/update, milestone completion, drive-demand counts
@@ -32,7 +32,7 @@ apps/web/src/app
 
 ## Data flow
 
-1. **Sign in / register** → session cookie (JWT, httpOnly) carrying `tenantId`; every request runs inside that tenant via `AsyncLocalStorage`, and the Mongoose `tenantPlugin` filters every read and write.
+1. **Sign in / register** → a Better Auth session cookie (httpOnly, 8 h); `requireAuth` loads the Praman user from the session and runs the request inside that user's `tenantId` via `AsyncLocalStorage`, and the Mongoose `tenantPlugin` filters every read and write.
 2. **Wizard** → `GET /api/me/profile` returns the saved profile plus `onboarding.step`. Each step saves through its own endpoint and records the step in `Profile.stepsDone`.
 3. **Roadmap** → `POST /api/me/roadmap/generate` builds an evidence ledger from the saved profile, asks the model (or the offline template), validates the JSON with zod, keeps only ledger ids and stores the result. `GET /api/me/roadmap` returns it with `updateAvailable` when the profile fingerprint changed.
 4. **Drives** → the officer pastes a JD, `POST /api/drives/analyze` suggests skills (nothing saved), the officer edits and publishes. `GET /api/me/drives` evaluates each published drive for the student; `POST /api/me/applications` records a `Decision` and an `Application`.
@@ -43,5 +43,5 @@ apps/web/src/app
 - Roles: `requireRole("student" | "officer")` per router; students cannot reach `/api/officer/*` or officer drive actions.
 - College isolation: tenant plugin; officers of another college receive 404 for students, drives and resumes.
 - Resume PDFs are stored in Mongo and only streamed to the owner or same-college officers with `Cache-Control: private, no-store`.
-- GitHub token: encrypted claim in the session cookie only; revoked consent deletes repository analysis and drops the claim.
+- GitHub token: stored encrypted in Better Auth's `ba_account` row (`BETTER_AUTH_SECRET`), never sent to the browser; revoked consent deletes repository analysis and the GitHub link, and privacy erase deletes every session and account row.
 - AI output is untrusted: zod-validated, evidence ids filtered to the student's own ledger, never used for eligibility or verification.

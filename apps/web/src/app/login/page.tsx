@@ -13,7 +13,6 @@ type Who = "student" | "officer";
 const GITHUB_MESSAGES: Record<string, string> = {
   no_account: "No Praman account matches this GitHub account. Create a student account first, then connect GitHub in onboarding.",
   taken: "This GitHub account is already linked to another Praman account.",
-  ambiguous: "More than one account matches this GitHub email. Sign in with your email and password.",
   retired: "This account type no longer exists. Ask your Placement Officer for access.",
   error: "GitHub sign-in failed. Try again or use your email and password.",
 };

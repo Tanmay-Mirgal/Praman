@@ -34,7 +34,8 @@ Copy-Item .env.example .env   # then fill it in
 | Variable | Notes |
 | --- | --- |
 | `MONGODB_URI` | Atlas connection string, or `mongodb://127.0.0.1:27017/praman` |
-| `JWT_SECRET` | any long random string (also derives the key that encrypts the GitHub token claim) |
+| `JWT_SECRET` | any long random string (signs the interview WebSocket tickets and public proof links) |
+| `BETTER_AUTH_SECRET` | encrypts the stored GitHub access token. Set it explicitly in production and keep it stable; falls back to `JWT_SECRET` |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` / `BETTER_AUTH_URL` | GitHub OAuth app run through Better Auth (scopes `read:user user:email`). Callback URL to register on GitHub: `<BETTER_AUTH_URL>/api/auth/callback/github` (production: the Vercel origin). Optional: without them students use manual projects |
 | `NVIDIA_API_KEY` / `NVIDIA_MODEL` | optional. Without a key the roadmap and JD suggestions use labelled offline templates |
 | `WEB_ORIGIN` / `API_PORT` | `http://localhost:3000` / `4000` |
@@ -43,6 +44,7 @@ Copy-Item .env.example .env   # then fill it in
 ## Run
 
 ```powershell
+npm run migrate:auth   # one-off, idempotent: moves passwords and GitHub links from older databases into Better Auth (see DECISIONS.md)
 npm run seed          # idempotent: only adds what is missing. `-- --reset` is the only way it drops data
 npm run dev           # API on :4000 and web on :3000
 npm test              # vitest (api + shared)
@@ -56,6 +58,8 @@ Demo logins (password `demo1234`): `officer.a@demo.test`, `officer.b@demo.test`,
 ## Existing data
 
 The redesign is compatible with existing databases. Old students open the wizard at their first missing step. Skills they already had are carried over as Self-declared entries. Old collections (viva sessions, attestations, mail, credentials and so on) are left untouched but no longer used. Mentor and recruiter accounts remain in the database but can no longer sign in.
+
+Databases created before Better Auth owned sessions need `npm run migrate:auth` once (re-run it after deploying; it only adds rows and is idempotent). Everyone signs in once more, and students who had connected GitHub keep GitHub sign-in but press **Connect GitHub** again before repositories can be listed.
 
 ## Layout
 

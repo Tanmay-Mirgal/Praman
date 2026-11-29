@@ -1,6 +1,5 @@
 import "express-async-errors";
 import express from "express";
-import cookieParser from "cookie-parser";
 import cors from "cors";
 import { config } from "./config";
 import { errorHandler, notFoundHandler } from "./middleware/error";
@@ -24,7 +23,6 @@ export function createApp() {
   // Better Auth owns only the OAuth callback; it must see the raw request, so it is mounted before the body parser.
   app.get("/api/auth/callback/:provider", (req, res) => void toNodeHandler(getAuth())(req, res));
   app.use(express.json({ limit: "1mb" }));
-  app.use(cookieParser());
 
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true });
