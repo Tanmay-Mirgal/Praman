@@ -10,6 +10,14 @@ import { cn } from "@/lib/utils";
 
 type Who = "student" | "officer";
 
+const GITHUB_MESSAGES: Record<string, string> = {
+  no_account: "No Praman account matches this GitHub account. Create a student account first, then connect GitHub in onboarding.",
+  taken: "This GitHub account is already linked to another Praman account.",
+  ambiguous: "More than one account matches this GitHub email. Sign in with your email and password.",
+  retired: "This account type no longer exists. Ask your Placement Officer for access.",
+  error: "GitHub sign-in failed. Try again or use your email and password.",
+};
+
 export default function LoginPage() {
   const router = useRouter();
   const qc = useQueryClient();
@@ -22,6 +30,10 @@ export default function LoginPage() {
   const [tenantId, setTenantId] = useState("");
   const [busy, setBusy] = useState(false);
   const colleges = useQuery({ queryKey: ["colleges"], queryFn: () => api<{ colleges: Array<{ id: string; name: string }> }>("/auth/colleges") });
+  useEffect(() => {
+    const reason = new URLSearchParams(window.location.search).get("github");
+    if (reason) toast(GITHUB_MESSAGES[reason] ?? GITHUB_MESSAGES.error);
+  }, []);
   useEffect(() => {
     if (!tenantId && colleges.data?.colleges[0]) setTenantId(colleges.data.colleges[0].id);
   }, [colleges.data, tenantId]);
