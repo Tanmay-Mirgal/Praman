@@ -14,7 +14,7 @@ import {
 } from "@praman/shared";
 import { AiMockChallenge, AiMockSession, AiMockSubmission } from "../../db/models";
 import { AppError } from "../../util/errors";
-import { requireExecutor, runTests, type Executor, type TestIn, type TestSetResult } from "./executor";
+import { assertSandboxWorks, requireExecutor, runTests, type Executor, type TestIn, type TestSetResult } from "./executor";
 import { contextBlock, type InterviewContext } from "./context";
 import { llmJson, sanitiseUntrusted, UNTRUSTED_RULE } from "./llm";
 import { chargeExec, chargeLlm, errMessage, transition, type SessionDoc } from "./session";
@@ -110,7 +110,7 @@ export async function validateAgainstReference(ex: Executor, ch: GeneratedChalle
 }
 
 type MadeChallenge = Awaited<ReturnType<typeof generateOne>>;
-const FATAL = ["ai_not_configured", "usage_limit", "executor_not_configured"];
+const FATAL = ["ai_not_configured", "usage_limit", "executor_not_configured", "executor_unavailable"];
 
 async function generateOne(ex: Executor, session: SessionDoc, ctx: InterviewContext, index: number, prior: string[], priorSession: string, signal?: AbortSignal) {
   const types = TYPES[session.config.role] ?? TYPES["Software Development Engineer"];
@@ -181,6 +181,7 @@ async function insertChallenge(session: SessionDoc, m: MadeChallenge, order: num
  */
 export async function generateCoding(session: SessionDoc, ctx: InterviewContext): Promise<void> {
   const ex = requireExecutor();
+  await assertSandboxWorks(ex, session.config.language as AiMockLanguage); // a restart can resume generation against a runner that has since broken
   const len = AIMOCK_LENGTHS[session.config.length as keyof typeof AIMOCK_LENGTHS];
   const n = len.codingChallenges;
   const apt = session.rounds?.aptitude?.result as { percent?: number } | undefined;

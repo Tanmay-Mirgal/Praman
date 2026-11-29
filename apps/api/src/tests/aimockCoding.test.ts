@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { AiMockChallenge, AiMockSession } from "../db/models";
 import { waitForJobs } from "../modules/aimock/session";
-import { fakeLlm } from "./aimockFakes";
+import { resetSandboxCheck } from "../modules/aimock/executor";
+import { fakeExecutor, fakeLlm } from "./aimockFakes";
 import { useMockHarness, type Student } from "./aimockHarness";
 
 const h = useMockHarness();
@@ -82,6 +83,27 @@ describe("Round 2: progressive generation", () => {
     await s.get(`/api/aimock/sessions/${id}`); // touching the session applies the lifecycle rules
     await generated(s, id);
     expect((await coding(s, id)).challenges).toHaveLength(2);
+  });
+});
+
+describe("Round 2: a runner that answers but cannot run code", () => {
+  it("is refused at once with a clear message, before the student waits on a skeleton", async () => {
+    const s = await h.student("Broken Bea");
+    const id = await h.toAptitudeCompleted(s);
+    fakeExecutor.broken = "Cannot run proxy, clone failed: Invalid argument";
+    resetSandboxCheck();
+    try {
+      const r = await s.post(`/api/aimock/sessions/${id}/coding/start`).send({});
+      expect(r.status).toBe(503);
+      expect(r.body.error.code).toBe("executor_unavailable");
+      expect(r.body.error.message).toContain("Code runner isn't working");
+      expect((await h.sessionOf(s, id)).state).toBe("APTITUDE_COMPLETED");
+      expect(fakeLlm.calls.filter((c) => c.kind === "coding_gen")).toHaveLength(0); // no model call was spent
+    } finally {
+      fakeExecutor.broken = null;
+      resetSandboxCheck();
+    }
+    expect((await s.post(`/api/aimock/sessions/${id}/coding/start`).send({})).status).toBe(202); // and it starts once the runner works
   });
 });
 

@@ -26,7 +26,8 @@ import { aptitudeReview, aptitudeView, saveAnswer, submitAptitude } from "./apti
 import { LIMITS, assertCodingOpen, challengeInput, codingView, evaluateSubmission, finishCoding, runPublic, saveDraft, settleCoding, submitFinal, submissionView } from "./coding";
 import { buildInterviewContext, recommendFromContext } from "./context";
 import { avatarPreviews } from "./avatar";
-import { executorStatus } from "./executor";
+import { assertSandboxWorks, executorStatus, requireExecutor } from "./executor";
+import type { AiMockLanguage } from "@praman/shared";
 import { startEvaluation } from "./evaluation";
 import { endInterviewRest } from "./interview";
 import { llmConfigured } from "./llm";
@@ -244,7 +245,7 @@ aiMockRouter.post("/sessions/:id/resume", async (req, res) => {
       return res.status(202).json({ session: sessionView(n) });
     }
     if (to === "GENERATING_CODING_TEST") {
-      await assertCodingInfra();
+      await assertCodingInfra(s.config.language as AiMockLanguage);
       const n = await transition(s, "FAILED", to, { error: null });
       startCodingGeneration(n);
       return res.status(202).json({ session: sessionView(n) });
@@ -273,11 +274,12 @@ aiMockRouter.delete("/sessions/:id", async (req, res) => {
 function assertAi(): void {
   if (!llmConfigured()) throw new AppError(503, "ai_not_configured", "The AI provider is not configured. Set NVIDIA_API_KEY on the API server.");
 }
-async function assertCodingInfra(): Promise<void> {
+async function assertCodingInfra(language: AiMockLanguage): Promise<void> {
   assertAi();
   const ex = await executorStatus();
   if (!ex.configured) throw new AppError(503, "executor_not_configured", "The secure code execution service is not configured. Set PISTON_URL (or JUDGE0_URL) on the API server.");
   if (!ex.reachable) throw new AppError(503, "executor_unreachable", "The secure code execution service is not reachable right now. Please try again shortly.");
+  await assertSandboxWorks(requireExecutor(), language); // reachable is not enough: prove it can run a program before the student waits on it
 }
 
 // ---------------------------------------------------------------- Round 1: aptitude
@@ -335,7 +337,7 @@ aiMockRouter.post("/sessions/:id/coding/start", limit("gen", 6, 10 * 60_000), as
   const s = await load(req, req.params.id);
   if (s.state === "GENERATING_CODING_TEST" || s.state === "CODING_IN_PROGRESS") return res.json({ session: sessionView(s) });
   requireState(s, "APTITUDE_COMPLETED");
-  await assertCodingInfra();
+  await assertCodingInfra(s.config.language as AiMockLanguage);
   const n = await transition(s, "APTITUDE_COMPLETED", "GENERATING_CODING_TEST", {});
   startCodingGeneration(n);
   res.status(202).json({ session: sessionView(n) });

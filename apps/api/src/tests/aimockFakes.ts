@@ -212,9 +212,11 @@ export const fakeLlm = {
   },
 };
 
-export const fakeExecutor: Executor & { runs: number } = {
+export const fakeExecutor: Executor & { runs: number; broken: string | null } = {
   kind: "fake",
   runs: 0,
+  /** When set, every run fails like a sandbox that answers but cannot execute (e.g. "Cannot run proxy, clone failed"). */
+  broken: null,
   async health() {
     return true;
   },
@@ -222,6 +224,8 @@ export const fakeExecutor: Executor & { runs: number } = {
     fakeExecutor.runs++;
     const base = { stdout: "", stderr: "", compileOutput: "", timeMs: 12, memoryKb: 2048 };
     const code = req.code;
+    if (fakeExecutor.broken) return { ...base, status: "runtime_error", stderr: fakeExecutor.broken };
+    if (code.includes("SANDBOX_OK")) return { ...base, status: "ok", stdout: "ok\n" };
     if (code.includes("COMPILE_ERR")) return { ...base, status: "compile_error", compileOutput: "error: expected ';'" };
     if (code.includes("SLOW")) return { ...base, status: "timeout", timeMs: req.timeLimitMs };
     const nums = req.stdin.trim().split(/\s+/).map(Number);

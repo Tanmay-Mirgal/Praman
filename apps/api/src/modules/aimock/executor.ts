@@ -53,21 +53,41 @@ async function http(url: string, init: RequestInit & { timeoutMs?: number }): Pr
   }
 }
 
+/**
+ * Hosted Piston-compatible services (for example OnlineCompiler.io) send no separate compile stage: a compiler or syntax
+ * error arrives as a non-zero exit with the compiler's message in stderr. Recognise those so they are not reported as a
+ * crash. A runtime error carries a traceback or a stack trace and is not matched.
+ */
+const COMPILE_ERROR: Record<AiMockLanguage, RegExp> = {
+  python: /^(?![\s\S]*Traceback)[\s\S]*\b(SyntaxError|IndentationError|TabError)\b/,
+  javascript: /SyntaxError:[\s\S]*\b(wrapSafe|compileFunction|Module\._compile)\b/,
+  typescript: /\berror TS\d+:/,
+  java: /\.java:\d+: error:/,
+  cpp: /(\.cpp:\d+:\d+: (fatal )?error:|undefined reference to|ld returned \d+ exit status)/,
+};
+
 export class PistonExecutor implements Executor {
   kind = "piston";
-  constructor(private base: string) {}
+  private root: string;
+  /** `base` may be a bare Piston host or a service base that already contains /api/v2 (e.g. .../api/v2/piston). */
+  constructor(base: string, private apiKey = "") {
+    this.root = /\/api\/v2(\/|$)/.test(base) ? base : `${base}/api/v2`;
+  }
+  private headers(): Record<string, string> {
+    return this.apiKey ? { "Content-Type": "application/json", Authorization: this.apiKey } : { "Content-Type": "application/json" };
+  }
   async health() {
     try {
-      return (await http(`${this.base}/api/v2/runtimes`, { timeoutMs: 4000 })).ok;
+      return (await http(`${this.root}/runtimes`, { headers: this.headers(), timeoutMs: 4000 })).ok;
     } catch {
       return false;
     }
   }
   async run(req: ExecRequest): Promise<ExecResult> {
     const lang = PISTON_LANG[req.language];
-    const res = await http(`${this.base}/api/v2/execute`, {
+    const res = await http(`${this.root}/execute`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: this.headers(),
       timeoutMs: req.timeLimitMs + 25_000,
       body: JSON.stringify({
         language: lang.language,
@@ -91,6 +111,9 @@ export class PistonExecutor implements Executor {
       return { status: "compile_error", stdout: "", stderr: "", compileOutput: cap(j.compile!.output ?? j.compile!.stderr ?? ""), timeMs: 0, memoryKb: 0 };
     }
     const run = j.run;
+    if (!j.compile && run.code !== 0 && run.code !== null && COMPILE_ERROR[req.language].test(run.stderr ?? "")) {
+      return { status: "compile_error", stdout: "", stderr: "", compileOutput: cap(run.stderr), timeMs: 0, memoryKb: 0 };
+    }
     const timeMs = Math.round(run.cpu_time ?? run.wall_time ?? 0);
     const memoryKb = Math.round((run.memory ?? 0) / 1024);
     let status: ExecStatus = "ok";
@@ -166,7 +189,7 @@ export function getExecutor(): Executor | null {
   if (injected) return executor;
   if (executor) return executor;
   const c = config.aimock.executor;
-  if (c.kind === "piston" && c.pistonUrl) executor = new PistonExecutor(c.pistonUrl.replace(/\/$/, ""));
+  if (c.kind === "piston" && c.pistonUrl) executor = new PistonExecutor(c.pistonUrl.replace(/\/$/, ""), c.pistonApiKey);
   else if (c.kind === "judge0" && c.judge0Url) executor = new Judge0Executor(c.judge0Url.replace(/\/$/, ""), c.judge0Key, c.judge0KeyHeader, c.judge0Host);
   return executor;
 }
@@ -187,6 +210,38 @@ export async function executorStatus(): Promise<{ configured: boolean; kind: str
     healthAt = Date.now();
   }
   return { configured: true, kind: e.kind, reachable: healthy };
+}
+
+// ---------------------------------------------------------------- is the runner actually working?
+
+/** One line per language, each printing "ok". The trailing marker lets the test fake recognise it. */
+const SANITY: Record<AiMockLanguage, string> = {
+  python: 'print("ok")  # SANDBOX_OK',
+  javascript: 'console.log("ok"); // SANDBOX_OK',
+  typescript: 'console.log("ok"); // SANDBOX_OK',
+  java: 'public class Main { public static void main(String[] a) { System.out.println("ok"); } } // SANDBOX_OK',
+  cpp: '#include <iostream>\nint main() { std::cout << "ok\\n"; } // SANDBOX_OK',
+};
+const sanityPassedAt = new Map<string, number>();
+export const resetSandboxCheck = () => sanityPassedAt.clear();
+
+/**
+ * Runs a one-line program before Round 2 starts. "Reachable" is not enough: a runner can answer yet be unable to execute
+ * anything (a rejected key, a sandbox that cannot start). Fails at once with a clear 503 instead of leaving the student
+ * on a loading skeleton. A pass is remembered for a minute; a failure never is.
+ */
+export async function assertSandboxWorks(ex: Executor, language: AiMockLanguage): Promise<void> {
+  const key = `${ex.kind}:${language}`;
+  if (Date.now() - (sanityPassedAt.get(key) ?? 0) < 60_000) return;
+  let why: string;
+  try {
+    const r = await ex.run({ language, code: SANITY[language], stdin: "", timeLimitMs: 3000, memoryLimitMb: 256 });
+    if (r.status === "ok" && /\bok\b/.test(r.stdout)) return void sanityPassedAt.set(key, Date.now());
+    why = (r.compileOutput || r.stderr || r.status).trim();
+  } catch (e) {
+    why = e instanceof Error ? e.message : String(e);
+  }
+  throw new AppError(503, "executor_unavailable", `Code runner isn't working (${why.replace(/\s+/g, " ").slice(0, 160)}). Try again in a moment, or skip this round.`);
 }
 
 // ---------------------------------------------------------------- running a test set

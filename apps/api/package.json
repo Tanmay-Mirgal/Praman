@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "avatars": "tsx src/scripts/listAvatars.ts",
-    "dev:local": "tsx src/scripts/devLocal.ts"
+    "dev:local": "tsx src/scripts/devLocal.ts",
+    "runner:check": "tsx src/scripts/runnerCheck.ts"
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.14.7",

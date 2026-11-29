@@ -33,7 +33,9 @@ NVIDIA_API_KEY=...                       # all AI and Riva speech
 NVIDIA_MODEL=...                         # default model
 NVIDIA_MODEL_FAST=...                    # optional: interview turns (latency)
 NVIDIA_MODEL_REASONING=...               # optional: generation and evaluation
-PISTON_URL=http://sandbox-host:2000      # or JUDGE0_URL (+ JUDGE0_API_KEY, JUDGE0_KEY_HEADER, JUDGE0_HOST)
+PISTON_URL=http://sandbox-host:2000      # or a hosted Piston-compatible API, e.g. https://api.onlinecompiler.io/api/v2/piston
+PISTON_API_KEY=                          # only for hosted services: sent as the Authorization header on every request
+# or JUDGE0_URL (+ JUDGE0_API_KEY, JUDGE0_KEY_HEADER, JUDGE0_HOST)
 WEB_ORIGIN=https://your-web-origin
 AIMOCK_WS_PUBLIC_URL=wss://your-api-host # when the host cannot be derived
 ```
@@ -46,7 +48,7 @@ Missing credentials produce explicit states (a dashboard banner and 503 `ai_not_
 ```
 docker run --privileged -v piston_data:/piston -p 2000:2000 -d --name piston_api ghcr.io/engineer-man/piston
 ```
-Then install the runtimes (python, node, java, gcc, typescript) with `POST /api/v2/packages`. Run it on a host separate from the API and reachable only by the API. Piston isolates each run (no network, CPU, memory, time and output caps, restricted filesystem). The API never executes student code itself. To allow longer runs raise `PISTON_RUN_TIMEOUT` on the container and `PISTON_MAX_RUN_MS` on the API.
+Hosted Piston-compatible services (OnlineCompiler.io) need no Docker: set `PISTON_URL` and `PISTON_API_KEY`. They send compiler errors in `run.stderr` with a non-zero exit instead of a separate compile stage; the executor recognises those per language. Before Round 2 starts (and again when generation resumes) the API runs a one-line program on the runner and answers 503 `executor_unavailable` ("Code runner isn't working") if that fails, so the student never waits on a skeleton. Apple Silicon Docker cannot run self-hosted Piston (its sandbox needs x86 namespaces). For self-hosted Piston, install the runtimes (python, node, java, gcc, typescript) with `POST /api/v2/packages`. Run it on a host separate from the API and reachable only by the API. Piston isolates each run (no network, CPU, memory, time and output caps, restricted filesystem). The API never executes student code itself. To allow longer runs raise `PISTON_RUN_TIMEOUT` on the container and `PISTON_MAX_RUN_MS` on the API.
 
 ### Local demo without Atlas
 `npm run dev:local -w @praman/api` starts the API on a throw-away in-memory MongoDB, seeds the demo colleges, creates `aarav.demo@demo.test` / `demo1234` with a realistic profile, and uses `PISTON_URL` (default `http://localhost:2000`). Then `npm run dev -w @praman/web`.
