@@ -1,13 +1,19 @@
 import mongoose, { Types } from "mongoose";
 import {
+  legacyTier,
   ONBOARDING_STEP_COUNT,
+  skillEvidence,
   skillStatus,
+  skillTier,
   type AssessmentResult,
+  type Evidence,
   type SkillCategory,
   type SkillStatus,
   type SkillSupport,
+  type SkillTier,
+  type TierInput,
 } from "@praman/shared";
-import { AiMockSession, MockAttempt, Profile, Skill, SkillTest, TargetRole, User } from "../../db/models";
+import { AiMockSession, Assessment, MockAttempt, Profile, Skill, SkillTest, TargetRole, User } from "../../db/models";
 import { getTenantId } from "../../db/context";
 import { AppError } from "../../util/errors";
 
@@ -90,16 +96,47 @@ export interface SkillView {
   category: SkillCategory;
   status: SkillStatus;
   support: SkillSupport[];
+  tier: SkillTier;
+  evidences: Evidence[];
 }
 
-export function skillViews(profile: ProfileDoc, assessments: AssessmentResult[]): SkillView[] {
+/**
+ * Everything that can back a skill, read fresh each time (tier is derived, never stored). Skill-test results arrive
+ * through `skillTests`, so their entries in `assessments` are left out of `mock` to avoid counting them twice.
+ */
+export async function tierInputFor(userId: string | Types.ObjectId, profile: ProfileDoc, assessments: AssessmentResult[]): Promise<TierInput> {
+  const uid = new Types.ObjectId(String(userId));
+  const [tests, papers] = await Promise.all([SkillTest.find({ userId: uid, status: "passed" }).lean(), Assessment.find({ userId: uid, status: "passed" }).lean()]);
+  return {
+    confirmations: profile.confirmations.map((c) => ({ skill: c.skill ?? "", at: c.at ? new Date(c.at).toISOString() : null, note: c.note ?? undefined })),
+    skillTests: tests.map((t) => ({ id: String(t._id), skill: t.skill, percent: Math.round(t.percent ?? 0), at: new Date(t.completedAt ?? t.updatedAt ?? Date.now()).toISOString() })),
+    assessments: papers.map((a) => ({ id: String(a._id), kind: a.kind as "bundle" | "qualifier", passedSkills: a.passedSkills ?? [], percent: Math.round(a.percent ?? 0), at: new Date(a.completedAt ?? Date.now()).toISOString() })),
+    mock: assessments.filter((a) => a.source !== "skilltest"),
+    githubProjects: profile.projects
+      .filter((p) => p.origin === "github" && p.repo)
+      .map((p) => ({ id: String(p._id), title: p.title, repoFullName: p.repo!.fullName, skills: p.skills, detectedSkills: p.repo!.detectedSkills ?? [] })),
+  };
+}
+
+/** Skill views with status (unchanged) plus tier and evidence. Without `tier` input the tier falls back to the legacy mapping. */
+export function skillViews(profile: ProfileDoc, assessments: AssessmentResult[], tierInput?: TierInput): SkillView[] {
   const input = {
     projects: profile.projects.map((p) => ({ title: p.title, skills: p.skills })),
     achievements: profile.achievements.map((a) => ({ title: a.title, skills: a.skills })),
     assessments,
     confirmations: profile.confirmations.map((c) => ({ skill: c.skill ?? "", note: c.note ?? undefined })),
   };
-  return profile.skills.map((s) => ({ name: s.name, category: s.category as SkillCategory, ...skillStatus(s.name, input) }));
+  return profile.skills.map((s) => {
+    const st = skillStatus(s.name, input);
+    const evidences = tierInput ? skillEvidence(s.name, tierInput) : [];
+    return { name: s.name, category: s.category as SkillCategory, ...st, tier: tierInput ? skillTier(evidences) : legacyTier(st.status), evidences };
+  });
+}
+
+/** The full view of a student's skills: status, tier and the evidence behind each. */
+export async function loadSkillViews(userId: string | Types.ObjectId, profile: ProfileDoc): Promise<SkillView[]> {
+  const assessments = await assessmentsFor(userId);
+  return skillViews(profile, assessments, await tierInputFor(userId, profile, assessments));
 }
 
 export const basicsComplete = (u: { name?: string | null; collegeEmail?: string | null; branch?: string | null; gradYear?: number | null; targetRole?: string | null }): boolean =>

@@ -14,3 +14,4 @@ export { Profile } from "./Profile";
 export { ResumeFile } from "./ResumeFile";
 export { Roadmap } from "./Roadmap";
 export { InterviewSlot } from "./InterviewSlot";
+export { Assessment } from "./Assessment";
