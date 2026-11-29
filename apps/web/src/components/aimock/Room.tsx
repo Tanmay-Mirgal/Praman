@@ -14,7 +14,7 @@ const AGENT_DOT: Record<Agent, string> = { listening: "bg-seal", thinking: "bg-l
 export function InterviewRoom({ sessionId, persona }: { sessionId: string; persona: Persona & { name: string; title: string } }) {
   const router = useRouter();
   const [captions, setCaptions] = useState(true);
-  const [avatar, setAvatar] = useState<"loading" | "ready" | "failed">("loading");
+  const [head, setHead] = useState<"loading" | "ready" | "failed">("loading");
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [audioOpen, setAudioOpen] = useState(false);
   const [camOn, setCamOn] = useState(Boolean(mediaStore.get().cam));
@@ -64,12 +64,16 @@ export function InterviewRoom({ sessionId, persona }: { sessionId: string; perso
       <div className="relative min-h-0 flex-1">
         {/* the interviewer */}
         <div className="absolute inset-0">
-          {avatar !== "failed" ? (
-            <Avatar3D persona={persona} agent={iv.agent} analyser={iv.analyser} fallbackEnergy={iv.fallbackEnergy} onStatus={setAvatar} />
+          {iv.avatar.status === "live" && iv.avatar.video ? (
+            <AvatarVideo track={iv.avatar.video} name={persona.name} />
+          ) : iv.avatar.status === "connecting" ? (
+            <div className="flex h-full items-center justify-center bg-[#0b0f1a] text-sm text-white/60">Connecting to the interviewer...</div>
+          ) : head !== "failed" ? (
+            <Avatar3D persona={persona} agent={iv.agent} analyser={iv.analyser} fallbackEnergy={iv.fallbackEnergy} onStatus={setHead} />
           ) : (
             <VoiceOnly persona={persona} agent={iv.agent} level={iv.level} />
           )}
-          {avatar === "loading" && <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-white/60">Preparing the interviewer...</div>}
+          {head === "loading" && iv.avatar.status !== "live" && iv.avatar.status !== "connecting" && <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-white/60">Preparing the interviewer...</div>}
         </div>
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-black/70 to-transparent" aria-hidden />
 
@@ -97,9 +101,10 @@ export function InterviewRoom({ sessionId, persona }: { sessionId: string; perso
 
         {/* notices */}
         <div className="absolute inset-x-0 top-24 flex flex-col items-center gap-2 px-4" aria-live="polite">
+          {iv.avatar.status === "live" && <Chip tone="gray">AI-generated video interviewer for practice. Not a real person.</Chip>}
           {iv.voiceKind === "browser" && connected && <Chip tone="amber">Voice-only fallback: the interviewer is using your browser&apos;s voice, so lip-sync is approximate.</Chip>}
           {iv.sttKind === "none" && connected && <Chip tone="amber">Speech recognition is not available in this browser. Type your answers below instead.</Chip>}
-          {avatar === "failed" && <Chip tone="amber">Voice-only interview: the 3D interviewer could not be shown on this device. The conversation is the same.</Chip>}
+          {head === "failed" && iv.avatar.status !== "live" && <Chip tone="amber">Voice-only interview: the 3D interviewer could not be shown on this device. The conversation is the same.</Chip>}
           {iv.notice && <Chip tone="gray" onClose={() => iv.setNotice(null)}>{iv.notice}</Chip>}
           {iv.phase === "reconnecting" && <Chip tone="red">Connection lost. Reconnecting; your interview is saved and the clock is paused.</Chip>}
         </div>
@@ -114,7 +119,7 @@ export function InterviewRoom({ sessionId, persona }: { sessionId: string; perso
 
         {/* your camera */}
         {mediaStore.get().cam && camOn && (
-          <video ref={video} autoPlay playsInline muted className="absolute bottom-24 right-4 h-28 w-44 -scale-x-100 rounded-xl border border-white/20 bg-black object-cover shadow-xl sm:h-32 sm:w-52" aria-label="Your camera preview (not recorded)" />
+          <video ref={video} autoPlay playsInline muted className="absolute right-4 top-28 h-28 w-44 -scale-x-100 rounded-xl border border-white/20 bg-black object-cover shadow-xl sm:h-32 sm:w-52" aria-label="Your camera preview (not recorded)" />
         )}
       </div>
 
@@ -177,6 +182,15 @@ export function InterviewRoom({ sessionId, persona }: { sessionId: string; perso
       </Dialog>
     </div>
   );
+}
+
+/** Photoreal interviewer: the LiveAvatar video track from LiveKit. The track carries picture only; its audio plays separately. */
+function AvatarVideo({ track, name }: { track: MediaStreamTrack; name: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.srcObject = new MediaStream([track]);
+  }, [track]);
+  return <video ref={ref} autoPlay playsInline muted className="h-full w-full bg-black object-cover" aria-label={`${name}, AI-generated video interviewer`} />;
 }
 
 function Chip({ tone, children, onClose }: { tone: "amber" | "red" | "gray"; children: React.ReactNode; onClose?: () => void }) {

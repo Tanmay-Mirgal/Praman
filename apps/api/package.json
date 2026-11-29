@@ -9,6 +9,7 @@
     "seed": "tsx src/seed/seed.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "avatars": "tsx src/scripts/listAvatars.ts",
     "dev:local": "tsx src/scripts/devLocal.ts"
   },
   "dependencies": {

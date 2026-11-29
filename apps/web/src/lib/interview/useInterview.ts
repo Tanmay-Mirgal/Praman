@@ -38,6 +38,8 @@ export function useInterview(opts: InterviewOptions) {
   const [level, setLevel] = useState(0);
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
   const [volume, setVolumeState] = useState(1);
+  /** Photoreal interviewer (LiveAvatar over LiveKit). "off" = not configured on the server; "failed" = fell back to the 3D head. */
+  const [avatar, setAvatar] = useState<{ status: "off" | "connecting" | "live" | "failed"; video: MediaStreamTrack | null }>({ status: "off", video: null });
 
   const r = useRef({
     ws: null as WebSocket | null,
@@ -65,6 +67,11 @@ export function useInterview(opts: InterviewOptions) {
     barged: false,
     energy: 0,
     started: false,
+    volume: 1,
+    lk: null as { disconnect(): void } | null,
+    avatarLive: false,
+    avatarAudio: [] as HTMLMediaElement[],
+    idleFallback: undefined as ReturnType<typeof setTimeout> | undefined,
   });
   /** Energy pulse used for lip-sync when the browser's own voice is in use (no audio stream to analyse). */
   const fallbackEnergy = useRef(0);
@@ -209,6 +216,54 @@ export function useInterview(opts: InterviewOptions) {
           void startSpeechInput(d.speech);
           break;
         }
+        case "avatar": {
+          setAvatar({ status: "connecting", video: null });
+          void (async () => {
+            try {
+              const { Room, RoomEvent, Track } = await import("livekit-client");
+              const room = new Room({ adaptiveStream: true });
+              s.lk = room;
+              room.on(RoomEvent.TrackSubscribed, (track) => {
+                if (track.kind === Track.Kind.Video) {
+                  s.avatarLive = true;
+                  s.player?.setVolume(0); // the avatar's own audio is in sync with its lips
+                  setAvatar({ status: "live", video: track.mediaStreamTrack });
+                } else if (track.kind === Track.Kind.Audio) {
+                  const el = track.attach();
+                  el.volume = Math.min(1, s.volume);
+                  document.body.appendChild(el);
+                  s.avatarAudio.push(el);
+                }
+              });
+              room.on(RoomEvent.Disconnected, () => {
+                if (s.ended) return;
+                s.avatarLive = false;
+                s.player?.setVolume(s.volume);
+                setAvatar({ status: "failed", video: null });
+                setNotice("The photoreal interviewer's video dropped, so you are now seeing the basic 3D interviewer. The interview continues.");
+              });
+              await room.connect(String(m.url), String(m.token));
+            } catch (e) {
+              console.error("[avatar]", e);
+              s.avatarLive = false;
+              setAvatar({ status: "failed", video: null });
+              setNotice("The photoreal interviewer could not connect, so you are seeing the basic 3D interviewer instead.");
+            }
+          })();
+          break;
+        }
+        case "avatar_failed":
+          setAvatar({ status: "failed", video: null });
+          setNotice(String(m.message));
+          break;
+        case "avatar_idle":
+          if (s.idleFallback) clearTimeout(s.idleFallback);
+          if (s.avatarLive) {
+            s.serverState = "listening";
+            send({ t: "playback_done", turn: s.turn });
+            recompute();
+          }
+          break;
         case "state":
           s.serverState = String(m.state);
           recompute();
@@ -414,6 +469,14 @@ export function useInterview(opts: InterviewOptions) {
     s.stt?.stop();
     s.tap?.close();
     stopAiAudio();
+    clearTimeout(s.idleFallback);
+    try {
+      s.lk?.disconnect();
+    } catch {
+      /* closed */
+    }
+    for (const el of s.avatarAudio) el.remove();
+    s.avatarAudio = [];
     try {
       s.ws?.close();
     } catch {
@@ -437,6 +500,17 @@ export function useInterview(opts: InterviewOptions) {
     s.player = new PcmPlayer(s.ctx);
     setAnalyser(s.player.analyser);
     s.player.onDrained = () => {
+      if (s.avatarLive) {
+        // The silent local player finishes before the avatar's video does. Wait for the avatar's own "idle" event,
+        // with a fallback so a lost event cannot freeze the interview.
+        if (s.idleFallback) clearTimeout(s.idleFallback);
+        s.idleFallback = setTimeout(() => {
+          s.serverState = "listening";
+          send({ t: "playback_done", turn: s.turn });
+          recompute();
+        }, 7000);
+        return;
+      }
       s.serverState = "listening";
       send({ t: "playback_done", turn: s.turn });
       recompute();
@@ -482,7 +556,9 @@ export function useInterview(opts: InterviewOptions) {
 
   const setVolume = useCallback((v: number) => {
     setVolumeState(v);
-    r.current.player?.setVolume(v);
+    if (!r.current.avatarLive) r.current.player?.setVolume(v);
+    r.current.volume = v;
+    for (const el of r.current.avatarAudio) el.volume = Math.min(1, v);
   }, []);
 
   const end = useCallback(async () => {
@@ -512,7 +588,7 @@ export function useInterview(opts: InterviewOptions) {
 
   return {
     phase, agent, lines, aiCaption, studentCaption, elapsed, planned, micOn, setMicOn, sttKind, voiceKind, notice, setNotice, error,
-    latencyMs, level, analyser, fallbackEnergy, volume, setVolume, end, sendTyped: sendTurn, retryNow,
+    latencyMs, level, analyser, fallbackEnergy, volume, setVolume, avatar, end, sendTyped: sendTurn, retryNow,
   };
 }
 

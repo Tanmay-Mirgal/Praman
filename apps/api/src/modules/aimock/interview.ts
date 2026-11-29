@@ -7,6 +7,7 @@ import { CUES, interviewerSystem, parseMeta, speakable, studentContent, TurnStre
 import { llmStream } from "./llm";
 import { startEvaluation } from "./evaluation";
 import { PERSONA_VOICES, getTts, openAsr, speechStatus, type AsrStream } from "./speech";
+import { AvatarSession, avatarStatus } from "./avatar";
 import { chargeLlm, errMessage, transition } from "./session";
 
 /**
@@ -62,6 +63,7 @@ export class Room {
   private lastTurnAt = 0;
   private closeTimer?: NodeJS.Timeout;
   private clientLatencyPending: number | null = null;
+  private avatar: AvatarSession | null = null;
   readonly ttsMode: "riva" | "browser" = getTts() ? "riva" : "browser";
 
   constructor(private init: RoomInit) {}
@@ -170,10 +172,35 @@ export class Room {
       speech: { ...speechStatus(), tts: this.ttsMode },
       transcript: history.map((m) => ({ role: m.role, text: m.text, interrupted: m.interrupted })),
     });
+    await this.startAvatar(persona.id);
     this.tick = setInterval(() => void this.onTick().catch(() => undefined), 5000);
     if (!history.length) await this.runAiTurn("begin");
     else if (last?.role === "student") await this.runAiTurn();
     else await this.runAiTurn("resume");
+  }
+
+  /** Photoreal avatar (LiveAvatar). Optional: without it, or if it fails, the room keeps the 3D head and says so. */
+  private async startAvatar(personaId: string): Promise<void> {
+    if (this.avatar || !this.ttsIsRiva()) return;
+    const st = avatarStatus(personaId);
+    if (!st.configured) return;
+    const avatar = new AvatarSession(personaId, {
+      onSpeakStarted: () => this.send({ t: "avatar_speaking" }),
+      onSpeakEnded: () => this.send({ t: "avatar_idle" }),
+      onError: (message) => console.error("[aimock-avatar]", message),
+    });
+    try {
+      const join = await avatar.start();
+      this.avatar = avatar;
+      this.send({ t: "avatar", url: join.livekitUrl, token: join.livekitToken });
+    } catch (e) {
+      console.error("[aimock-avatar]", errMessage(e));
+      this.send({ t: "avatar_failed", message: "The photoreal interviewer could not start, so you are seeing the basic 3D interviewer instead. The interview itself is not affected." });
+    }
+  }
+
+  private ttsIsRiva(): boolean {
+    return this.ttsMode === "riva";
   }
 
   private fail(code: string, message: string): void {
@@ -192,6 +219,8 @@ export class Room {
     this.cur?.abort.abort();
     this.asr?.end();
     this.asr = null;
+    void this.avatar?.stop();
+    this.avatar = null;
     this.clearNudge();
     if (this.tick) clearInterval(this.tick);
     if (this.closeTimer) clearTimeout(this.closeTimer);
@@ -247,6 +276,7 @@ export class Room {
     const t = this.cur;
     if (!t) return;
     t.abort.abort();
+    this.avatar?.interrupt();
     this.send({ t: "cancel", turn: t.id });
     this.cur = null;
     if (!t.persisted) {
@@ -363,6 +393,7 @@ export class Room {
               this.setState("speaking");
             }
             this.sendBin(chunk);
+            this.avatar?.speakTts(chunk, tts.sampleRate);
           }
           if (!turn.abort.signal.aborted) this.send({ t: "audio_end", turn: turn.id, index: idx });
         } catch (e) {
@@ -386,6 +417,7 @@ export class Room {
       for (const sent of rest) speak(sent);
       await speakChain;
       if (turn.abort.signal.aborted) return;
+      this.avatar?.speakEnd();
       const parsed = parseMeta(meta, phaseAt(elapsed, total));
       turn.meta = parsed;
       if (!turn.sentences.length) throw new Error("the model returned no spoken text");
@@ -445,7 +477,7 @@ export class Room {
     if (s && s.state === "INTERVIEW_IN_PROGRESS") {
       const elapsed = this.elapsedSec(s);
       try {
-        await transition(s, "INTERVIEW_IN_PROGRESS", "INTERVIEW_COMPLETED", { "rounds.interview.endedAt": new Date(), "rounds.interview.elapsedSec": elapsed, "rounds.interview.endReason": reason, "rounds.interview.provider": { llm: process.env.NVIDIA_MODEL_FAST || "default", tts: this.ttsMode, avatar: "three.js ARKit head", stt: "see client" } });
+        await transition(s, "INTERVIEW_IN_PROGRESS", "INTERVIEW_COMPLETED", { "rounds.interview.endedAt": new Date(), "rounds.interview.elapsedSec": elapsed, "rounds.interview.endReason": reason, "rounds.interview.provider": { llm: process.env.NVIDIA_MODEL_FAST || "default", tts: this.ttsMode, avatar: this.avatar ? "heygen liveavatar" : "three.js ARKit head", stt: "see client" } });
         await append(this.init.userId, "aimock.interview_ended", { sessionId: this.init.sessionId, reason });
         await startEvaluation(this.init.sessionId, this.init.tenantId);
       } catch (e) {
