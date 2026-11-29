@@ -1,5 +1,7 @@
 export type CohortSkillState = "verified" | "project_backed" | "claimed" | "expired" | "missing";
 export interface CohortRow {
+  /** The student's id, when the caller needs to name who is in a group. */
+  id?: string;
   branch: string | null;
   batch: number | null;
   /** State of each tracked skill for this student; a skill absent from the map is missing. */

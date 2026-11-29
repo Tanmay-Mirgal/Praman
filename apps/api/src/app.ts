@@ -23,6 +23,7 @@ import { signoffRouter } from "./modules/signoff/router";
 import { appealsRouter } from "./modules/appeals/router";
 import { targetsRouter } from "./modules/targets/router";
 import { cohortRouter } from "./modules/cohort/router";
+import { interventionsRouter } from "./modules/interventions/router";
 
 export function createApp() {
   const app = express();
@@ -51,6 +52,7 @@ export function createApp() {
   app.use("/api", privacyRouter); // /me/purposes, /me/export, /me/erase
   app.use("/api", signoffRouter); // /me/signoffs, /officer/signoffs (per-route role guards; mounted before the officer router)
   app.use("/api", cohortRouter); // /officer/cohort/heatmap, /officer/demand (guards inside)
+  app.use("/api", interventionsRouter); // /officer/interventions/* (guards inside)
   app.use("/api/officer", officerRouter);
 
   app.use(notFoundHandler);

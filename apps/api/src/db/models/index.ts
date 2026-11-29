@@ -20,3 +20,4 @@ export { EmailJob } from "./EmailJob";
 export { SignoffRequest } from "./SignoffRequest";
 export { Appeal } from "./Appeal";
 export { DemandSnapshot } from "./DemandSnapshot";
+export { Intervention } from "./Intervention";

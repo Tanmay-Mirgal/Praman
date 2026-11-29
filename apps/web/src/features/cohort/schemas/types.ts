@@ -32,3 +32,21 @@ export interface Demand {
   trend: { points: number; since: string | null };
   skills: DemandRow[];
 }
+
+export interface Suggestion {
+  skill: string;
+  reason: string;
+  priority: number;
+  students: Array<{ id: string; name: string; branch: string | null }>;
+}
+export interface Intervention {
+  id: string;
+  skill: string;
+  note: string;
+  status: "planned" | "completed";
+  plannedFor: string;
+  completedAt: string | null;
+  participants: number;
+  baseline: { verified: number; applied: number; shortlisted: number };
+  gain: { verifiedLift: number; verifiedNow: number; participants: number; shortlistRateDelta: number | null; applicationsBefore: number; applicationsAfter: number; note: string };
+}

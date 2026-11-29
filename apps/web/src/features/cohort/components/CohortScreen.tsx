@@ -7,7 +7,9 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { useDemand, useHeatmap } from "../hooks/useCohort";
 import type { HeatBy } from "../schemas/types";
 import { DemandAlignment } from "./DemandAlignment";
+import { GainReport } from "./GainReport";
 import { Heatmap } from "./Heatmap";
+import { InterventionPlanner } from "./InterventionPlanner";
 
 /** Cohort planning: which in-demand skills each branch or batch can prove, and how that compares with what recruiters ask for. */
 export function CohortScreen() {
@@ -37,6 +39,22 @@ export function CohortScreen() {
           <CardTitle>Industry demand vs your students</CardTitle>
         </CardHeader>
         <CardContent>{demand.isLoading ? <Loading /> : demand.data ? <DemandAlignment data={demand.data} /> : <p role="alert" className="text-sm text-destructive">Could not load demand.</p>}</CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Recommended sessions</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <InterventionPlanner />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Session results</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <GainReport />
+        </CardContent>
       </Card>
     </div>
   );

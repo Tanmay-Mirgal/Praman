@@ -33,7 +33,7 @@ export async function cohortRows(skills: string[]): Promise<CohortRow[]> {
       const v = views.find((x) => sameSkill(x.name, skill));
       state[skill] = !v ? "missing" : v.proof.state === "expired" ? "expired" : v.tier;
     }
-    return { branch: s.branch ?? null, batch: s.batchYear ?? s.gradYear ?? null, skills: state };
+    return { id: String(s._id), branch: s.branch ?? null, batch: s.batchYear ?? s.gradYear ?? null, skills: state };
   });
 }
 
