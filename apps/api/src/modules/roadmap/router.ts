@@ -14,7 +14,7 @@ import {
   type EvidenceState,
   type RoadmapContext,
 } from "@praman/shared";
-import { Drive, MockAttempt, Roadmap, User } from "../../db/models";
+import { AiMockReport, AiMockSession, Drive, Roadmap, User } from "../../db/models";
 import { requireAuth } from "../../middleware/auth";
 import { requireRole } from "../../middleware/rbac";
 import { AppError, notFound } from "../../util/errors";
@@ -47,17 +47,20 @@ export async function buildRoadmapContext(userId: string): Promise<RoadmapContex
     User.findById(uid).lean(),
     ensureProfile(uid),
     assessmentsFor(uid),
-    MockAttempt.findOne({ userId: uid, status: "completed" }).sort({ completedAt: -1 }).lean(),
+    AiMockSession.findOne({ userId: uid, state: "COMPLETED" }).sort({ completedAt: -1 }).lean(),
     publishedDemand(),
   ]);
   if (!user?.targetRole) throw new AppError(409, "no_target_role", "Choose a target role first");
-  const report = latest?.report as { percent: number; weakTopics: string[] } | undefined;
+  const rep = latest ? await AiMockReport.findOne({ sessionId: latest._id }).lean() : null;
+  const sum = (rep?.data as { summary?: { overall: number | null; weakest: string[] } } | undefined)?.summary;
+  const report = sum && sum.overall !== null ? { percent: sum.overall, weakTopics: sum.weakest } : undefined;
+  const attemptNo = latest ? await AiMockSession.countDocuments({ userId: uid, state: "COMPLETED" }) : 1;
   return {
     targetRole: user.targetRole,
     skills: skillViews(profile, assessments),
     projects: profile.projects.map((p) => ({ title: p.title, description: p.description, contribution: p.contribution, skills: p.skills })),
     achievements: profile.achievements.map((a) => ({ title: a.title, kind: a.kind, skills: a.skills })),
-    mock: report && latest ? { percent: report.percent, weakTopics: report.weakTopics, attemptNo: latest.attemptNo ?? 1 } : null,
+    mock: report && latest ? { percent: report.percent, weakTopics: report.weakTopics, attemptNo } : null,
     driveDemand: demand.skills.slice(0, 8).map((s) => ({ skill: s.skill, drives: s.drives, total: demand.total })),
   };
 }
@@ -241,6 +244,8 @@ export function roadmapView(r: InstanceType<typeof Roadmap>, currentFingerprint:
     updateAvailable: r.status === "ready" && currentFingerprint !== null && currentFingerprint !== r.fingerprint,
     progress: { done, total, percent: total ? Math.round((done / total) * 100) : 0 },
     resourcesStatus: r.resourcesStatus ?? "partial",
+    // Practice items from AI mock interviews. They sit beside the milestones and never change their progress.
+    mockPractice: (r.mockPractice ?? []).map((m) => ({ sessionId: String(m.sessionId), at: m.at, overall: m.overall ?? null, weakTopics: m.weakTopics ?? [], nextDifficulty: m.nextDifficulty ?? null, items: (m.items ?? []).map((i) => ({ kind: i.kind, text: i.text })) })).reverse(),
     currentMilestoneId: idx >= 0 ? String(r.milestones[idx]._id) : null,
     milestones: r.milestones.map((m, i) => ({
       id: String(m._id),

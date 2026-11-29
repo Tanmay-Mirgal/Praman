@@ -279,7 +279,7 @@ function GithubPicker({ profile, toast, onChanged }: { profile: ProfileView; toa
         <div className="space-y-2 text-sm">
           <p className="text-claim">Connect GitHub to choose which of your own repositories to show. Praman lists only names, descriptions and languages. Nothing is selected for you.</p>
           <Button asChild variant="outline">
-            <a href={`${API_URL}/auth/github`}>Connect GitHub</a>
+            <a href={`${API_URL}/auth/github?connect=1`}>Connect GitHub</a>
           </Button>
         </div>
       )}

@@ -38,26 +38,6 @@ export function resumePrompt(resumeText: string): Prompt {
   };
 }
 
-export function mockQuestionsPrompt(roleTitle: string, skills: string[]): Prompt {
-  return {
-    system: "You are a campus interviewer preparing a short practice interview. " + UNTRUSTED_NOTE,
-    user:
-      `Write exactly 5 interview questions for a fresher applying as "${roleTitle}". Cover these skills: ${skills.join(", ") || "general programming"}. ` +
-      `Questions must test understanding, not memorised definitions. ` +
-      `Return JSON: {"questions":[{"text":string,"topic":string}]} where topic is one of the skills.`,
-  };
-}
-
-export function mockGradePrompt(question: string, answer: string): Prompt {
-  return {
-    system: "You grade a practice interview answer fairly and kindly. " + UNTRUSTED_NOTE,
-    user:
-      `Rubric (0-5): 0 empty or wrong, 1 vague, 2 partial, 3 acceptable, 4 good with an example, 5 excellent and precise.\n` +
-      `Return JSON: {"score":0-5,"weakTopics":[string],"feedback":string} where feedback is one or two sentences of advice.\n\n` +
-      `Question: ${question}\n<<<ANSWER\n${answer}\nANSWER>>>`,
-  };
-}
-
 /**
  * The "resources agent": for each roadmap skill it proposes a short study outline and well-known learning resources.
  * It has no web access, so it names resources (title + provider); Praman turns those into search links and never

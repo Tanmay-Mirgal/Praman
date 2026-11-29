@@ -4,6 +4,8 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import { config } from "./config";
 import { errorHandler, notFoundHandler } from "./middleware/error";
+import { toNodeHandler } from "better-auth/node";
+import { getAuth } from "./modules/auth/betterAuth";
 import { authRouter } from "./modules/auth/router";
 import { consentRouter } from "./modules/consent/router";
 import { githubRouter } from "./modules/github/router";
@@ -11,7 +13,7 @@ import { profileRouter } from "./modules/profile/router";
 import { roadmapRouter } from "./modules/roadmap/router";
 import { drivesRouter } from "./modules/drives/router";
 import { officerRouter } from "./modules/officer/router";
-import { mockRouter } from "./modules/mock/router";
+import { aiMockRouter } from "./modules/aimock/router";
 import { privacyRouter } from "./modules/privacy/router";
 import { shareRouter } from "./modules/share/router";
 import { skillTestRouter } from "./modules/skilltests/router";
@@ -19,6 +21,8 @@ import { skillTestRouter } from "./modules/skilltests/router";
 export function createApp() {
   const app = express();
   app.use(cors({ origin: config.webOrigin, credentials: true }));
+  // Better Auth owns only the OAuth callback; it must see the raw request, so it is mounted before the body parser.
+  app.get("/api/auth/callback/:provider", (req, res) => void toNodeHandler(getAuth())(req, res));
   app.use(express.json({ limit: "1mb" }));
   app.use(cookieParser());
 
@@ -32,7 +36,7 @@ export function createApp() {
   app.use("/api", profileRouter); // /me/profile/*, /me/resume/*, /me/onboarding/*
   app.use("/api", roadmapRouter); // /me/roadmap
   app.use("/api", drivesRouter); // /drives/*, /me/drives, /me/applications, /me/interviews
-  app.use("/api", mockRouter); // /mock/*, /me/mock, /me/practice
+  app.use("/api/aimock", aiMockRouter); // AI Mock Interview: sessions, rounds, reports
   app.use("/api", skillTestRouter); // /me/skill-tests/*, /me/badges
   app.use("/api", privacyRouter); // /me/purposes, /me/export, /me/erase
   app.use("/api/officer", officerRouter);

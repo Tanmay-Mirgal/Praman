@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { API_URL, api, type ProfileView, type RoadmapView } from "@/lib/api";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Empty, Loader, Loading, SkillBadge } from "@/components/ui/primitives";
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Empty, Loader, Loading } from "@/components/ui/primitives";
 import { useToast } from "@/components/providers";
 import { fmtDate, useProfile } from "@/components/wizard";
 

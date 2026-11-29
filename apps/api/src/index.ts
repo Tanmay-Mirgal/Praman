@@ -1,12 +1,16 @@
 import { createApp } from "./app";
 import { config } from "./config";
 import { connectDb } from "./db/connect";
+import { attachInterviewSocket } from "./modules/aimock/ws";
+import { startSweeper } from "./modules/aimock/lifecycle";
 
 async function main() {
   await connectDb();
-  createApp().listen(config.port, () => {
+  const server = createApp().listen(config.port, () => {
     console.log(`Praman API listening on :${config.port}`);
   });
+  attachInterviewSocket(server); // real-time interview room (WebSocket)
+  startSweeper();
 }
 
 main().catch((err) => {

@@ -7,7 +7,7 @@ import {
   type SkillStatus,
   type SkillSupport,
 } from "@praman/shared";
-import { MockAttempt, Profile, Skill, SkillTest, TargetRole, User } from "../../db/models";
+import { AiMockSession, MockAttempt, Profile, Skill, SkillTest, TargetRole, User } from "../../db/models";
 import { getTenantId } from "../../db/context";
 import { AppError } from "../../util/errors";
 
@@ -69,6 +69,14 @@ export async function assessmentsFor(userId: string | Types.ObjectId): Promise<A
       out.push({ topic: p.topic, correct: p.passed, total: p.testCount, attemptNo: a.attemptNo ?? 1 });
     }
   }
+  // AI Mock Interviews: aptitude topic tallies and executed coding tests (per skill tag). Only finished attempts count.
+  const finished = await AiMockSession.find({ userId: new Types.ObjectId(String(userId)), state: "COMPLETED" }).sort({ completedAt: 1 }).lean();
+  finished.forEach((s, i) => {
+    const byTopic = (s.rounds?.aptitude?.result as { byTopic?: Record<string, { correct: number; total: number }> } | undefined)?.byTopic ?? {};
+    for (const [topic, t] of Object.entries(byTopic)) out.push({ topic, correct: t.correct, total: t.total, attemptNo: i + 1 });
+    const items = (s.rounds?.coding?.result as { items?: Array<{ skillTags: string[]; passed: number; total: number }> } | undefined)?.items ?? [];
+    for (const it of items) for (const tag of it.skillTags ?? []) if (it.total > 0) out.push({ topic: tag, correct: it.passed, total: it.total, attemptNo: i + 1 });
+  });
   // Passed skill tests (80%+) verify the skill on their own. Failed, abandoned and expired attempts never count.
   const passed = await SkillTest.find({ userId: new Types.ObjectId(String(userId)), status: "passed" }).sort({ percent: -1, completedAt: -1 }).lean();
   const best = new Map<string, (typeof passed)[number]>();

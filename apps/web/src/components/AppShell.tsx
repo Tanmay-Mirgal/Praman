@@ -18,6 +18,9 @@ export function SealMark({ className }: { className?: string }) {
   );
 }
 
+/** /student/practice/<id>/(aptitude|coding|room) are immersive. */
+const FOCUS_ROUTE = /^\/student\/practice\/[^/]+\/(aptitude|coding|room)\/?$/;
+
 const ROLE_LABEL: Record<Me["user"]["role"], string> = { student: "Student", officer: "Placement Officer" };
 
 const NAV: Record<Me["user"]["role"], Array<[string, string]>> = {
@@ -25,7 +28,7 @@ const NAV: Record<Me["user"]["role"], Array<[string, string]>> = {
     ["/student", "My dashboard"],
     ["/student/skills", "Skill tests"],
     ["/student/badges", "Badges"],
-    ["/student/practice", "Mock interview"],
+    ["/student/practice", "AI Mock Interview"],
     ["/student/drives", "Placement drives"],
   ],
   officer: [
@@ -61,6 +64,8 @@ export function AppShell({ role, children }: { role: Me["user"]["role"]; childre
     qc.clear();
     router.replace("/login");
   };
+  // Exams, the code editor and the interview room take the whole screen: no sidebar, no dashboard chrome.
+  if (role === "student" && FOCUS_ROUTE.test(path)) return <>{children}</>;
   const items = NAV[role];
   const isActive = (href: string) => (href === `/${role}` ? path === href : path.startsWith(href));
 

@@ -163,6 +163,7 @@ export interface RoadmapView {
   progress: { done: number; total: number; percent: number };
   currentMilestoneId: string | null;
   milestones: Milestone[];
+  mockPractice?: Array<{ sessionId: string; at: string; overall: number | null; weakTopics: string[]; nextDifficulty: string | null; items: Array<{ kind: string; text: string }> }>;
 }
 
 export interface SkillMatch {

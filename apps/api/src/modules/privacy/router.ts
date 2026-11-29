@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { Types } from "mongoose";
-import { Application, AuditLog, Decision, InterviewSlot, MockAttempt, Profile, ResumeFile, Roadmap, User } from "../../db/models";
+import { Application, AuditLog, Decision, AiMockChallenge, AiMockEvaluation, AiMockMessage, AiMockQuestion, AiMockReport, AiMockResponse, AiMockSession, AiMockSubmission, InterviewSlot, MockAttempt, Profile, ResumeFile, Roadmap, User } from "../../db/models";
 import { COOKIE_NAME, requireAuth } from "../../middleware/auth";
 import { requireRole } from "../../middleware/rbac";
 import { AppError } from "../../util/errors";
@@ -25,7 +25,7 @@ privacyRouter.get("/me/purposes", (_req, res) => {
 
 privacyRouter.get("/me/export", async (req, res) => {
   const uid = new Types.ObjectId(req.user!.id);
-  const [user, profile, roadmap, decisions, applications, slots, mocks, audit] = await Promise.all([
+  const [user, profile, roadmap, decisions, applications, slots, mocks, aiMock, audit] = await Promise.all([
     User.findById(uid).select("-passwordHash -githubTokenEnc").lean(),
     Profile.findOne({ userId: uid }).lean(),
     Roadmap.findOne({ userId: uid }).lean(),
@@ -33,6 +33,7 @@ privacyRouter.get("/me/export", async (req, res) => {
     Application.find({ userId: uid }).lean(),
     InterviewSlot.find({ userId: uid }).lean(),
     MockAttempt.find({ userId: uid }).lean(),
+    exportAiMock(uid),
     AuditLog.find({ actor: String(uid) }).select("seq action createdAt").lean(),
   ]);
   const resume = profile?.resume ? { ...profile.resume, note: "The PDF itself can be downloaded from your profile" } : null;
@@ -41,7 +42,7 @@ privacyRouter.get("/me/export", async (req, res) => {
   res.setHeader("Content-Disposition", 'attachment; filename="my-praman-data.json"');
   res.send(
     JSON.stringify(
-      { exportedAt: new Date().toISOString(), purposes: PURPOSES, account: user, profile: profile ? { ...profile, resume } : null, roadmap, decisions, applications, interviews: slots, practiceAttempts: mocks, activityLog: audit },
+      { exportedAt: new Date().toISOString(), purposes: PURPOSES, account: user, profile: profile ? { ...profile, resume } : null, roadmap, decisions, applications, interviews: slots, practiceAttempts: mocks, aiMockInterviews: aiMock, activityLog: audit },
       null,
       2,
     ),
@@ -58,6 +59,7 @@ privacyRouter.post("/me/erase", async (req, res) => {
     resume: (await ResumeFile.deleteMany({ userId: uid })).deletedCount,
     roadmap: (await Roadmap.deleteMany({ userId: uid })).deletedCount,
     mockAttempts: (await MockAttempt.deleteMany({ userId: uid })).deletedCount,
+    aiMockInterviews: await eraseAiMock(uid),
     interviews: (await InterviewSlot.deleteMany({ userId: uid })).deletedCount,
     applications: (await Application.deleteMany({ userId: uid })).deletedCount,
   };
@@ -73,3 +75,24 @@ privacyRouter.post("/me/erase", async (req, res) => {
   res.clearCookie(COOKIE_NAME);
   res.json({ erased: true, counts });
 });
+
+/** Everything the AI Mock Interview stored about a student, answer keys and hidden tests excluded (they are not the student's data). */
+async function exportAiMock(uid: Types.ObjectId) {
+  const [sessions, questions, responses, challenges, submissions, messages, evaluations, reports] = await Promise.all([
+    AiMockSession.find({ userId: uid }).select("-context").lean(),
+    AiMockQuestion.find({ userId: uid }).select("-correctIndex -explanation").lean(),
+    AiMockResponse.find({ userId: uid }).lean(),
+    AiMockChallenge.find({ userId: uid }).select("-hiddenTests -referenceSolution").lean(),
+    AiMockSubmission.find({ userId: uid }).lean(),
+    AiMockMessage.find({ userId: uid }).sort({ sessionId: 1, seq: 1 }).lean(),
+    AiMockEvaluation.find({ userId: uid }).lean(),
+    AiMockReport.find({ userId: uid }).lean(),
+  ]);
+  return { sessions, questions, responses, challenges, submissions, transcripts: messages, evaluations, reports };
+}
+
+async function eraseAiMock(uid: Types.ObjectId): Promise<number> {
+  const models = [AiMockQuestion, AiMockResponse, AiMockChallenge, AiMockSubmission, AiMockMessage, AiMockEvaluation, AiMockReport] as const;
+  for (const m of models) await (m as unknown as { deleteMany: (f: object) => Promise<unknown> }).deleteMany({ userId: uid });
+  return (await AiMockSession.deleteMany({ userId: uid })).deletedCount;
+}
