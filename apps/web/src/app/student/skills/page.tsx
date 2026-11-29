@@ -1,5 +1,5 @@
-import { SkillTestsScreen } from "@/features/skills/components/SkillTestsScreen";
+import { SkillsHubScreen } from "@/features/skills/components/SkillsHubScreen";
 
 export default function Page() {
-  return <SkillTestsScreen />;
+  return <SkillsHubScreen />;
 }
