@@ -155,3 +155,27 @@ describe("email and password sessions", () => {
     expect((await s.get("/api/auth/me")).status).toBe(401);
   });
 });
+
+describe("privacy erase and export with Better Auth rows", () => {
+  const oid = (id: string) => new Types.ObjectId(id);
+
+  it("erase revokes every session and removes every account row of the student", async () => {
+    const s = await newStudent(app, tenantA, "Erase Me");
+    const email = (await raw("users").findOne({ _id: oid(s.id) }))!.email as string;
+    const second = await request(app).post("/api/auth/login").send({ email, password: "password123" });
+    await raw("ba_account").insertOne({ userId: oid(s.id), providerId: "github", accountId: "424242", accessToken: "x", createdAt: new Date(), updatedAt: new Date() });
+    expect((await s.post("/api/me/erase").send({ confirm: "ERASE" })).status).toBe(200);
+    expect((await s.get("/api/auth/me")).status).toBe(401);
+    expect((await request(app).get("/api/auth/me").set("Cookie", cookiePair(second))).status).toBe(401);
+    expect(await raw("ba_session").countDocuments({ userId: oid(s.id) })).toBe(0);
+    expect(await raw("ba_account").countDocuments({ userId: oid(s.id) })).toBe(0);
+  });
+
+  it("export contains no token or password fields", async () => {
+    const s = await newStudent(app, tenantA, "Export Me");
+    await raw("ba_account").insertOne({ userId: oid(s.id), providerId: "github", accountId: "515151", accessToken: "secret-token-value", createdAt: new Date(), updatedAt: new Date() });
+    const exp = await s.get("/api/me/export");
+    expect(exp.status).toBe(200);
+    expect(exp.text).not.toMatch(/secret-token-value|accessToken|refreshToken|passwordHash|"password"/);
+  });
+});

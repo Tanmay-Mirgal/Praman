@@ -3,6 +3,7 @@ import { z } from "zod";
 import { Types } from "mongoose";
 import { Application, AuditLog, Decision, AiMockChallenge, AiMockEvaluation, AiMockMessage, AiMockQuestion, AiMockReport, AiMockResponse, AiMockSession, AiMockSubmission, InterviewSlot, MockAttempt, Profile, ResumeFile, Roadmap, User } from "../../db/models";
 import { requireAuth } from "../../middleware/auth";
+import { revokeAllAuth } from "../auth/identity";
 import { requireRole } from "../../middleware/rbac";
 import { AppError } from "../../util/errors";
 import { append } from "../audit/audit";
@@ -71,6 +72,7 @@ privacyRouter.post("/me/erase", async (req, res) => {
     user.set(f, undefined);
   }
   await user.save();
+  await revokeAllAuth(req.user!.id); // every session and linked account (GitHub token included); the browser cookie then fails on its next request
   await append(req.user!.id, "privacy.erased", counts);
   res.json({ erased: true, counts });
 });
