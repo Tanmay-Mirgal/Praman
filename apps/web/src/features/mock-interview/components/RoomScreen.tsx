@@ -13,7 +13,9 @@ interface Prep { persona: Persona }
 export function RoomScreen() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const hasMic = Boolean(mediaStore.get().mic);
+  // The lobby either left a microphone or recorded the choice to go on with chat only.
+  const m = mediaStore.get();
+  const hasMic = Boolean(m.mic) || m.consent !== null;
   const prep = useQuery({ queryKey: ["aimock", "prep", id], queryFn: () => api<Prep>(`/aimock/sessions/${id}/interview/prep`), staleTime: Infinity, retry: false, gcTime: 0 });
   useEffect(() => {
     if (!hasMic) router.replace(`/student/practice/${id}/lobby`);

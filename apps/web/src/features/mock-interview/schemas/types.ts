@@ -7,6 +7,8 @@ export interface MockConfig {
   persona: string;
   language: string;
   length: LengthKey;
+  /** Overrides the interview round length; the length preset decides when absent. */
+  interviewMinutes?: 15 | 20 | 25 | 30;
 }
 
 export interface Persona {

@@ -67,6 +67,7 @@ function Lobby({ id, prep, resumed }: { id: string; prep: Prep; resumed: boolean
   const [camState, setCamState] = useState<"off" | "asking" | "on" | "unavailable">("off");
   const [net, setNet] = useState<{ ms: number | null; ok: boolean } | null>(null);
   const [speakerOk, setSpeakerOk] = useState<boolean | null>(null);
+  const [chatOnly, setChatOnly] = useState(false);
   const [c1, setC1] = useState(false);
   const [c2, setC2] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -160,13 +161,13 @@ function Lobby({ id, prep, resumed }: { id: string; prep: Prep; resumed: boolean
   };
 
   const sttOk = prep.speech.asr === "riva" || browserSttSupported();
-  const canStart = micState === "ok" && c1 && c2 && prep.aiConfigured && net?.ok !== false;
+  const canStart = (micState === "ok" || chatOnly) && (chatOnly || c1) && c2 && prep.aiConfigured && net?.ok !== false;
 
   const start = async () => {
     setStarting(true);
     setErr(null);
     stopMeter.current?.();
-    mediaStore.set({ consent: { microphone: true, storeTranscript: true, camera: camState === "on" } });
+    mediaStore.set({ consent: { microphone: !chatOnly, storeTranscript: true, camera: camState === "on" && !chatOnly } });
     // The click is the user gesture the Fullscreen API needs. If it is refused the room still fills the viewport.
     try {
       await document.documentElement.requestFullscreen();
@@ -208,7 +209,12 @@ function Lobby({ id, prep, resumed }: { id: string; prep: Prep; resumed: boolean
             <CardContent className="space-y-4">
               <h2 className="font-sans text-sm font-semibold">Equipment check</h2>
               <Check ok={micState === "ok"} fail={micState === "denied" || micState === "none"} title="Microphone" detail={micState === "ok" ? "Working. Speak to see the level move." : micState === "denied" ? "Permission was denied. Allow microphone access in your browser's site settings, then try again." : micState === "none" ? "No microphone was found." : "Required for the interview."}>
-                {micState !== "ok" ? <Button variant="outline" disabled={micState === "asking"} onClick={askMic}>{micState === "asking" ? "Waiting..." : micState === "idle" ? "Allow microphone" : "Try again"}</Button> : <Meter level={level} />}
+                {micState !== "ok" ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    <Button variant="outline" disabled={micState === "asking"} onClick={askMic}>{micState === "asking" ? "Waiting..." : micState === "idle" ? "Allow microphone" : "Try again"}</Button>
+                    <Button variant={chatOnly ? "default" : "ghost"} aria-pressed={chatOnly} onClick={() => setChatOnly(!chatOnly)}>{chatOnly ? "Chat only: selected" : "Continue with chat only"}</Button>
+                  </div>
+                ) : <Meter level={level} />}
               </Check>
               <Check ok={camState === "on"} neutral={camState !== "on"} title="Camera (optional)" detail={camState === "on" ? "Shown to you only. It is never recorded, stored or sent anywhere." : camState === "unavailable" ? "Camera unavailable. You can continue in microphone-only mode." : "Skip it to use microphone-only mode."}>
                 <Button variant="outline" onClick={toggleCam} disabled={camState === "asking"}>{camState === "on" ? "Turn off" : "Turn on camera"}</Button>
@@ -239,8 +245,8 @@ function Lobby({ id, prep, resumed }: { id: string; prep: Prep; resumed: boolean
                 <li>It is practice. Nothing here affects your real placement eligibility, and you can end it at any time.</li>
               </ul>
               <label className="flex items-start gap-2.5 rounded-lg border border-line p-3">
-                <input type="checkbox" className="mt-1" checked={c1} onChange={(e) => setC1(e.target.checked)} />
-                <span><b>Microphone consent (required).</b> I agree to use my microphone. My speech is transcribed as I talk{prep.speech.asr === "riva" ? " by NVIDIA Riva" : " by my browser"}, and the text is sent to an AI service to produce the interviewer&apos;s replies.</span>
+                <input type="checkbox" className="mt-1" checked={c1} disabled={chatOnly} onChange={(e) => setC1(e.target.checked)} />
+                <span><b>Microphone consent{chatOnly ? " (not needed in chat-only mode)" : " (required)"}.</b> I agree to use my microphone. My speech is transcribed as I talk{prep.speech.asr === "riva" ? " by NVIDIA Riva" : " by my browser"}, and the text is sent to an AI service to produce the interviewer&apos;s replies.</span>
               </label>
               <label className="flex items-start gap-2.5 rounded-lg border border-line p-3">
                 <input type="checkbox" className="mt-1" checked={c2} onChange={(e) => setC2(e.target.checked)} />
@@ -249,7 +255,7 @@ function Lobby({ id, prep, resumed }: { id: string; prep: Prep; resumed: boolean
               {err && <p className="text-alarm" role="alert">{errorText(err)}</p>}
               <div className="flex items-center gap-3 pt-1">
                 <Button className="px-6 py-2.5" disabled={!canStart || starting} onClick={start}>{starting ? "Entering..." : resumed ? "Rejoin interview" : "Start interview"}</Button>
-                {!canStart && <span className="text-xs text-claim">{micState !== "ok" ? "Allow the microphone first." : !c1 || !c2 ? "Tick both consents to continue." : ""}</span>}
+                {!canStart && <span className="text-xs text-claim">{micState !== "ok" && !chatOnly ? "Allow the microphone, or continue with chat only." : (!chatOnly && !c1) || !c2 ? "Tick the required consents to continue." : ""}</span>}
               </div>
             </CardContent>
           </Card>

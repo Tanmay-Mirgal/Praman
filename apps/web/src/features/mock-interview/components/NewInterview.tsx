@@ -101,6 +101,13 @@ export function NewInterviewDialog({ open, onOpenChange, meta, hasActive }: { op
               </Select>
               {persona && <p className="mt-1 text-xs text-claim">{persona.interviewType}. A synthetic interviewer, not a real person.</p>}
             </Field>
+            <Field label="Interview round length">
+              <Select className="w-full" value={String(cfg.interviewMinutes ?? "")} onChange={(e) => setCfg((c) => (c ? { ...c, interviewMinutes: e.target.value ? (Number(e.target.value) as MockConfig["interviewMinutes"]) : undefined } : c))}>
+                <option value="">Use the length preset{len ? ` (${len.interviewMinutes} min)` : ""}</option>
+                {[15, 20, 25, 30].map((m) => <option key={m} value={m}>{m} minutes</option>)}
+              </Select>
+              <p className="mt-1 text-xs text-claim">How long the live interview runs. You get a two-minute warning before it wraps up.</p>
+            </Field>
             <Field label="Length">
               <Select className="w-full" value={cfg.length} onChange={(e) => set("length", e.target.value as MockConfig["length"])}>
                 {(Object.keys(meta.lengths) as Array<keyof Meta["lengths"]>).map((k) => (

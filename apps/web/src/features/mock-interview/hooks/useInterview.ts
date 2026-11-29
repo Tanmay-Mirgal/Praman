@@ -6,7 +6,9 @@ import { MIC_CONSTRAINTS, MicVad, PcmPlayer, browserSttSupported, createBrowserS
 export type RoomPhase = "connecting" | "live" | "reconnecting" | "ended" | "error";
 export type Agent = "listening" | "thinking" | "speaking" | "waiting" | "reconnecting";
 
-export interface Line { role: "interviewer" | "student"; text: string; interrupted?: boolean }
+/** One transcript line. Both the captions and the chat panel render from this single list. */
+export interface Line { id: number; role: "interviewer" | "student"; text: string; interrupted?: boolean; source?: "voice" | "chat" }
+export interface InterviewStageInfo { stage: string; questionIndex: number; maxQuestions: number }
 export interface InterviewOptions { sessionId: string; gender: "female" | "male"; onEnded: () => void }
 
 interface Ready {
@@ -14,7 +16,10 @@ interface Ready {
   elapsedSec: number;
   plannedSec: number;
   speech: { tts: "riva" | "browser"; asr: "riva" | "browser"; ttsSampleRate: number };
-  transcript: Line[];
+  transcript: Array<Omit<Line, "id">>;
+  stage?: string;
+  questionIndex?: number;
+  maxQuestions?: number;
 }
 
 const MAX_RETRIES = 8;
@@ -25,11 +30,15 @@ export function useInterview(opts: InterviewOptions) {
   const [phase, setPhase] = useState<RoomPhase>("connecting");
   const [agent, setAgent] = useState<Agent>("waiting");
   const [lines, setLines] = useState<Line[]>([]);
+  const lineId = useRef(0);
+  const [stage, setStage] = useState<InterviewStageInfo>({ stage: "IDLE", questionIndex: 0, maxQuestions: 0 });
+  /** No microphone (denied, missing or not chosen): the interview runs on typed answers only. */
+  const chatOnly = !mediaStore.get().mic;
   const [aiCaption, setAiCaption] = useState("");
   const [studentCaption, setStudentCaption] = useState("");
   const [elapsed, setElapsed] = useState(0);
   const [planned, setPlanned] = useState(0);
-  const [micOn, setMicOnState] = useState(true);
+  const [micOn, setMicOnState] = useState(!chatOnly);
   const [sttKind, setSttKind] = useState<"riva" | "browser" | "none">("none");
   const [voiceKind, setVoiceKind] = useState<"riva" | "browser">("riva");
   const [notice, setNotice] = useState<string | null>(null);
@@ -60,8 +69,11 @@ export function useInterview(opts: InterviewOptions) {
     aiTurnDone: true,
     browserQueue: [] as string[],
     browserSpeaking: false,
-    micOn: true,
+    micOn: !chatOnly,
     ended: false,
+    tornDown: false,
+    initialised: false,
+    pendingTeardown: undefined as ReturnType<typeof setTimeout> | undefined,
     ttsFailedIdx: new Set<number>(),
     pendingSentences: new Map<number, string>(),
     barged: false,
@@ -146,13 +158,32 @@ export function useInterview(opts: InterviewOptions) {
       s.utter = "";
       s.barged = false;
       setStudentCaption("");
-      setLines((l) => [...l, { role: "student", text: t }]);
       s.anchor = s.vad?.lastVoiceAt && performance.now() - s.vad.lastVoiceAt < 6000 ? s.vad.lastVoiceAt : performance.now();
       s.serverState = "thinking";
       send({ t: "turn", id: crypto.randomUUID(), text: t });
       recompute();
     },
     [recompute, send],
+  );
+
+  /** A typed answer. Returns false when there is no connection, so the panel can say so instead of losing the text. */
+  const sendChat = useCallback(
+    (text: string): boolean => {
+      const s = r.current;
+      const t = text.replace(/\s+/g, " ").trim();
+      if (!t) return false;
+      if (!s.ws || s.ws.readyState !== WebSocket.OPEN) return false;
+      stopAiAudio(); // typing over the interviewer stops it, like speaking over it does
+      clearTimeout(s.endpointTimer);
+      s.utter = "";
+      s.barged = false;
+      setStudentCaption("");
+      s.serverState = "thinking";
+      send({ t: "chat", id: crypto.randomUUID(), text: t });
+      recompute();
+      return true;
+    },
+    [recompute, send, stopAiAudio],
   );
 
   const scheduleEndpoint = useCallback(() => {
@@ -211,7 +242,8 @@ export function useInterview(opts: InterviewOptions) {
           setVoiceKind(d.speech.tts);
           setPlanned(d.plannedSec);
           setElapsed(d.elapsedSec);
-          setLines(d.transcript);
+          setLines(d.transcript.map((l) => ({ ...l, id: ++lineId.current })));
+          if (d.stage) setStage({ stage: d.stage, questionIndex: d.questionIndex ?? 0, maxQuestions: d.maxQuestions ?? 0 });
           setPhase("live");
           void startSpeechInput(d.speech);
           break;
@@ -300,8 +332,14 @@ export function useInterview(opts: InterviewOptions) {
           if (txt) speakBrowser(txt);
           break;
         }
+        case "student_msg":
+          setLines((l) => [...l, { id: ++lineId.current, role: "student", text: String(m.text), source: m.source === "chat" ? "chat" : "voice" }]);
+          break;
+        case "stage":
+          setStage({ stage: String(m.stage), questionIndex: Number(m.questionIndex), maxQuestions: Number(m.maxQuestions) });
+          break;
         case "ai_done":
-          setLines((l) => [...l, { role: "interviewer", text: String(m.text) }]);
+          setLines((l) => [...l, { id: ++lineId.current, role: "interviewer", text: String(m.text) }]);
           s.aiTurnDone = true;
           s.turn = Number(m.turn);
           if (s.speech?.tts === "riva" && !s.ttsFailedIdx.size) s.player?.markTurnDone();
@@ -337,6 +375,7 @@ export function useInterview(opts: InterviewOptions) {
           } else setNotice(String(m.message));
           break;
         case "ended":
+          if (s.ended) break; // the student already left through End; nothing more to do
           s.ended = true;
           setPhase("ended");
           cleanup();
@@ -461,8 +500,11 @@ export function useInterview(opts: InterviewOptions) {
     }
   }, [sessionId]);
 
+  /** Releases everything the room holds: audio, speech, microphone and camera, avatar, socket. Safe to call twice. */
   function cleanup() {
     const s = r.current;
+    if (s.tornDown) return;
+    s.tornDown = true;
     s.intentionalClose = true;
     clearTimeout(s.endpointTimer);
     s.vad?.stop();
@@ -488,12 +530,23 @@ export function useInterview(opts: InterviewOptions) {
 
   useEffect(() => {
     const s = r.current;
-    const stream = mediaStore.get().mic;
-    if (!stream) {
-      setError("No microphone was set up. Return to the lobby to allow microphone access.");
-      setPhase("error");
-      return;
-    }
+    // React (dev) mounts, unmounts and remounts an effect to check cleanup. A teardown scheduled by that fake unmount is
+    // cancelled here, so the first connection, audio and devices are reused instead of being closed under the new mount.
+    if (s.pendingTeardown) clearTimeout(s.pendingTeardown);
+    s.pendingTeardown = undefined;
+    if (!s.initialised) init(s);
+    const tick = setInterval(() => {
+      fallbackEnergy.current *= 0.9;
+      setElapsed((e) => e + 1);
+    }, 1000);
+    return () => {
+      clearInterval(tick);
+      s.pendingTeardown = setTimeout(cleanup, 0);
+    };
+  }, []);
+
+  function init(s: typeof r.current) {
+    s.initialised = true;
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     s.ctx = new AC();
     void s.ctx.resume();
@@ -525,15 +578,7 @@ export function useInterview(opts: InterviewOptions) {
       recompute();
     };
     void connect();
-    const tick = setInterval(() => {
-      fallbackEnergy.current *= 0.9;
-      setElapsed((e) => e + 1);
-    }, 1000);
-    return () => {
-      clearInterval(tick);
-      cleanup();
-    };
-  }, []);
+  }
 
   // ------------------------------------------------------------ controls
   const setMicOn = useCallback(
@@ -561,20 +606,19 @@ export function useInterview(opts: InterviewOptions) {
     for (const el of r.current.avatarAudio) el.volume = Math.min(1, v);
   }, []);
 
-  const end = useCallback(async () => {
+  /**
+   * End: devices and audio are released and the student is on the report before anything is awaited. The server is told
+   * twice (socket and REST, both idempotent) and neither can hold the student in the room.
+   */
+  const end = useCallback(() => {
     const s = r.current;
+    if (s.ended) return;
+    s.ended = true;
     send({ t: "end" });
-    setTimeout(async () => {
-      if (s.ended) return;
-      try {
-        await api(`/aimock/sessions/${sessionId}/interview/end`, { body: {} });
-      } finally {
-        s.ended = true;
-        setPhase("ended");
-        cleanup();
-        opts.onEnded();
-      }
-    }, 4000);
+    void api(`/aimock/sessions/${sessionId}/interview/end`, { body: {} }).catch(() => undefined);
+    setPhase("ended");
+    cleanup();
+    opts.onEnded();
   }, [send, sessionId]);
 
   const retryNow = useCallback(() => {
@@ -588,7 +632,7 @@ export function useInterview(opts: InterviewOptions) {
 
   return {
     phase, agent, lines, aiCaption, studentCaption, elapsed, planned, micOn, setMicOn, sttKind, voiceKind, notice, setNotice, error,
-    latencyMs, level, analyser, fallbackEnergy, volume, setVolume, avatar, end, sendTyped: sendTurn, retryNow,
+    latencyMs, level, analyser, fallbackEnergy, volume, setVolume, avatar, end, teardown: cleanup, sendChat, chatOnly, stage, retryNow,
   };
 }
 

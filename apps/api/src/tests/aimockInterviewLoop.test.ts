@@ -147,6 +147,14 @@ describe("Round 3: the question loop", () => {
     c2.close();
   });
 
+  it("a chat-only interview (no microphone) gets a ticket, but transcript consent stays required", async () => {
+    const s = await h.student("Chat Only Cho");
+    const id = await h.toLobby(s);
+    const ticket = (consent: Record<string, unknown>) => s.post(`/api/aimock/sessions/${id}/interview/ticket`).send({ consent });
+    expect((await ticket({ microphone: false, storeTranscript: false })).status).toBe(400);
+    expect((await ticket({ microphone: false, storeTranscript: true, camera: false })).status).toBe(200);
+  });
+
   it("interviewMinutes overrides the planned time; omitting it keeps the length preset", async () => {
     const a = await h.student("Minutes Mo");
     const idA = (await a.post("/api/aimock/sessions").send({ config: { role: "Full-Stack Developer", difficulty: "intermediate", persona: "senior-swe", language: "python", length: "short", interviewMinutes: 20 } })).body.session.id as string;

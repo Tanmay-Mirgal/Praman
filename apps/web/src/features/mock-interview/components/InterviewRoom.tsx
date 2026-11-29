@@ -4,11 +4,14 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { type Persona } from "@/features/mock-interview/schemas/types";
-import { fmtClock } from "@/features/mock-interview/format";
 import { mediaStore } from "@/features/mock-interview/services/audio";
 import { useInterview, type Agent } from "@/features/mock-interview/hooks/useInterview";
 import { cn } from "@/lib/utils";
 import { Avatar3D } from "./Avatar3D";
+import { ChatPanel } from "./ChatPanel";
+import { InterviewTimer } from "./InterviewTimer";
+import { StageBadge } from "./StageBadge";
+import { MessageSquare } from "lucide-react";
 
 const AGENT_LABEL: Record<Agent, string> = { listening: "Listening", thinking: "Thinking", speaking: "Speaking", waiting: "Waiting for your response", reconnecting: "Reconnecting" };
 const AGENT_DOT: Record<Agent, string> = { listening: "bg-seal", thinking: "bg-lapse", speaking: "bg-evid", waiting: "bg-white/50", reconnecting: "bg-alarm" };
@@ -20,10 +23,10 @@ export function InterviewRoom({ sessionId, persona }: { sessionId: string; perso
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [audioOpen, setAudioOpen] = useState(false);
   const [camOn, setCamOn] = useState(Boolean(mediaStore.get().cam));
-  const [typed, setTyped] = useState("");
   const [full, setFull] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
 
+  const [chatOpen, setChatOpen] = useState(false);
   const iv = useInterview({
     sessionId,
     gender: persona.gender,
@@ -58,12 +61,18 @@ export function InterviewRoom({ sessionId, persona }: { sessionId: string; perso
   };
   const enterFull = () => void document.documentElement.requestFullscreen().catch(() => undefined);
 
+  // With no microphone, or no speech recognition in this browser, typing is the way in: open the chat for them.
+  useEffect(() => {
+    if (iv.chatOnly || (iv.sttKind === "none" && iv.phase === "live")) setChatOpen(true);
+  }, [iv.chatOnly, iv.sttKind, iv.phase]);
+
   const lastAi = useMemo(() => iv.aiCaption || [...iv.lines].reverse().find((l) => l.role === "interviewer")?.text || "", [iv.aiCaption, iv.lines]);
   const connected = iv.phase === "live";
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#0b0f1a] text-white" role="application" aria-label="Interview room">
-      <div className="relative min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
+      <div className="relative min-h-0 min-w-0 flex-1">
         {/* the interviewer */}
         <div className="absolute inset-0">
           {iv.avatar.status === "live" && iv.avatar.video ? (
@@ -88,10 +97,11 @@ export function InterviewRoom({ sessionId, persona }: { sessionId: string; perso
               <span className={cn("h-2 w-2 rounded-full", AGENT_DOT[iv.agent], iv.agent === "speaking" && "animate-pulse")} aria-hidden />
               {AGENT_LABEL[iv.agent]}
             </p>
+            <StageBadge stage={iv.stage.stage} questionIndex={iv.stage.questionIndex} maxQuestions={iv.stage.maxQuestions} />
           </div>
           <div className="flex flex-col items-end gap-2">
             <div className="rounded-xl bg-black/45 px-3.5 py-2 text-right backdrop-blur">
-              <p className="font-mono text-lg tabular-nums" role="timer" aria-label="Interview time">{fmtClock(iv.elapsed)}<span className="text-white/45"> / {fmtClock(iv.planned)}</span></p>
+              <InterviewTimer elapsed={iv.elapsed} planned={iv.planned} wrapping={iv.stage.stage === "WRAPPING_UP" || iv.stage.stage === "COMPLETED"} />
               <p className="flex items-center justify-end gap-1.5 text-xs text-white/65">
                 <span className={cn("h-1.5 w-1.5 rounded-full", connected ? "bg-seal" : iv.phase === "reconnecting" || iv.phase === "connecting" ? "bg-lapse animate-pulse" : "bg-alarm")} aria-hidden />
                 {connected ? "Connected" : iv.phase === "connecting" ? "Connecting" : iv.phase === "reconnecting" ? "Reconnecting" : iv.phase === "ended" ? "Ended" : "Disconnected"}
@@ -105,7 +115,8 @@ export function InterviewRoom({ sessionId, persona }: { sessionId: string; perso
         <div className="absolute inset-x-0 top-24 flex flex-col items-center gap-2 px-4" aria-live="polite">
           {iv.avatar.status === "live" && <Chip tone="gray">AI-generated video interviewer for practice. Not a real person.</Chip>}
           {iv.voiceKind === "browser" && connected && <Chip tone="amber">Voice-only fallback: the interviewer is using your browser&apos;s voice, so lip-sync is approximate.</Chip>}
-          {iv.sttKind === "none" && connected && <Chip tone="amber">Speech recognition is not available in this browser. Type your answers below instead.</Chip>}
+          {iv.chatOnly && connected && <Chip tone="amber">Chat-only interview: no microphone is in use. Type your answers in the chat panel.</Chip>}
+          {!iv.chatOnly && iv.sttKind === "none" && connected && <Chip tone="amber">Speech recognition is not available in this browser. Type your answers in the chat panel.</Chip>}
           {head === "failed" && iv.avatar.status !== "live" && <Chip tone="amber">Voice-only interview: the 3D interviewer could not be shown on this device. The conversation is the same.</Chip>}
           {iv.notice && <Chip tone="gray" onClose={() => iv.setNotice(null)}>{iv.notice}</Chip>}
           {iv.phase === "reconnecting" && <Chip tone="red">Connection lost. Reconnecting; your interview is saved and the clock is paused.</Chip>}
@@ -124,6 +135,8 @@ export function InterviewRoom({ sessionId, persona }: { sessionId: string; perso
           <video ref={video} autoPlay playsInline muted className="absolute right-4 top-28 h-28 w-44 -scale-x-100 rounded-xl border border-white/20 bg-black object-cover shadow-xl sm:h-32 sm:w-52" aria-label="Your camera preview (not recorded)" />
         )}
       </div>
+      {chatOpen && <ChatPanel lines={iv.lines} onSend={iv.sendChat} canSend={connected} interviewerName={persona.name} onClose={() => setChatOpen(false)} />}
+      </div>
 
       {iv.phase === "error" && (
         <div className="border-t border-white/10 bg-alarm/20 px-4 py-3 text-center text-sm" role="alert">
@@ -135,24 +148,21 @@ export function InterviewRoom({ sessionId, persona }: { sessionId: string; perso
         </div>
       )}
 
-      {iv.sttKind === "none" && connected && (
-        <form className="flex gap-2 border-t border-white/10 bg-black/60 px-4 py-2" onSubmit={(e) => { e.preventDefault(); iv.sendTyped(typed); setTyped(""); }}>
-          <label className="sr-only" htmlFor="typed">Type your answer</label>
-          <input id="typed" value={typed} onChange={(e) => setTyped(e.target.value)} className="flex-1 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-sm placeholder:text-white/40" placeholder="Type your answer and press Enter" />
-          <Button type="submit" disabled={!typed.trim()}>Send</Button>
-        </form>
-      )}
-
       {/* controls */}
       <div className="relative flex items-center justify-center gap-2 border-t border-white/10 bg-black/70 px-4 py-3 backdrop-blur">
-        <Control on={iv.micOn} label={iv.micOn ? "Mute microphone" : "Unmute microphone"} onClick={() => iv.setMicOn(!iv.micOn)} off="Microphone off">
-          <Mic off={!iv.micOn} />
-        </Control>
-        <MicMeter level={iv.micOn ? iv.level : 0} />
+        {!iv.chatOnly && (
+          <>
+            <Control on={iv.micOn} label={iv.micOn ? "Mute microphone" : "Unmute microphone"} onClick={() => iv.setMicOn(!iv.micOn)} off="Microphone off">
+              <Mic off={!iv.micOn} />
+            </Control>
+            <MicMeter level={iv.micOn ? iv.level : 0} />
+          </>
+        )}
+        <Control on={chatOpen} label={chatOpen ? "Hide chat panel" : "Show chat panel"} onClick={() => setChatOpen(!chatOpen)} off="Chat hidden"><MessageSquare className="size-[18px]" aria-hidden /></Control>
         {mediaStore.get().cam ? (
           <Control on={camOn} label={camOn ? "Turn camera off" : "Turn camera on"} onClick={toggleCam} off="Camera off"><Cam off={!camOn} /></Control>
         ) : (
-          <span className="rounded-full bg-white/10 px-3 py-2 text-xs text-white/60">Microphone-only mode</span>
+          <span className="rounded-full bg-white/10 px-3 py-2 text-xs text-white/60">{iv.chatOnly ? "Chat-only mode" : "Microphone-only mode"}</span>
         )}
         <Control on={captions} label={captions ? "Hide captions" : "Show captions"} onClick={() => setCaptions(!captions)} off="Captions off"><span className="text-xs font-semibold">CC</span></Control>
         <div className="relative">
@@ -178,7 +188,7 @@ export function InterviewRoom({ sessionId, persona }: { sessionId: string; perso
           <p className="text-sm text-ink/80">The interview will close and your report will be prepared from what has been said so far. A very short conversation may not be enough to score fairly.</p>
           <div className="mt-4 flex justify-end gap-2">
             <DialogClose render={<Button variant="outline" />}>Keep going</DialogClose>
-            <Button variant="destructive" onClick={() => { setConfirmEnd(false); void iv.end(); }}>End interview</Button>
+            <Button variant="destructive" onClick={() => { setConfirmEnd(false); iv.end(); }}>End interview</Button>
           </div>
         </DialogContent>
       </Dialog>

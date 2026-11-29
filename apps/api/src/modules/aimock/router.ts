@@ -450,7 +450,8 @@ aiMockRouter.get("/sessions/:id/interview/prep", async (req, res) => {
 });
 
 const ticketBody = z.object({
-  consent: z.object({ microphone: z.literal(true), storeTranscript: z.literal(true), camera: z.boolean().default(false) }),
+  // microphone is false for a chat-only interview (no microphone data is ever accepted then); the transcript consent is always required.
+  consent: z.object({ microphone: z.boolean(), storeTranscript: z.literal(true), camera: z.boolean().default(false) }),
 });
 
 /** Consent is recorded here, before any microphone data is accepted. No raw audio or video is ever stored. */
