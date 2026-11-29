@@ -3,6 +3,7 @@ import { config } from "./config";
 import { connectDb } from "./db/connect";
 import { attachInterviewSocket } from "./modules/aimock/ws";
 import { startSweeper } from "./modules/aimock/lifecycle";
+import { startEmailWorker } from "./modules/email/worker";
 
 async function main() {
   await connectDb();
@@ -11,6 +12,7 @@ async function main() {
   });
   attachInterviewSocket(server); // real-time interview room (WebSocket)
   startSweeper();
+  startEmailWorker(); // persistent email queue: claims due jobs, retries, recovers stale locks
 }
 
 main().catch((err) => {

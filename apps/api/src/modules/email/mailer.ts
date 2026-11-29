@@ -19,21 +19,23 @@ export function assertEmailConfigured(): void {
 
 export const mailFrom = (): string => config.smtp.from;
 
-/** A pooled, rate-limited SMTP transport. Credentials come only from the environment and are never logged. */
-export function getTransport(): Transporter {
-  assertEmailConfigured();
-  transport ??= nodemailer.createTransport({
+/** Pooled and rate-limited so a provider does not throttle a batch. Credentials come only from the environment. */
+export const transportOptions = () => ({
     host: config.smtp.host,
     port: config.smtp.port,
     secure: config.smtp.secure,
     auth: config.smtp.user ? { user: config.smtp.user, pass: config.smtp.pass } : undefined,
-    pool: true,
+    pool: true as const,
     maxConnections: 3,
     maxMessages: 100,
     rateDelta: 1000,
     rateLimit: config.smtp.ratePerSec,
     connectionTimeout: 30_000,
     socketTimeout: 30_000,
-  });
+});
+
+export function getTransport(): Transporter {
+  assertEmailConfigured();
+  transport ??= nodemailer.createTransport(transportOptions());
   return transport;
 }

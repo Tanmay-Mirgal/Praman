@@ -2,7 +2,7 @@ import { deleteRecordingsForUser } from "../aimock/recording";
 import { Router } from "express";
 import { z } from "zod";
 import { Types } from "mongoose";
-import { Application, AuditLog, Decision, AiMockChallenge, AiMockEvaluation, AiMockMessage, AiMockQuestion, AiMockReport, AiMockResponse, AiMockSession, AiMockSubmission, InterviewSlot, MockAttempt, Profile, ResumeFile, Roadmap, User } from "../../db/models";
+import { Application, AuditLog, Decision, AiMockChallenge, AiMockEvaluation, AiMockMessage, AiMockQuestion, AiMockReport, AiMockResponse, AiMockSession, AiMockSubmission, EmailJob, InterviewSlot, MockAttempt, Profile, ResumeFile, Roadmap, User } from "../../db/models";
 import { requireAuth } from "../../middleware/auth";
 import { revokeAllAuth } from "../auth/identity";
 import { requireRole } from "../../middleware/rbac";
@@ -40,7 +40,7 @@ privacyRouter.get("/me/mock-share", async (req, res) => {
 
 privacyRouter.get("/me/export", async (req, res) => {
   const uid = new Types.ObjectId(req.user!.id);
-  const [user, profile, roadmap, decisions, applications, slots, mocks, aiMock, audit] = await Promise.all([
+  const [user, profile, roadmap, decisions, applications, slots, mocks, aiMock, audit, emails] = await Promise.all([
     User.findById(uid).select("-passwordHash -githubTokenEnc").lean(),
     Profile.findOne({ userId: uid }).lean(),
     Roadmap.findOne({ userId: uid }).lean(),
@@ -50,6 +50,7 @@ privacyRouter.get("/me/export", async (req, res) => {
     MockAttempt.find({ userId: uid }).lean(),
     exportAiMock(uid),
     AuditLog.find({ actor: String(uid) }).select("seq action createdAt").lean(),
+    EmailJob.find({ studentId: uid }).select("driveId templateType status sentAt createdAt").lean(),
   ]);
   const resume = profile?.resume ? { ...profile.resume, note: "The PDF itself can be downloaded from your profile" } : null;
   await append(req.user!.id, "privacy.exported", {});
@@ -57,7 +58,7 @@ privacyRouter.get("/me/export", async (req, res) => {
   res.setHeader("Content-Disposition", 'attachment; filename="my-praman-data.json"');
   res.send(
     JSON.stringify(
-      { exportedAt: new Date().toISOString(), purposes: PURPOSES, account: user, profile: profile ? { ...profile, resume } : null, roadmap, decisions, applications, interviews: slots, practiceAttempts: mocks, aiMockInterviews: aiMock, activityLog: audit },
+      { exportedAt: new Date().toISOString(), purposes: PURPOSES, account: user, profile: profile ? { ...profile, resume } : null, roadmap, decisions, applications, interviews: slots, practiceAttempts: mocks, aiMockInterviews: aiMock, activityLog: audit, emails },
       null,
       2,
     ),
@@ -77,6 +78,7 @@ privacyRouter.post("/me/erase", async (req, res) => {
     aiMockInterviews: await eraseAiMock(uid),
     interviews: (await InterviewSlot.deleteMany({ userId: uid })).deletedCount,
     applications: (await Application.deleteMany({ userId: uid })).deletedCount,
+    emailsDropped: await eraseEmailJobs(uid),
   };
   // The user row stays as an anonymous shell so past Decisions (and the decision history) remain replayable.
   user.name = "Erased student";
@@ -106,6 +108,13 @@ async function exportAiMock(uid: Types.ObjectId) {
     AiMockReport.find({ userId: uid }).lean(),
   ]);
   return { sessions, questions, responses, challenges, submissions, transcripts: messages, evaluations, reports };
+}
+
+/** Mail that has not gone out is dropped; the address is blanked on mail that did, keeping only that it was sent. */
+async function eraseEmailJobs(uid: Types.ObjectId): Promise<number> {
+  const dropped = (await EmailJob.deleteMany({ studentId: uid, status: { $in: ["queued", "failed"] } })).deletedCount;
+  await EmailJob.updateMany({ studentId: uid }, { $set: { to: "" } });
+  return dropped;
 }
 
 async function eraseAiMock(uid: Types.ObjectId): Promise<number> {
