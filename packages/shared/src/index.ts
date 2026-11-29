@@ -18,3 +18,4 @@ export * from "./bundles";
 export * from "./matching";
 export * from "./academics";
 export * from "./jd";
+export * from "./emailQueue";
