@@ -81,7 +81,7 @@ export function InterviewRoom({ sessionId, persona }: { sessionId: string; perso
           ) : head !== "failed" ? (
             <Avatar3D persona={persona} agent={iv.agent} analyser={iv.analyser} fallbackEnergy={iv.fallbackEnergy} onStatus={setHead} />
           ) : (
-            <VoiceOnly persona={persona} agent={iv.agent} level={iv.level} />
+            <VoiceOnly persona={persona} agent={iv.agent} level={iv.micOn ? iv.level : 0} />
           )}
           {head === "loading" && iv.avatar.status !== "live" && iv.avatar.status !== "connecting" && <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-white/60">Preparing the interviewer...</div>}
         </div>
@@ -238,15 +238,21 @@ const Cam = ({ off }: { off: boolean }) => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><rect x="3" y="6" width="12" height="12" rx="2" /><path d="M15 10l6-3v10l-6-3" />{off && <path d="M3 3l18 18" />}</svg>
 );
 
-/** Honest fallback when 3D cannot run: initials and a live level meter. It does not pretend to be a face. */
+/** Honest fallback when 3D cannot run (no WebGL, or the model failed): initials and a ring that shows who is talking. It does not pretend to be a face. */
 function VoiceOnly({ persona, agent, level }: { persona: { name: string; title: string }; agent: Agent; level: number }) {
   const initials = persona.name.replace(/^Dr\.\s*/, "").split(/\s+/).map((w) => w[0]).join("").slice(0, 2);
+  const heard = agent === "listening" ? Math.min(1, level * 9) : 0; // your own voice level, while it is your turn
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-4 bg-gradient-to-b from-[#121a2e] to-[#0b0f1a]">
-      <div className={cn("flex h-36 w-36 items-center justify-center rounded-full border-2 font-display text-5xl", agent === "speaking" ? "border-evid shadow-[0_0_40px_rgba(36,87,197,0.45)]" : "border-white/20")}>{initials}</div>
+    <div className="flex h-full flex-col items-center justify-center gap-4 bg-gradient-to-b from-[#121a2e] to-[#0b0f1a]" role="status" aria-label={`${persona.name}, voice-only interviewer: ${AGENT_LABEL[agent]}`}>
+      <div
+        className={cn("flex h-36 w-36 items-center justify-center rounded-full border-2 font-display text-5xl transition-shadow", agent === "speaking" ? "animate-pulse border-evid shadow-[0_0_48px_rgba(36,87,197,0.55)]" : agent === "thinking" ? "border-lapse/60" : "border-white/20")}
+        style={heard > 0 ? { boxShadow: `0 0 ${12 + heard * 40}px rgba(61,140,100,${0.25 + heard * 0.4})` } : undefined}
+      >
+        {initials}
+      </div>
       <p className="text-lg">{persona.name}</p>
       <p className="text-sm text-white/60">{persona.title} · voice-only</p>
-      <p className="sr-only">{level}</p>
+      <p className="max-w-xs text-center text-xs text-white/45">The 3D interviewer is not available on this device. The interview works the same: speak or use the chat panel.</p>
     </div>
   );
 }

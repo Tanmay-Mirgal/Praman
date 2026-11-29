@@ -49,8 +49,21 @@ class Boundary extends Component<{ onError: () => void; children: ReactNode }, {
   }
 }
 
+/** False while the tab is hidden: the room stops rendering frames nobody can see. */
+function useTabVisible(): boolean {
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    const on = () => setVisible(document.visibilityState !== "hidden");
+    on();
+    document.addEventListener("visibilitychange", on);
+    return () => document.removeEventListener("visibilitychange", on);
+  }, []);
+  return visible;
+}
+
 export function Avatar3D(props: AvatarProps) {
   const [ok, setOk] = useState(true);
+  const visible = useTabVisible();
   useEffect(() => {
     if (!webglAvailable()) {
       setOk(false);
@@ -60,7 +73,7 @@ export function Avatar3D(props: AvatarProps) {
   if (!ok) return null;
   return (
     <Boundary onError={() => { setOk(false); props.onStatus?.("failed"); }}>
-      <Canvas dpr={[1, 1.75]} camera={{ fov: props.compact ? 17 : 15, position: [0, -0.045, 1.5], near: 0.05, far: 20 }} gl={{ antialias: true, powerPreference: "high-performance", toneMapping: THREE.ACESFilmicToneMapping }} shadows={false} aria-label="Virtual interviewer" style={{ background: "#0d1220" }}>
+      <Canvas dpr={[1, 1.5]} frameloop={visible ? "always" : "never"} onCreated={({ gl }) => { gl.toneMappingExposure = 1.05; }} camera={{ fov: props.compact ? 17 : 15, position: [0, -0.045, 1.5], near: 0.05, far: 20 }} gl={{ antialias: true, powerPreference: "high-performance", toneMapping: THREE.ACESFilmicToneMapping }} shadows={false} aria-label="Virtual interviewer" style={{ background: "#0d1220" }}>
         <Suspense fallback={null}>
           <Scene {...props} />
         </Suspense>
@@ -96,12 +109,14 @@ function useRig(onStatus?: AvatarProps["onStatus"]): Rig | null {
   const [rig, setRig] = useState<Rig | null>(null);
   useEffect(() => {
     let dead = false;
+    let loaded: THREE.Object3D | null = null;
     onStatus?.("loading");
     const ktx2 = new KTX2Loader().setTranscoderPath("/basis/").detectSupport(gl);
     const loader = new GLTFLoader().setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
     loader.load(
       "/avatars/facecap.glb",
       (gltf) => {
+        loaded = gltf.scene;
         if (dead) return;
         let head: Rig["head"] | null = null;
         gltf.scene.traverse((o) => {
@@ -139,6 +154,12 @@ function useRig(onStatus?: AvatarProps["onStatus"]): Rig | null {
     return () => {
       dead = true;
       ktx2.dispose();
+      // Free the GPU memory of the head when the room closes.
+      loaded?.traverse((o) => {
+        const m = o as THREE.Mesh;
+        m.geometry?.dispose();
+        for (const mat of Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) mat.dispose();
+      });
     };
   }, [gl]);
   return rig;
@@ -315,6 +336,8 @@ function Scene({ persona, agent, analyser, fallbackEnergy, onStatus }: AvatarPro
       <directionalLight position={[0.9, 0.9, 1.4]} intensity={2.1} color="#ffe9d2" />
       <directionalLight position={[-1.2, 0.4, 0.2]} intensity={1.15} color="#8fb4ff" />
       <pointLight position={[0, 0.5, 0.9]} intensity={0.6} color="#fff3e6" />
+      {/* a faint cool rim from behind lifts the head off the room and reads as a studio setup */}
+      <directionalLight position={[0, 1.2, -1.2]} intensity={0.8} color="#b8c9ff" />
       {rig && (
         <group>
           <group ref={headGroup}>
