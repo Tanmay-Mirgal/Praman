@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
+import { finishRecording, startRecording } from "../services/recordingUploader";
 import { MIC_CONSTRAINTS, MicVad, PcmPlayer, browserSttSupported, createBrowserStt, createServerAudioTap, endpointDelay, mediaStore, type SttEngine } from "../services/audio";
 
 export type RoomPhase = "connecting" | "live" | "reconnecting" | "ended" | "error";
@@ -249,6 +250,8 @@ export function useInterview(opts: InterviewOptions) {
           setLines(d.transcript.map((l) => ({ ...l, id: ++lineId.current })));
           if (d.stage) setStage({ stage: d.stage, questionIndex: d.questionIndex ?? 0, maxQuestions: d.maxQuestions ?? 0 });
           setPhase("live");
+          // Only if the student ticked the box in the lobby. The recorder and its upload live outside React (recordingUploader).
+          if (mediaStore.get().consent?.recordAudio && s.ctx && s.player) startRecording(sessionId, s.ctx, { mic: mediaStore.get().mic, interviewer: s.player.analyser });
           void startSpeechInput(d.speech);
           break;
         }
@@ -510,6 +513,7 @@ export function useInterview(opts: InterviewOptions) {
     if (s.tornDown) return;
     s.tornDown = true;
     s.intentionalClose = true;
+    void finishRecording(); // stops the recorder before the devices go; the upload continues after this room is gone
     clearTimeout(s.endpointTimer);
     s.vad?.stop();
     s.stt?.stop();

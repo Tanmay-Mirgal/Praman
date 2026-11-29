@@ -70,6 +70,7 @@ function Lobby({ id, prep, resumed }: { id: string; prep: Prep; resumed: boolean
   const [chatOnly, setChatOnly] = useState(false);
   const [c1, setC1] = useState(false);
   const [c2, setC2] = useState(false);
+  const [record, setRecord] = useState(false);
   const [starting, setStarting] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -167,7 +168,7 @@ function Lobby({ id, prep, resumed }: { id: string; prep: Prep; resumed: boolean
     setStarting(true);
     setErr(null);
     stopMeter.current?.();
-    mediaStore.set({ consent: { microphone: !chatOnly, storeTranscript: true, camera: camState === "on" && !chatOnly } });
+    mediaStore.set({ consent: { microphone: !chatOnly, storeTranscript: true, camera: camState === "on" && !chatOnly, recordAudio: record } });
     // The click is the user gesture the Fullscreen API needs. If it is refused the room still fills the viewport.
     try {
       await document.documentElement.requestFullscreen();
@@ -250,7 +251,11 @@ function Lobby({ id, prep, resumed }: { id: string; prep: Prep; resumed: boolean
               </label>
               <label className="flex items-start gap-2.5 rounded-lg border border-line p-3">
                 <input type="checkbox" className="mt-1" checked={c2} onChange={(e) => setC2(e.target.checked)} />
-                <span><b>Transcript storage (required).</b> I agree that the conversation transcript is saved so it can be evaluated and shown in my report. <b>No audio or video is ever recorded or stored.</b> I can delete the transcript later from my report.</span>
+                <span><b>Transcript storage (required).</b> I agree that the conversation transcript is saved so it can be evaluated and shown in my report. <b>Video is never recorded or stored.</b> Audio is recorded only if I tick the option below. I can delete the transcript later from my report.</span>
+              </label>
+              <label className="flex items-start gap-2.5 rounded-lg border border-line p-3">
+                <input type="checkbox" className="mt-1" checked={record} onChange={(e) => setRecord(e.target.checked)} />
+                <span><b>Record my audio (optional).</b> Save the interview audio (my voice and the interviewer's) privately so I can replay it from my history. Only I can play it, it is limited to 25 MB, and deleting the attempt or my account deletes it. I can leave this unticked and the interview works exactly the same.</span>
               </label>
               {err && <p className="text-alarm" role="alert">{errorText(err)}</p>}
               <div className="flex items-center gap-3 pt-1">

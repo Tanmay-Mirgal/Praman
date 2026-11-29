@@ -13,6 +13,10 @@ import { Table, Td, Th } from "@/components/ui/table";
 import { useToast } from "@/components/providers";
 import { Bar, Notice, ScoreRing, Skeleton, toneFor } from "@/features/mock-interview/components/bits";
 import { cn } from "@/lib/utils";
+import { useEffect } from "react";
+import { RecordingPlayer } from "./RecordingPlayer";
+import { RubricBreakdown } from "./RubricBreakdown";
+import { useRecordingStatus } from "../services/recordingUploader";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type R = any;
@@ -40,11 +44,20 @@ export function ReportScreen() {
     onError: (e) => toast(errorText(e)),
   });
 
+  // The audio upload runs outside React and continues while this page is open; show where it is and refresh once it is saved.
+  const rec = useRecordingStatus(id);
+  const savingRecording = rec.status === "saving" || rec.status === "failed";
+  const refetchReport = report.refetch;
+  useEffect(() => {
+    if (rec.status === "saved") void refetchReport();
+  }, [rec.status, refetchReport]);
+
   if (!s) return <Skeleton className="h-64" />;
   if (s.state === "FAILED" && s.failedFrom === "EVALUATING")
     return <Notice tone="red" title="The report could not be prepared" action={<Button disabled={retry.isPending} onClick={() => retry.mutate()}>Try again</Button>}>{s.error}</Notice>;
   if (["INTERVIEW_COMPLETED", "EVALUATING"].includes(s.state))
-    return <Loader title="Preparing your report" sub="An independent evaluator is reading the interview transcript, checking its evidence against what you actually said, and building your improvement plan. This takes under a minute or two." />;
+    return <><Loader title="Preparing your report" sub="An independent evaluator is reading the interview transcript, checking its evidence against what you actually said, and building your improvement plan. This takes under a minute or two." />
+      <div className="mx-auto mt-3 max-w-md text-center"><RecordingPlayer sessionId={id} available={false} /></div></>;
   if (s.state !== "COMPLETED")
     return <Notice title="The report is not ready">It is created after all three rounds. <Link className="underline" href={`/student/practice/${id}`}>Back to the overview</Link></Notice>;
   const r = report.data?.report;
@@ -94,6 +107,17 @@ export function ReportScreen() {
         </CardContent>
       </Card>
 
+      {r.rubric?.length > 0 && (
+        <Card>
+          <CardContent className="space-y-3">
+            <h2 className="font-sans text-sm font-semibold">Interview rubric</h2>
+            <RubricBreakdown rows={r.rubric} />
+            <RecordingPlayer sessionId={id} available={Boolean(r.recording?.available)} bytes={r.recording?.bytes} />
+          </CardContent>
+        </Card>
+      )}
+      {!r.rubric?.length && (r.recording?.available || savingRecording) && <Card><CardContent><RecordingPlayer sessionId={id} available={Boolean(r.recording?.available)} bytes={r.recording?.bytes} /></CardContent></Card>}
+
       <section className="grid gap-4 md:grid-cols-2" aria-label="Strengths and weaknesses">
         <Card><CardContent><h2 className="mb-2 font-sans text-sm font-semibold">Strongest skills</h2>{r.summary.strongest.length ? <ul className="list-disc space-y-1 pl-5 text-sm">{r.summary.strongest.map((x: string) => <li key={x}>{x}</li>)}</ul> : <p className="text-sm text-claim">No area reached 65% yet.</p>}</CardContent></Card>
         <Card><CardContent><h2 className="mb-2 font-sans text-sm font-semibold">Weakest skills</h2>{r.summary.weakest.length ? <ul className="list-disc space-y-1 pl-5 text-sm">{r.summary.weakest.map((x: string) => <li key={x}>{x}</li>)}</ul> : <p className="text-sm text-claim">Nothing fell below 55%.</p>}</CardContent></Card>
@@ -117,6 +141,14 @@ export function ReportScreen() {
       </Card>
 
       {r.improvement && <Improvement imp={r.improvement} id={id} />}
+      {!!r.nextPractice?.length && (
+        <Card>
+          <CardContent>
+            <h2 className="mb-2 font-sans text-sm font-semibold">Practise next</h2>
+            <ul className="flex flex-wrap gap-2" aria-label="Recommended next practice topics">{r.nextPractice.map((t: string) => <li key={t} className="rounded-full border border-line bg-paper px-3 py-1 text-sm">{t}</li>)}</ul>
+          </CardContent>
+        </Card>
+      )}
 
       <Section title="Round 1 · Aptitude assessment">
         {r.aptitude ? (
@@ -181,6 +213,8 @@ export function ReportScreen() {
                         <div className="flex flex-wrap items-center justify-between gap-2"><b>{x.question}</b><Badge variant={x.verdict === "strong" ? "verified" : x.verdict === "adequate" ? "progress" : x.verdict === "weak" ? "attention" : "unverified"}>{x.verdict}{x.score !== null ? ` · ${x.score}/10` : ""}</Badge></div>
                         <p className="mt-1"><span className="text-claim">You said: </span>{x.answerSummary}</p>
                         <p className="mt-1">{x.feedback}</p>
+                        {x.good && <p className="mt-1 text-xs"><b className="text-seal">Good: </b>{x.good}</p>}
+                        {x.missing && <p className="mt-1 text-xs"><b className="text-alarm">Missing: </b>{x.missing}</p>}
                         {x.improvedAnswer && <p className="mt-2 rounded-md bg-seal-soft p-2 text-xs"><b>A stronger answer: </b>{x.improvedAnswer}</p>}
                       </li>
                     ))}

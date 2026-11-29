@@ -90,6 +90,7 @@ function sessionView(s: SessionDoc) {
   const lens = AIMOCK_LENGTHS[s.config.length as keyof typeof AIMOCK_LENGTHS];
   return {
     id: String(s._id),
+    hasRecording: Boolean((itv as { recording?: { bytes?: number } } | undefined)?.recording?.bytes),
     state: s.state,
     resumeState: s.resumeState ?? null,
     failedFrom: s.failedFrom ?? null,

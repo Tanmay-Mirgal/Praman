@@ -45,6 +45,8 @@ export type SessionState =
 
 export interface SessionView {
   id: string;
+  /** The student opted in to audio recording and a recording is stored. */
+  hasRecording?: boolean;
   state: SessionState;
   resumeState: string | null;
   failedFrom: string | null;

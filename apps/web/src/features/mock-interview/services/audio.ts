@@ -5,7 +5,7 @@
 
 // ---------------------------------------------------------------- shared media from the lobby
 
-interface Media { mic: MediaStream | null; cam: MediaStream | null; consent: { microphone: boolean; storeTranscript: boolean; camera: boolean } | null }
+interface Media { mic: MediaStream | null; cam: MediaStream | null; consent: { microphone: boolean; storeTranscript: boolean; camera: boolean; recordAudio?: boolean } | null }
 const media: Media = { mic: null, cam: null, consent: null };
 export const mediaStore = {
   get: () => media,
