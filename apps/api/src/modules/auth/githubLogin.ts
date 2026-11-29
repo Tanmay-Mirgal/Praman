@@ -80,7 +80,10 @@ const loginUrl = (reason: string) => `${config.webOrigin}/login?github=${reason}
 /** Starts the handshake through Better Auth and forwards its state cookie to the browser. */
 export async function startGithub(req: Request, res: Response): Promise<void> {
   if (!githubLoginConfigured()) throw new AppError(503, "github_not_configured", "GitHub OAuth is not configured on this server");
-  const connecting = readSession(req)?.role === "student";
+  // Connecting GitHub to a signed-in student must be asked for explicitly (?connect=1, from onboarding). The login page never sends it,
+  // so a leftover cookie from another database or an old session cannot turn "sign in" into "connect".
+  const session = req.query.connect === "1" ? readSession(req) : null;
+  const connecting = session?.role === "student" && Boolean(await runWithTenant(session.tenantId, () => User.exists({ _id: session.id })));
   const out = await getAuth().api.signInSocial({
     body: { provider: "github", callbackURL: `${bridgeUrl()}?mode=${connecting ? "connect" : "login"}`, errorCallbackURL: loginUrl("error"), disableRedirect: true },
     asResponse: true,
@@ -119,10 +122,11 @@ export async function finishGithub(req: Request, res: Response): Promise<void> {
       // The user:email scope can be refused. Matching by address is then simply unavailable.
     }
 
-    const existing = readSession(req);
+    const found = connecting ? readSession(req) : null;
+    const existing = found && (await runWithTenant(found.tenantId, () => User.exists({ _id: found.id }))) ? found : null;
     const outcome = await resolveGithubUser(
       { id: me.id, login: me.login, name: me.name, verifiedEmails },
-      connecting && existing ? { id: existing.id, tenantId: existing.tenantId, role: existing.role } : null,
+      existing ? { id: existing.id, tenantId: existing.tenantId, role: existing.role } : null,
     );
 
     if (outcome.kind === "taken") {

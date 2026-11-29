@@ -53,7 +53,10 @@ authRouter.post("/register", async (req, res) => {
 authRouter.get("/me", requireAuth, async (req, res) => {
   const claims = req.user!;
   const [user, tenant] = await Promise.all([User.findById(claims.id).lean(), Tenant.findById(claims.tenantId).lean()]);
-  if (!user) throw unauthorized();
+  if (!user) {
+    res.clearCookie(COOKIE_NAME); // the session names a user that no longer exists (for example a cookie from another database)
+    throw unauthorized();
+  }
   res.json({
     user: {
       id: user._id,
