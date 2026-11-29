@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  interviewEvaluationSchema,
   canTransition,
   computeOverall,
   DEFAULT_SCORING,
@@ -164,5 +165,32 @@ describe("phases and overall", () => {
     expect(partial.overall).toBe(80);
     expect(partial.qualification.status).toBe("incomplete");
     expect(computeOverall({ aptitude: null, coding: null, interview: null }).overall).toBeNull();
+  });
+});
+
+describe("model-written text is trimmed, not rejected", () => {
+  it("accepts an interview evaluation with over-long strings and too many items, and keeps quotes verbatim", () => {
+    const long = (n: number) => "x".repeat(n);
+    const quote = "I fixed part of it by keeping a queue of pending operations";
+    const parsed = interviewEvaluationSchema.parse({
+      categories: [{ category: "technicalKnowledge", score: 7, insufficientEvidence: false, summary: long(900), evidence: [1, 2, 3, 4, 5, 6].map(() => ({ quote, note: long(500) })) }],
+      questions: [],
+      strongAnswers: [long(400), "ok"],
+      weakAnswers: [long(301)],
+      missedConcepts: Array.from({ length: 14 }, (_, i) => `concept ${i}`),
+      technicalFeedback: long(2000),
+      communicationFeedback: "fine",
+      recommendations: Array.from({ length: 12 }, () => "do more"),
+      transcriptReliability: "good",
+    });
+    expect(parsed.strongAnswers[0]).toHaveLength(300);
+    expect(parsed.categories[0].summary).toHaveLength(500);
+    expect(parsed.categories[0].evidence).toHaveLength(4);
+    expect(parsed.categories[0].evidence[0].quote).toBe(quote);
+    expect(parsed.missedConcepts).toHaveLength(10);
+    expect(parsed.recommendations).toHaveLength(8);
+  });
+  it("still rejects structurally wrong output", () => {
+    expect(() => interviewEvaluationSchema.parse({ categories: [{ category: "nonsense", score: 5, summary: "x", evidence: [] }] })).toThrow();
   });
 });

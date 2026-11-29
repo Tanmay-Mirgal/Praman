@@ -26,13 +26,13 @@ import { settleCoding, type CodingRoundResult } from "./coding";
 export interface Competency { name: string; percent: number; source: "aptitude" | "coding" | "interview"; detail?: string }
 
 const planSchema = z.object({
-  topicsToRevise: z.array(z.string().max(160)).max(8),
-  codingProblemsToPractise: z.array(z.string().max(200)).max(6),
-  conceptsToLearn: z.array(z.string().max(160)).max(8),
-  projectImprovements: z.array(z.string().max(240)).max(5),
-  communicationExercises: z.array(z.string().max(240)).max(5),
-  resourceTopics: z.array(z.string().max(60)).max(5),
-  summary: z.string().max(600),
+  topicsToRevise: z.array(z.string()).transform((a) => a.slice(0, 8).map((t) => t.slice(0, 160))),
+  codingProblemsToPractise: z.array(z.string()).transform((a) => a.slice(0, 6).map((t) => t.slice(0, 200))),
+  conceptsToLearn: z.array(z.string()).transform((a) => a.slice(0, 8).map((t) => t.slice(0, 160))),
+  projectImprovements: z.array(z.string()).transform((a) => a.slice(0, 5).map((t) => t.slice(0, 240))),
+  communicationExercises: z.array(z.string()).transform((a) => a.slice(0, 5).map((t) => t.slice(0, 240))),
+  resourceTopics: z.array(z.string()).transform((a) => a.slice(0, 5).map((t) => t.slice(0, 60))),
+  summary: z.string().transform((t) => t.slice(0, 600)),
 });
 
 function nextDifficulty(overall: number | null, current: string): "beginner" | "intermediate" | "advanced" {

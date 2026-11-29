@@ -430,17 +430,24 @@ export function scoreCoding(counts: CodingCounts, ai: CodingAiDims | null, rubri
   return { functional: round1(functional), dims, weights: rubric, total: round1(total), capped };
 }
 
+/**
+ * Model-written free text is trimmed to length instead of rejected. A coach that writes 310 characters where 300 are allowed
+ * must not fail a whole evaluation; only structure (types, enums, scores) is enforced strictly.
+ */
+const softStr = (n: number) => z.string().transform((t) => (t.length > n ? t.slice(0, n) : t));
+const softArr = <T extends z.ZodTypeAny>(item: T, n: number) => z.array(item).transform((a) => a.slice(0, n));
+
 export const codingAiEvaluationSchema = z.object({
   efficiency: z.number().min(0).max(100),
   quality: z.number().min(0).max(100),
   edgeCases: z.number().min(0).max(100),
   bestPractices: z.number().min(0).max(100),
-  observedTimeComplexity: z.string().max(100),
-  observedSpaceComplexity: z.string().max(100),
-  summary: z.string().max(900),
-  mistakes: z.array(z.string().max(400)).max(8),
-  improvements: z.array(z.string().max(400)).max(8),
-  potentialBugs: z.array(z.string().max(400)).max(6).default([]),
+  observedTimeComplexity: softStr(100),
+  observedSpaceComplexity: softStr(100),
+  summary: softStr(900),
+  mistakes: softArr(softStr(400), 8),
+  improvements: softArr(softStr(400), 8),
+  potentialBugs: softArr(softStr(400), 6).default([]),
 });
 export type CodingAiEvaluation = z.infer<typeof codingAiEvaluationSchema>;
 
@@ -487,26 +494,26 @@ export const interviewEvaluationSchema = z.object({
       /** 0-10, or null when the transcript holds too little evidence. */
       score: z.number().min(0).max(10).nullable(),
       insufficientEvidence: z.boolean().default(false),
-      summary: z.string().max(500),
-      evidence: z.array(z.object({ quote: z.string().max(400), note: z.string().max(300) })).max(4),
+      summary: softStr(500),
+      evidence: softArr(z.object({ quote: softStr(400), note: softStr(300) }), 4),
     }),
   ),
   questions: z.array(
     z.object({
-      question: z.string().max(500),
-      answerSummary: z.string().max(600),
+      question: softStr(500),
+      answerSummary: softStr(600),
       score: z.number().min(0).max(10).nullable(),
       verdict: z.enum(["strong", "adequate", "weak", "unanswered"]),
-      feedback: z.string().max(600),
-      improvedAnswer: z.string().max(900).default(""),
+      feedback: softStr(600),
+      improvedAnswer: softStr(900).default(""),
     }),
-  ).max(30),
-  strongAnswers: z.array(z.string().max(300)).max(6),
-  weakAnswers: z.array(z.string().max(300)).max(6),
-  missedConcepts: z.array(z.string().max(120)).max(10),
-  technicalFeedback: z.string().max(1200),
-  communicationFeedback: z.string().max(800),
-  recommendations: z.array(z.string().max(300)).max(8),
+  ).transform((a) => a.slice(0, 30)),
+  strongAnswers: softArr(softStr(300), 6),
+  weakAnswers: softArr(softStr(300), 6),
+  missedConcepts: softArr(softStr(120), 10),
+  technicalFeedback: softStr(1200),
+  communicationFeedback: softStr(800),
+  recommendations: softArr(softStr(300), 8),
   transcriptReliability: z.enum(["good", "partial", "poor"]),
 });
 export type InterviewEvaluation = z.infer<typeof interviewEvaluationSchema>;
