@@ -183,7 +183,11 @@ function Lobby({ id, prep, resumed }: { id: string; prep: Prep; resumed: boolean
       <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <Card className="overflow-hidden">
           <div className="relative aspect-[4/3] w-full bg-[#0d1220]">
-            <Avatar3D persona={p} agent="waiting" analyser={null} fallbackEnergy={{ current: 0 }} compact />
+            {p.avatarPreview ? (
+              <img src={p.avatarPreview} alt={`${p.name}, AI-generated video interviewer`} className="h-full w-full object-cover" />
+            ) : (
+              <Avatar3D persona={p} agent="waiting" analyser={null} fallbackEnergy={{ current: 0 }} compact />
+            )}
             <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 text-white">
               <p className="text-base font-medium">{p.name}</p>
               <p className="text-sm text-white/75">{p.title}</p>

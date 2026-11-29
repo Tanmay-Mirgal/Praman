@@ -105,7 +105,20 @@ export const fakeLlm = {
       const user = req.user ?? "";
       let kind = "other";
       let out: unknown = {};
-      if (sys.includes("aptitude questions")) {
+      if (sys.includes("careful examinee")) {
+        // Blinded verifier: solves the fake arithmetic questions itself, never looking at an answer key.
+        kind = "aptitude_verify";
+        const blocks = user.split(/Question \d+: /).slice(1);
+        out = {
+          answers: blocks.map((blk, i) => {
+            const m = /sells (\d+) .*?holds (\d+)/s.exec(blk);
+            const opts = [...blk.matchAll(/^\s+(\d)\) (.*)$/gm)].map((x) => x[2].trim());
+            const right = m ? String(Number(m[1]) * Number(m[2])) : null;
+            const idx = right === null ? -1 : opts.indexOf(right);
+            return { n: i + 1, answerIndex: idx >= 0 ? idx : null };
+          }),
+        };
+      } else if (sys.includes("aptitude questions")) {
         kind = "aptitude";
         out = aptitudeBatch(user);
       }

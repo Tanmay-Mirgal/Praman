@@ -25,6 +25,7 @@ import { append } from "../audit/audit";
 import { aptitudeReview, aptitudeView, saveAnswer, submitAptitude } from "./aptitude";
 import { LIMITS, assertCodingOpen, challengeInput, codingView, evaluateSubmission, finishCoding, runPublic, saveDraft, settleCoding, submitFinal, submissionView } from "./coding";
 import { buildInterviewContext, recommendFromContext } from "./context";
+import { avatarPreviews } from "./avatar";
 import { executorStatus } from "./executor";
 import { startEvaluation } from "./evaluation";
 import { endInterviewRest } from "./interview";
@@ -122,12 +123,13 @@ function requireState(s: SessionDoc, ...states: SessionState[]): void {
 
 aiMockRouter.get("/meta", async (_req, res) => {
   const ex = await executorStatus();
+  const previews = await avatarPreviews(PERSONAS.map((p) => p.id));
   res.json({
     roles: AIMOCK_ROLES,
     difficulties: AIMOCK_DIFFICULTIES,
     languages: AIMOCK_LANGUAGES,
     lengths: AIMOCK_LENGTHS,
-    personas: PERSONAS.map((p) => ({ id: p.id, name: p.name, title: p.title, interviewType: p.interviewType, gender: p.gender, attire: p.attire, room: p.room })),
+    personas: PERSONAS.map((p) => ({ id: p.id, name: p.name, title: p.title, interviewType: p.interviewType, gender: p.gender, attire: p.attire, room: p.room, avatarPreview: previews[p.id] ?? null })),
     scoring: DEFAULT_SCORING,
     services: {
       ai: { configured: llmConfigured(), provider: "NVIDIA NIM" },
@@ -422,7 +424,7 @@ aiMockRouter.get("/sessions/:id/interview/prep", async (req, res) => {
   const lens = AIMOCK_LENGTHS[s.config.length as keyof typeof AIMOCK_LENGTHS];
   res.json({
     session: sessionView(s),
-    persona: { id: p.id, name: p.name, title: p.title, interviewType: p.interviewType, attire: p.attire, room: p.room, gender: p.gender },
+    persona: { id: p.id, name: p.name, title: p.title, interviewType: p.interviewType, attire: p.attire, room: p.room, gender: p.gender, avatarPreview: (await avatarPreviews([p.id]))[p.id] ?? null },
     minutes: lens.interviewMinutes,
     speech: speechStatus(),
     aiConfigured: llmConfigured(),

@@ -3,6 +3,7 @@
  *   npm run dev:local -w @praman/api       (reads NVIDIA_API_KEY etc. from the repo-root .env)
  * Add PISTON_URL=http://localhost:2000 to enable Round 2. Sign in with a seeded student (see the printed credentials).
  */
+import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { MongoMemoryServer } from "mongodb-memory-server";
@@ -13,7 +14,11 @@ process.env.MONGOMS_DOWNLOAD_DIR ??= path.join(cache, "mongodb-binaries");
 process.env.MONGOMS_MD5_CHECK ??= "false";
 process.env.PISTON_URL ??= "http://localhost:2000"; // the local Piston container, if running
 
-const mongod = await MongoMemoryServer.create({ instance: { launchTimeout: 120_000 } });
+// Keep the throw-away database next to the repo instead of the system temp folder, which can be a nearly full system drive.
+const dbPath = path.join(cache, "mongo-dev-data");
+rmSync(dbPath, { recursive: true, force: true });
+mkdirSync(dbPath, { recursive: true });
+const mongod = await MongoMemoryServer.create({ instance: { launchTimeout: 120_000, dbPath } });
 process.env.MONGODB_URI = mongod.getUri();
 
 const { connectDb } = await import("../db/connect");

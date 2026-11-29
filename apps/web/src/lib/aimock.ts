@@ -14,6 +14,8 @@ export interface MockConfig {
 
 export interface Persona {
   id: string;
+  /** Preview picture of the photoreal interviewer, when the video avatar service is configured. */
+  avatarPreview?: string | null;
   name: string;
   title: string;
   interviewType: string;

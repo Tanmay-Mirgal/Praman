@@ -331,29 +331,42 @@ function Scene({ persona, agent, analyser, fallbackEnergy, onStatus }: AvatarPro
 }
 
 function Torso({ jacket, shirt, tie }: { jacket: string; shirt: string; tie: string | null }) {
-  const jm = useMemo(() => new THREE.MeshStandardMaterial({ color: jacket, roughness: 0.82, metalness: 0.02 }), [jacket]);
-  const sm = useMemo(() => new THREE.MeshStandardMaterial({ color: shirt, roughness: 0.7 }), [shirt]);
-  const tm = useMemo(() => new THREE.MeshStandardMaterial({ color: tie ?? shirt, roughness: 0.55 }), [tie, shirt]);
-  const neckMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#a98672", roughness: 0.75 }), []);
+  const jm = useMemo(() => new THREE.MeshStandardMaterial({ color: jacket, roughness: 0.78, metalness: 0.03 }), [jacket]);
+  const jm2 = useMemo(() => new THREE.MeshStandardMaterial({ color: new THREE.Color(jacket).multiplyScalar(1.25), roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide }), [jacket]);
+  const sm = useMemo(() => new THREE.MeshStandardMaterial({ color: shirt, roughness: 0.65, side: THREE.DoubleSide }), [shirt]);
+  const tm = useMemo(() => new THREE.MeshStandardMaterial({ color: tie ?? shirt, roughness: 0.45, metalness: 0.1 }), [tie, shirt]);
+  const neckMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#a47b63', roughness: 0.8 }), []);
+  const tri = (pts: Array<[number, number]>) => {
+    const sh = new THREE.Shape();
+    sh.moveTo(pts[0][0], pts[0][1]);
+    for (const [x, y] of pts.slice(1)) sh.lineTo(x, y);
+    sh.closePath();
+    return new THREE.ShapeGeometry(sh);
+  };
+  const shirtV = useMemo(() => tri([[-0.034, 0.0], [0.034, 0.0], [0.0, -0.17]]), []);
+  const lapelL = useMemo(() => tri([[-0.034, 0.002], [-0.1, -0.01], [-0.078, -0.07], [-0.09, -0.095], [-0.004, -0.185]]), []);
+  const lapelR = useMemo(() => tri([[0.034, 0.002], [0.1, -0.01], [0.078, -0.07], [0.09, -0.095], [0.004, -0.185]]), []);
+  const front = 0.092; // chest surface in front of the neck, tuned by eye
   return (
     <group position={[0, -0.02, 0]}>
-      {/* neck */}
-      <mesh position={[0, 0.07, -0.004]} material={neckMat}><cylinderGeometry args={[0.036, 0.046, 0.11, 24]} /></mesh>
-      {/* shoulders and chest */}
-      <mesh position={[0, -0.12, -0.02]} scale={[1.25, 0.62, 0.62]} material={jm}><sphereGeometry args={[0.2, 40, 24]} /></mesh>
-      <mesh position={[0, -0.3, -0.03]} scale={[1.2, 1, 0.62]} material={jm}><cylinderGeometry args={[0.2, 0.22, 0.4, 36]} /></mesh>
-      {/* shirt front, collar, tie */}
-      <mesh position={[0, -0.075, 0.036]} rotation={[0.18, 0, 0]} material={sm}><planeGeometry args={[0.07, 0.09]} /></mesh>
-      
+      {/* neck, in the face's skin tone, running from under the jaw into the collar */}
+      <mesh position={[0, 0.05, -0.002]} material={neckMat}><cylinderGeometry args={[0.037, 0.044, 0.13, 28]} /></mesh>
+      {/* shoulders (sloped) and torso */}
+      <mesh position={[0, -0.105, -0.02]} scale={[1.55, 0.52, 0.6]} material={jm}><sphereGeometry args={[0.2, 48, 28]} /></mesh>
+      <mesh position={[0, -0.33, -0.03]} scale={[1.5, 1, 0.6]} material={jm}><cylinderGeometry args={[0.2, 0.21, 0.42, 40]} /></mesh>
+      {/* shirt under the jacket opening, with a collar that stands around the neck */}
+      <mesh geometry={shirtV} position={[0, 0.0, front - 0.004]} rotation={[-0.32, 0, 0]} material={sm} />
+      <mesh position={[-0.026, 0.012, 0.04]} rotation={[0.2, 0.6, 0.25]} material={sm}><boxGeometry args={[0.032, 0.014, 0.006]} /></mesh>
+      <mesh position={[0.026, 0.012, 0.04]} rotation={[0.2, -0.6, -0.25]} material={sm}><boxGeometry args={[0.032, 0.014, 0.006]} /></mesh>
       {tie && (
         <>
-          <mesh position={[0, -0.005, 0.047]} material={tm}><boxGeometry args={[0.018, 0.018, 0.01]} /></mesh>
-          <mesh position={[0, -0.055, 0.049]} rotation={[0.18, 0, 0]} material={tm}><boxGeometry args={[0.02, 0.09, 0.006]} /></mesh>
+          <mesh position={[0, -0.012, front + 0.008]} rotation={[-0.32, 0, 0]} material={tm}><boxGeometry args={[0.022, 0.02, 0.012]} /></mesh>
+          <mesh position={[0, -0.09, front + 0.012]} rotation={[-0.32, 0, 0]} material={tm}><boxGeometry args={[0.026, 0.14, 0.006]} /></mesh>
         </>
       )}
       {/* lapels */}
-      <mesh position={[-0.048, -0.045, 0.043]} rotation={[0.2, 0, 0.22]} material={jm}><boxGeometry args={[0.03, 0.14, 0.01]} /></mesh>
-      <mesh position={[0.048, -0.045, 0.043]} rotation={[0.2, 0, -0.22]} material={jm}><boxGeometry args={[0.03, 0.14, 0.01]} /></mesh>
+      <mesh geometry={lapelL} position={[0, 0.0, front + 0.002]} rotation={[-0.32, 0, 0]} material={jm2} />
+      <mesh geometry={lapelR} position={[0, 0.0, front + 0.002]} rotation={[-0.32, 0, 0]} material={jm2} />
     </group>
   );
 }
@@ -449,18 +462,16 @@ function Hair({ rig, gender, seed }: { rig: Rig; gender: string; seed: string })
   return (
     <group>
       {/* skull cap: sits just outside the scalp, open at the front so the forehead stays visible */}
-      <mesh material={mat} position={[0, crown - 0.088, -0.03]} scale={[0.079, 0.088, 0.092]}>
+      <mesh material={mat} position={[0, crown - 0.082, -0.03]} scale={[0.082, 0.082, 0.094]}>
         <sphereGeometry args={[1, 48, 32, 0, Math.PI * 2, 0, Math.PI * 0.62]} />
       </mesh>
       {/* fringe: a short swept band along the hairline */}
-      <mesh material={mat} position={[0.004, crown - 0.03, 0.04]} rotation={[0.45, 0, -0.08]} scale={[0.066, 0.013, 0.034]}>
+      <mesh material={mat} position={[0.004, crown - 0.026, 0.036]} rotation={[0.5, 0, -0.08]} scale={[0.06, 0.01, 0.03]}>
         <sphereGeometry args={[1, 32, 16]} />
       </mesh>
       {long && (
         <>
-          <mesh material={mat} position={[-0.085, crown - 0.11, -0.035]} scale={[0.024, 0.115, 0.06]}><sphereGeometry args={[1, 24, 20]} /></mesh>
-          <mesh material={mat} position={[0.085, crown - 0.11, -0.035]} scale={[0.024, 0.115, 0.06]}><sphereGeometry args={[1, 24, 20]} /></mesh>
-          <mesh material={mat} position={[0, crown - 0.11, -0.08]} scale={[0.088, 0.13, 0.04]}><sphereGeometry args={[1, 24, 20]} /></mesh>
+          <mesh material={mat} position={[0, crown - 0.1, -0.075]} scale={[0.08, 0.12, 0.035]}><sphereGeometry args={[1, 24, 20]} /></mesh>
         </>
       )}
       {/* eyebrows */}

@@ -9,7 +9,7 @@ let server: http.Server;
 let wss: WebSocketServer;
 const rest: Array<{ path: string; auth: string; body: Record<string, unknown> }> = [];
 const frames: Array<Record<string, unknown>> = [];
-let sockets: import("ws").WebSocket[] = [];
+const sockets: import("ws").WebSocket[] = [];
 
 beforeAll(async () => {
   server = http.createServer((req, res) => {
@@ -33,10 +33,12 @@ beforeAll(async () => {
   }));
   await new Promise<void>((r) => server.listen(0, r));
   process.env.LIVEAVATAR_BASE_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  process.env.LIVEAVATAR_ENABLED = "true";
   process.env.LIVEAVATAR_API_KEY = "test-key";
   process.env.LIVEAVATAR_AVATAR_ID = "avatar-uuid";
 });
 afterAll(() => {
+  delete process.env.LIVEAVATAR_ENABLED;
   delete process.env.LIVEAVATAR_API_KEY;
   delete process.env.LIVEAVATAR_AVATAR_ID;
   delete process.env.LIVEAVATAR_BASE_URL;

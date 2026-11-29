@@ -37,6 +37,7 @@ export const avatarConfig = {
 };
 
 export function avatarStatus(personaId?: string): { configured: boolean; reason?: string } {
+  if ((process.env.LIVEAVATAR_ENABLED ?? "false").toLowerCase() !== "true") return { configured: false, reason: "LIVEAVATAR_ENABLED is not true (the 3D interviewer is used)" };
   if (!avatarConfig.apiKey) return { configured: false, reason: "LIVEAVATAR_API_KEY is not set" };
   if (personaId && !avatarConfig.idFor(personaId)) return { configured: false, reason: `no avatar id for ${personaId} (set LIVEAVATAR_AVATARS or LIVEAVATAR_AVATAR_ID)` };
   return { configured: true };
@@ -102,10 +103,21 @@ export class AvatarSession {
   async start(): Promise<AvatarJoin> {
     const st = avatarStatus(this.personaId);
     if (!st.configured) throw new Error(st.reason);
-    const tok = await api<{ session_id: string; session_token: string }>("/v1/sessions/token", {
-      headers: { "X-API-KEY": avatarConfig.apiKey },
-      body: { mode: "LITE", avatar_id: avatarConfig.idFor(this.personaId), is_sandbox: avatarConfig.sandbox, video_settings: { quality: "high", encoding: "H264" }, max_session_duration: avatarConfig.maxSessionSec },
-    });
+    const mint = (maxSec: number) =>
+      api<{ session_id: string; session_token: string }>("/v1/sessions/token", {
+        headers: { "X-API-KEY": avatarConfig.apiKey },
+        body: { mode: "LITE", avatar_id: avatarConfig.idFor(this.personaId), is_sandbox: avatarConfig.sandbox, video_settings: { quality: "high", encoding: "H264" }, max_session_duration: maxSec },
+      });
+    let tok: { session_id: string; session_token: string };
+    try {
+      tok = await mint(avatarConfig.maxSessionSec);
+    } catch (e) {
+      // The plan caps session length (free plans are short). Ask for what the plan allows rather than failing outright.
+      const cap = /maximum allowed \((\d+)s\)/.exec(e instanceof Error ? e.message : "");
+      if (!cap) throw e;
+      console.warn(`[aimock-avatar] plan limits sessions to ${cap[1]}s; the video interviewer will end then and the 3D one takes over`);
+      tok = await mint(Number(cap[1]));
+    }
     this.sessionId = tok.session_id;
     this.sessionToken = tok.session_token;
     try {
@@ -231,5 +243,32 @@ export class AvatarSession {
         console.error("[aimock-avatar] stop failed", e instanceof Error ? e.message : e);
       }
     }
+  }
+}
+
+let previewCache: { at: number; byId: Map<string, string> } | null = null;
+
+/** Preview image per persona from the public avatar list (cached for an hour). Empty when LiveAvatar is not configured or unreachable. */
+export async function avatarPreviews(personaIds: string[]): Promise<Record<string, string>> {
+  if (!avatarStatus().configured) return {};
+  try {
+    if (!previewCache || Date.now() - previewCache.at > 3_600_000) {
+      const byId = new Map<string, string>();
+      for (let page = 1; page <= 5; page++) {
+        const res = await fetch(`${base()}/v1/avatars/public?page=${page}&page_size=100`, { headers: { "X-API-KEY": avatarConfig.apiKey }, signal: AbortSignal.timeout(8000) });
+        const json = (await res.json()) as { data?: { next?: string | null; results?: Array<{ id: string; preview_url?: string }> } };
+        for (const a of json.data?.results ?? []) if (a.preview_url) byId.set(a.id, a.preview_url);
+        if (!json.data?.next) break;
+      }
+      previewCache = { at: Date.now(), byId };
+    }
+    const out: Record<string, string> = {};
+    for (const id of personaIds) {
+      const url = previewCache.byId.get(avatarConfig.idFor(id));
+      if (url) out[id] = url;
+    }
+    return out;
+  } catch {
+    return {};
   }
 }

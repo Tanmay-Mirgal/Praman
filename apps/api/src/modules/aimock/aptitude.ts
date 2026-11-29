@@ -50,6 +50,46 @@ function batchPrompt(category: string, guidance: string, count: number, difficul
   };
 }
 
+const NL = String.fromCharCode(10);
+const verifySchema = z.object({ answers: z.array(z.object({ n: z.number().int(), answerIndex: z.number().int().min(0).max(3).nullable() })).max(20) });
+
+/** Blinded independent solve. Returns the questions whose key matches the independent answer; the rest are rejected. */
+export async function verifyAnswers(session: SessionDoc, qs: GeneratedQuestion[]): Promise<{ ok: GeneratedQuestion[]; bad: RejectedQuestion[]; calls: number }> {
+  const ok: GeneratedQuestion[] = [];
+  const bad: RejectedQuestion[] = [];
+  const batches: GeneratedQuestion[][] = [];
+  for (let i = 0; i < qs.length; i += 7) batches.push(qs.slice(i, i + 7));
+  if (!batches.length) return { ok, bad, calls: 0 };
+  await chargeLlm(session._id, batches.length);
+  const results = await Promise.allSettled(
+    batches.map((batch) =>
+      llmJson(
+        "aptitude_verify",
+        {
+          system:
+            "You are a careful examinee solving multiple-choice aptitude questions. Solve each one independently from scratch, checking every step and every option. " +
+            "If a question is ambiguous, has no correct option, or has more than one, answer null. Reply with JSON only.",
+          user:
+            batch.map((q, i) => [`Question ${i + 1}: ${q.statement}`, ...q.options.map((o, j) => `  ${j}) ${o}`)].join(NL)).join(NL + NL) +
+            NL + NL + `Return JSON: {"answers":[{"n":1,"answerIndex":0-3 or null}, ...]} with one entry per question, in order.`,
+          maxTokens: 3000,
+          temperature: 0.1,
+        },
+        verifySchema,
+      ),
+    ),
+  );
+  results.forEach((res, bi) => {
+    batches[bi].forEach((q, i) => {
+      if (res.status === "rejected") return void bad.push({ statement: q.statement.slice(0, 120), issues: ["could not be independently verified"] });
+      const got = res.value.data.answers.find((a) => a.n === i + 1)?.answerIndex;
+      if (got === q.correctIndex) ok.push(q);
+      else bad.push({ statement: q.statement.slice(0, 120), issues: [got === null || got === undefined ? "independent solver found it ambiguous or unanswerable" : `independent solver chose option ${got}, the key says ${q.correctIndex}`] });
+    });
+  });
+  return { ok, bad, calls: batches.length };
+}
+
 export interface RejectedQuestion { statement: string; issues: string[] }
 
 /** Builds the deck: generate in parallel batches, validate every question, drop duplicates, top up, never show an unchecked one. */
@@ -83,6 +123,7 @@ export async function generateAptitude(
         return { p, items: r.data.questions };
       }),
     );
+    const cands: GeneratedQuestion[] = [];
     for (const res of results) {
       if (res.status === "rejected") continue;
       for (const raw of res.value.items) {
@@ -93,15 +134,25 @@ export async function generateAptitude(
         }
         const q = parsed.data;
         const issues = validateAptitudeQuestion(q);
-        if (accepted.some((a) => sameQuestion(a.statement, q.statement))) issues.push("duplicate of another question");
+        if (accepted.some((a) => sameQuestion(a.statement, q.statement)) || cands.some((c) => sameQuestion(c.statement, q.statement))) issues.push("duplicate of another question");
         if (issues.length) {
           rejected.push({ statement: q.statement.slice(0, 120), issues });
           continue;
         }
+        cands.push(q);
+      }
+    }
+    // An independent, blinded solve: the model that writes a question also writes its answer key, and keys are sometimes
+    // wrong even when the explanation sounds convincing. A second pass that never sees the key must reach the same answer.
+    const checked = await verifyAnswers(session, cands);
+    calls += checked.calls;
+    rejected.push(...checked.bad);
+    {
+      for (const q of checked.ok) {
         const inCat = accepted.filter((a) => a.category === q.category).length;
         const cap = want.find((w) => w.category === q.category)!.n + (round > 0 ? 3 : 0);
         if (accepted.length >= target || inCat >= cap) continue;
-        accepted.push({ ...q, checked: Boolean(q.calc) });
+        accepted.push({ ...q, checked: true });
       }
     }
     have = new Map<string, number>();
@@ -236,12 +287,13 @@ export async function aptitudeReview(session: SessionDoc) {
 }
 
 const analysisSchema = z.object({
-  summary: z.string().max(900),
-  reasoning: z.string().max(700),
-  timeManagement: z.string().max(600),
-  strongTopics: z.array(z.string().max(80)).max(6),
-  weakTopics: z.array(z.string().max(80)).max(6),
-  practiceAreas: z.array(z.string().max(200)).max(6),
+  // Counts and lengths are trimmed rather than rejected: a coach that lists seven topics should not lose the whole analysis.
+  summary: z.string().transform((t) => t.slice(0, 900)),
+  reasoning: z.string().transform((t) => t.slice(0, 700)),
+  timeManagement: z.string().transform((t) => t.slice(0, 600)),
+  strongTopics: z.array(z.string()).transform((a) => a.slice(0, 6).map((t) => t.slice(0, 80))),
+  weakTopics: z.array(z.string()).transform((a) => a.slice(0, 6).map((t) => t.slice(0, 80))),
+  practiceAreas: z.array(z.string()).transform((a) => a.slice(0, 6).map((t) => t.slice(0, 200))),
 });
 export type AptitudeAnalysis = z.infer<typeof analysisSchema>;
 
