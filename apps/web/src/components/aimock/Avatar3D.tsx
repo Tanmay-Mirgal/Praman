@@ -301,7 +301,7 @@ function Scene({ persona, agent, analyser, fallbackEnergy, onStatus }: AvatarPro
     if (body.current) {
       const br = Math.sin(t * 1.35);
       body.current.scale.set(1 + br * 0.006, 1 + br * 0.011, 1 + br * 0.006);
-      body.current.position.y = rig.neckY - 0.012 + br * 0.0015;
+      body.current.position.y = rig.neckY + 0.035 + br * 0.0015;
     }
   });
 
@@ -319,8 +319,9 @@ function Scene({ persona, agent, analyser, fallbackEnergy, onStatus }: AvatarPro
         <group>
           <group ref={headGroup}>
             <primitive object={rig.root} />
+            <Hair rig={rig} gender={persona.gender} seed={persona.attire.jacket} />
           </group>
-          <group ref={body} position={[0, rig.neckY - 0.012, -0.01]}>
+          <group ref={body} position={[0, rig.neckY + 0.035, -0.01]}>
             <Torso jacket={a.jacket} shirt={a.shirt} tie={a.tie} />
           </group>
         </group>
@@ -342,7 +343,7 @@ function Torso({ jacket, shirt, tie }: { jacket: string; shirt: string; tie: str
       <mesh position={[0, -0.12, -0.02]} scale={[1.25, 0.62, 0.62]} material={jm}><sphereGeometry args={[0.2, 40, 24]} /></mesh>
       <mesh position={[0, -0.3, -0.03]} scale={[1.2, 1, 0.62]} material={jm}><cylinderGeometry args={[0.2, 0.22, 0.4, 36]} /></mesh>
       {/* shirt front, collar, tie */}
-      <mesh position={[0, -0.025, 0.04]} rotation={[0.18, 0, 0]} material={sm}><planeGeometry args={[0.06, 0.12]} /></mesh>
+      <mesh position={[0, -0.075, 0.036]} rotation={[0.18, 0, 0]} material={sm}><planeGeometry args={[0.07, 0.09]} /></mesh>
       
       {tie && (
         <>
@@ -403,6 +404,71 @@ function Room({ kind }: { kind: "office" | "library" | "studio" }) {
           <mesh position={[0.9, 0.1, 0.03]}><planeGeometry args={[0.02, 1.4]} /><meshBasicMaterial color="#c58bff" /></mesh>
         </>
       )}
+    </group>
+  );
+}
+
+const HAIR_COLOURS = ["#1b1411", "#2a1d16", "#3a281c", "#15110f", "#4a3626"];
+
+/** Procedural hair and eyebrows. The scanned head is bald, so a real-looking interviewer needs both. */
+function Hair({ rig, gender, seed }: { rig: Rig; gender: string; seed: string }) {
+  const colour = useMemo(() => HAIR_COLOURS[[...seed].reduce((n, c) => n + c.charCodeAt(0), 0) % HAIR_COLOURS.length], [seed]);
+  const mat = useMemo(() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 256;
+    const g = c.getContext("2d")!;
+    g.fillStyle = "#808080";
+    g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 2600; i++) {
+      const v = 90 + Math.random() * 120;
+      g.strokeStyle = `rgb(${v},${v},${v})`;
+      g.lineWidth = 0.6 + Math.random() * 1.1;
+      const x = Math.random() * 256;
+      g.beginPath();
+      g.moveTo(x, 0);
+      g.lineTo(x + (Math.random() - 0.5) * 14, 256);
+      g.stroke();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(3, 2);
+    return new THREE.MeshStandardMaterial({ color: colour, roughness: 0.55, metalness: 0.1, bumpMap: tex, bumpScale: 1.6, map: tex });
+  }, [colour]);
+  const brow = useMemo(() => new THREE.MeshStandardMaterial({ color: colour, roughness: 0.8 }), [colour]);
+  const eye = useMemo(() => {
+    const l = new THREE.Vector3();
+    const r = new THREE.Vector3();
+    rig.eyeL?.getWorldPosition(l);
+    rig.eyeR?.getWorldPosition(r);
+    rig.root.worldToLocal(l);
+    rig.root.worldToLocal(r);
+    return { l, r };
+  }, [rig]);
+  const crown = eye.l.y + 0.098;
+  const long = gender === "female";
+  return (
+    <group>
+      {/* skull cap: sits just outside the scalp, open at the front so the forehead stays visible */}
+      <mesh material={mat} position={[0, crown - 0.088, -0.03]} scale={[0.079, 0.088, 0.092]}>
+        <sphereGeometry args={[1, 48, 32, 0, Math.PI * 2, 0, Math.PI * 0.62]} />
+      </mesh>
+      {/* fringe: a short swept band along the hairline */}
+      <mesh material={mat} position={[0.004, crown - 0.03, 0.04]} rotation={[0.45, 0, -0.08]} scale={[0.066, 0.013, 0.034]}>
+        <sphereGeometry args={[1, 32, 16]} />
+      </mesh>
+      {long && (
+        <>
+          <mesh material={mat} position={[-0.085, crown - 0.11, -0.035]} scale={[0.024, 0.115, 0.06]}><sphereGeometry args={[1, 24, 20]} /></mesh>
+          <mesh material={mat} position={[0.085, crown - 0.11, -0.035]} scale={[0.024, 0.115, 0.06]}><sphereGeometry args={[1, 24, 20]} /></mesh>
+          <mesh material={mat} position={[0, crown - 0.11, -0.08]} scale={[0.088, 0.13, 0.04]}><sphereGeometry args={[1, 24, 20]} /></mesh>
+        </>
+      )}
+      {/* eyebrows */}
+      {[eye.l, eye.r].map((e, i) => (
+        <mesh key={i} material={brow} position={[e.x, e.y + 0.02, e.z + 0.022]} rotation={[-0.12, 0, (i === 0 ? -1 : 1) * 0.1]} scale={[0.026, 0.0038, 0.006]}>
+          <sphereGeometry args={[1, 16, 12]} />
+        </mesh>
+      ))}
     </group>
   );
 }
