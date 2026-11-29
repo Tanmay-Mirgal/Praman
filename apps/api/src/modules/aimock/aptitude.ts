@@ -51,7 +51,25 @@ function batchPrompt(category: string, guidance: string, count: number, difficul
 }
 
 const NL = String.fromCharCode(10);
-const verifySchema = z.object({ answers: z.array(z.object({ n: z.number().int(), answerIndex: z.number().int().min(0).max(3).nullable() })).max(20) });
+const verifySchema = z.object({ answers: z.array(z.object({ n: z.number().int(), work: z.string().optional(), answerIndex: z.number().int().min(0).max(3).nullable() })).max(20) });
+
+/** One blinded solve of up to a few questions: the solver sees statements and options only, never the key. */
+export function solveBlind(batch: GeneratedQuestion[]) {
+  return llmJson(
+    "aptitude_verify",
+    {
+      system:
+        "You are a careful examinee solving multiple-choice aptitude questions. Solve each one independently from scratch: write out your working (every step, and a check of each constraint or parity/feasibility condition) in the \"work\" field BEFORE choosing the answer. " +
+        "Check all options, not just the first that fits. If the question is ambiguous, impossible, has no correct option, or has more than one, set answerIndex to null. Reply with JSON only.",
+      user:
+        batch.map((q, i) => [`Question ${i + 1}: ${q.statement}`, ...q.options.map((o, j) => `  ${j}) ${o}`)].join(NL)).join(NL + NL) +
+        NL + NL + `Return JSON: {"answers":[{"n":1,"work":"step-by-step working, under 500 characters","answerIndex":0-3 or null}, ...]} with one entry per question, in order.`,
+      maxTokens: 6000,
+      temperature: 0.1,
+    },
+    verifySchema,
+  );
+}
 
 /** Blinded independent solve. Returns the questions whose key matches the independent answer; the rest are rejected. */
 export async function verifyAnswers(session: SessionDoc, qs: GeneratedQuestion[]): Promise<{ ok: GeneratedQuestion[]; bad: RejectedQuestion[]; calls: number }> {
@@ -61,24 +79,7 @@ export async function verifyAnswers(session: SessionDoc, qs: GeneratedQuestion[]
   for (let i = 0; i < qs.length; i += 7) batches.push(qs.slice(i, i + 7));
   if (!batches.length) return { ok, bad, calls: 0 };
   await chargeLlm(session._id, batches.length);
-  const results = await Promise.allSettled(
-    batches.map((batch) =>
-      llmJson(
-        "aptitude_verify",
-        {
-          system:
-            "You are a careful examinee solving multiple-choice aptitude questions. Solve each one independently from scratch, checking every step and every option. " +
-            "If a question is ambiguous, has no correct option, or has more than one, answer null. Reply with JSON only.",
-          user:
-            batch.map((q, i) => [`Question ${i + 1}: ${q.statement}`, ...q.options.map((o, j) => `  ${j}) ${o}`)].join(NL)).join(NL + NL) +
-            NL + NL + `Return JSON: {"answers":[{"n":1,"answerIndex":0-3 or null}, ...]} with one entry per question, in order.`,
-          maxTokens: 3000,
-          temperature: 0.1,
-        },
-        verifySchema,
-      ),
-    ),
-  );
+  const results = await Promise.allSettled(batches.map((batch) => solveBlind(batch)));
   results.forEach((res, bi) => {
     batches[bi].forEach((q, i) => {
       if (res.status === "rejected") return void bad.push({ statement: q.statement.slice(0, 120), issues: ["could not be independently verified"] });
