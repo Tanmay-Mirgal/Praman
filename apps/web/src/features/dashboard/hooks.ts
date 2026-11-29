@@ -1,7 +1,7 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
 import { api, type BadgesView, type StudentDrive, type UpcomingInterview } from "@/lib/api";
-import type { Dashboard } from "@/lib/aimock";
+import type { Dashboard } from "@/features/mock-interview/schemas/types";
 import { useProfile } from "@/features/profile/hooks";
 import { useRoadmap } from "@/features/roadmap/hooks";
 

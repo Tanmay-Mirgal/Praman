@@ -1,6 +1,7 @@
 "use client";
 import { cn } from "@/lib/utils";
-import { fmtClock, pct, type SessionView } from "@/lib/aimock";
+import { type SessionView } from "@/features/mock-interview/schemas/types";
+import { fmtClock, pct } from "@/features/mock-interview/format";
 
 /** Where each state sends the student. Rounds are sequential; the server enforces it, this only routes. */
 export function nextHref(s: Pick<SessionView, "id" | "state" | "failedFrom" | "resumeState">): string {

@@ -1,6 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
-
 export type Difficulty = "beginner" | "intermediate" | "advanced";
 export type LengthKey = "short" | "standard" | "extended";
 
@@ -70,31 +67,4 @@ export interface Dashboard {
   stats: { completed: number; averageOverall: number | null; readiness: number | null; strongest: Array<{ name: string; count: number }>; weakest: Array<{ name: string; count: number }> };
   recent: Array<{ id: string; config: MockConfig; completedAt: string; overall: number | null; readiness: number | null; rounds: { aptitude: number | null; coding: number | null; interview: number | null } | null; qualification: string | null }>;
   trend: Array<{ id: string; at: string; overall: number | null; aptitude: number | null; coding: number | null; interview: number | null }>;
-}
-
-export const GENERATING: SessionState[] = ["GENERATING_APTITUDE", "GENERATING_CODING_TEST", "EVALUATING", "INTERVIEW_COMPLETED"];
-
-/** The session, refreshed every 1.5 s while the server is working in the background. */
-export function useSession(id: string) {
-  return useQuery({
-    queryKey: ["aimock", "session", id],
-    queryFn: async () => (await api<{ session: SessionView }>(`/aimock/sessions/${id}`)).session,
-    refetchInterval: (q) => (q.state.data && GENERATING.includes(q.state.data.state) ? 1500 : false),
-  });
-}
-
-export const fmtClock = (sec: number): string => {
-  const s = Math.max(0, Math.round(sec));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const r = s % 60;
-  return `${h ? `${h}:` : ""}${String(m).padStart(h ? 2 : 1, "0")}:${String(r).padStart(2, "0")}`;
-};
-
-export const ROUND_TITLES = ["Aptitude assessment", "Machine coding test", "AI face-to-face interview"];
-
-export const pct = (n: number | null | undefined): string => (n === null || n === undefined ? "-" : `${Math.round(n)}%`);
-
-export function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : "Something went wrong";
 }

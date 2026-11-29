@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
-import { MIC_CONSTRAINTS, MicVad, PcmPlayer, browserSttSupported, createBrowserStt, createServerAudioTap, endpointDelay, mediaStore, type SttEngine } from "./audio";
+import { MIC_CONSTRAINTS, MicVad, PcmPlayer, browserSttSupported, createBrowserStt, createServerAudioTap, endpointDelay, mediaStore, type SttEngine } from "../services/audio";
 
 export type RoomPhase = "connecting" | "live" | "reconnecting" | "ended" | "error";
 export type Agent = "listening" | "thinking" | "speaking" | "waiting" | "reconnecting";

@@ -5,8 +5,8 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import type { Persona } from "@/lib/aimock";
-import type { Agent } from "@/lib/interview/useInterview";
+import type { Persona } from "@/features/mock-interview/schemas/types";
+import type { Agent } from "@/features/mock-interview/hooks/useInterview";
 
 /**
  * The interviewer: a rigged 3D head with the 52 ARKit blendshapes (facecap.glb from the three.js examples, MIT),

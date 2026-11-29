@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Mic } from "lucide-react";
-import type { Dashboard } from "@/lib/aimock";
+import type { Dashboard } from "@/features/mock-interview/schemas/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";

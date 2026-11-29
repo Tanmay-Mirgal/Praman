@@ -3,9 +3,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
-import { fmtClock, type Persona } from "@/lib/aimock";
-import { mediaStore } from "@/lib/interview/audio";
-import { useInterview, type Agent } from "@/lib/interview/useInterview";
+import { type Persona } from "@/features/mock-interview/schemas/types";
+import { fmtClock } from "@/features/mock-interview/format";
+import { mediaStore } from "@/features/mock-interview/services/audio";
+import { useInterview, type Agent } from "@/features/mock-interview/hooks/useInterview";
 import { cn } from "@/lib/utils";
 import { Avatar3D } from "./Avatar3D";
 
