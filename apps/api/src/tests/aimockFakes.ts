@@ -14,26 +14,29 @@ const NOUN = ["crates", "baskets", "trays", "packets", "bundles", "cartons", "ba
 const UNIT = ["apples", "pencils", "bottles", "tickets", "screws", "candles", "marbles", "books", "coins", "stamps", "tiles", "bulbs", "seeds", "cards"];
 
 function aptitudeBatch(user: string) {
-  const category = /category "([^"]+)"/.exec(user)?.[1] ?? "Quantitative aptitude";
-  const n = Number(/Write (\d+) NEW/.exec(user)?.[1] ?? 5);
+  // A batch asks for several categories at once: `N in the category "X"` per line. Older single-category prompts still work.
+  const asks = [...user.matchAll(/(\d+) in the category "([^"]+)"/g)].map((m) => ({ n: Number(m[1]), category: m[2] }));
+  if (!asks.length) asks.push({ n: Number(/Write (\d+) NEW/.exec(user)?.[1] ?? 5), category: /category "([^"]+)"/.exec(user)?.[1] ?? "Quantitative aptitude" });
   const questions: Array<Record<string, unknown>> = [];
-  for (let i = 0; i < n; i++) {
-    counter++;
-    const a = 10 + counter;
-    const b = 3 + (counter % 7);
-    const right = a * b;
-    questions.push({
-      statement: `A ${ADJ[counter % ADJ.length]} ${SHOP[counter % SHOP.length]} sells ${a} ${NOUN[counter % NOUN.length]} and each one holds ${b} ${UNIT[counter % UNIT.length]}. How many ${UNIT[counter % UNIT.length]} are there in total?`,
-      options: [String(right + 1), String(right), String(right + 7), String(right - 2)],
-      correctIndex: 1,
-      explanation: `Multiply the boxes by the units in each box: ${a} x ${b} = ${right}.`,
-      topic: category === "Verbal ability" ? "Vocabulary" : "Arithmetic",
-      category,
-      difficulty: "intermediate",
-      marks: 1,
-      expectedSeconds: 45,
-      calc: { expression: `${a}*${b}`, result: right },
-    });
+  for (const { n, category } of asks) {
+    for (let i = 0; i < n; i++) {
+      counter++;
+      const a = 10 + counter;
+      const b = 3 + (counter % 7);
+      const right = a * b;
+      questions.push({
+        statement: `A ${ADJ[counter % ADJ.length]} ${SHOP[counter % SHOP.length]} sells ${a} ${NOUN[counter % NOUN.length]} and each one holds ${b} ${UNIT[counter % UNIT.length]}. How many ${UNIT[counter % UNIT.length]} are there in total?`,
+        options: [String(right + 1), String(right), String(right + 7), String(right - 2)],
+        correctIndex: 1,
+        explanation: `Multiply the boxes by the units in each box: ${a} x ${b} = ${right}.`,
+        topic: category === "Verbal ability" ? "Vocabulary" : "Arithmetic",
+        category,
+        difficulty: "intermediate",
+        marks: 1,
+        expectedSeconds: 45,
+        calc: { expression: `${a}*${b}`, result: right },
+      });
+    }
   }
   // Two defective questions that validation must reject.
   questions.push({ ...questions[0], statement: `Defective ${counter}: pick the right total of the boxes shown in the picture please`, options: ["5", "5", "6", "7"], correctIndex: 0, calc: undefined });
@@ -99,6 +102,10 @@ function interviewEval(user: string) {
 export const fakeLlm = {
   calls: [] as Array<{ kind: string; system: string; user: string }>,
   failNext: 0,
+  /** Batch numbers of every aptitude generation call, in order (retries repeat the number). */
+  aptitudeBatches: [] as number[],
+  /** Awaited before an aptitude generation call is answered: block it, or throw to make that call fail. */
+  beforeAptitude: null as null | ((info: { batch: number }) => Promise<void> | void),
   driver: {
     async complete(req: LlmRequest) {
       const sys = req.system;
@@ -141,6 +148,11 @@ export const fakeLlm = {
         out = { topicsToRevise: ["Operational transforms"], codingProblemsToPractise: ["Two pointers"], conceptsToLearn: ["CRDTs"], projectImprovements: ["Add tests to the workspace project"], communicationExercises: ["Explain a project in two minutes"], resourceTopics: ["React"], summary: "Work on concurrency." };
       }
       fakeLlm.calls.push({ kind, system: sys, user });
+      if (kind === "aptitude") {
+        const batch = Number(/Batch (\d+) of/.exec(user)?.[1] ?? 0);
+        fakeLlm.aptitudeBatches.push(batch);
+        await fakeLlm.beforeAptitude?.({ batch });
+      }
       if (fakeLlm.failNext > 0 && kind === "aptitude") {
         fakeLlm.failNext--;
         return "not json at all";
@@ -169,6 +181,8 @@ export const fakeLlm = {
   reset() {
     this.calls = [];
     this.failNext = 0;
+    this.aptitudeBatches = [];
+    this.beforeAptitude = null;
   },
 };
 

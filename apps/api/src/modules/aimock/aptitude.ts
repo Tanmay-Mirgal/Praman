@@ -14,17 +14,10 @@ import {
 } from "@praman/shared";
 import { AiMockQuestion, AiMockResponse, AiMockSession } from "../../db/models";
 import { AppError } from "../../util/errors";
-import { llmJson, sanitiseUntrusted } from "./llm";
+import { APTITUDE_BATCH_JSON_SCHEMA } from "./schemas";
+import { batchRetry, planAptitudeBatches, PLAN } from "./aptitudeBatches";
+import { llmJson, retryWithBackoff, sanitiseUntrusted } from "./llm";
 import { chargeLlm, errMessage, transition, type SessionDoc } from "./session";
-
-const PLAN: Array<{ category: string; share: number; guidance: string }> = [
-  { category: "Quantitative aptitude", share: 0.24, guidance: "percentages, ratios, time-speed-distance, time and work, profit and loss, simple and compound interest, averages, number systems, permutations and combinations. Every numeric question MUST include a calc field." },
-  { category: "Logical reasoning", share: 0.2, guidance: "series and patterns, syllogisms, blood relations, coding-decoding, direction sense, seating arrangements with few entities." },
-  { category: "Verbal ability", share: 0.16, guidance: "reading comprehension with a SHORT passage included in the statement, sentence correction, synonyms/antonyms with context, para-jumbles written out, fill in the blanks." },
-  { category: "Data interpretation", share: 0.14, guidance: "a small table or list of numbers written as plain text inside the statement, then a calculation question about it. Include a calc field." },
-  { category: "Analytical reasoning", share: 0.14, guidance: "conditional statements, assumptions and conclusions, puzzles with clear constraints that have exactly one valid answer." },
-  { category: "Problem-solving", share: 0.12, guidance: "word problems, estimation, algorithmic thinking puzzles (no code), optimisation with small numbers. Include a calc field when the answer is numeric." },
-];
 
 const DIFFICULTY_MIX: Record<AiMockDifficulty, string> = {
   beginner: "70% beginner, 30% intermediate",
@@ -32,21 +25,23 @@ const DIFFICULTY_MIX: Record<AiMockDifficulty, string> = {
   advanced: "10% intermediate, 90% advanced (campus-placement hard level, multi-step reasoning)",
 };
 
-function batchPrompt(category: string, guidance: string, count: number, difficulty: AiMockDifficulty, role: string, avoid: string[]) {
+function batchPrompt(batch: number, of: number, want: Array<{ category: string; ask: number; guidance: string }>, difficulty: AiMockDifficulty, role: string, avoid: string[]) {
+  const total = want.reduce((a, w) => a + w.ask, 0);
   return {
     system:
       "You write fair, unambiguous multiple-choice aptitude questions for campus placement tests. " +
       "Each question has exactly four options and exactly ONE correct option. You verify every calculation before answering. Reply with JSON only.",
     user:
-      `Write ${count} NEW questions in the category "${category}". Topics to draw from: ${guidance}\n` +
-      `Difficulty mix: ${DIFFICULTY_MIX[difficulty]}. The candidate is applying for: ${role} (do not make questions about the role itself; this is an aptitude test).\n` +
+      `Batch ${batch} of ${of}. Write ${total} NEW questions, split across these categories:\n` +
+      want.map((w) => `- ${w.ask} in the category "${w.category}". Topics to draw from: ${w.guidance}`).join("\n") +
+      `\nDifficulty mix: ${DIFFICULTY_MIX[difficulty]}. The candidate is applying for: ${role} (do not make questions about the role itself; this is an aptitude test).\n` +
       `Rules:\n- Four distinct options; no "all of the above", "none of the above" or "both A and B".\n- Exactly one correct option; correctIndex is its 0-based position.\n` +
       `- explanation: a clear step-by-step reason the correct option is right (at least 20 characters).\n` +
       `- expectedSeconds: realistic time to solve (30-180).\n- marks: 1 for beginner/intermediate, 2 for advanced.\n` +
       `- For numeric answers add "calc": {"expression": "<pure arithmetic using + - * / ^ ( ) sqrt()>", "result": <number>} that evaluates to the correct numeric value, and make the correct option contain that number.\n` +
       `- Questions must be self-contained, culturally neutral and solvable without a calculator beyond simple arithmetic.\n` +
-      (avoid.length ? `- Do NOT repeat or paraphrase these existing questions:\n${avoid.slice(0, 40).map((a) => `  * ${a.slice(0, 90)}`).join("\n")}\n` : "") +
-      `Return JSON: {"questions":[{"statement":string,"options":[string,string,string,string],"correctIndex":0-3,"explanation":string,"topic":string,"category":"${category}","difficulty":"beginner|intermediate|advanced","marks":1-3,"expectedSeconds":number,"calc":{"expression":string,"result":number}?}]}`,
+      (avoid.length ? `- Do NOT repeat or paraphrase these existing questions:\n${avoid.slice(-40).map((a) => `  * ${a.slice(0, 90)}`).join("\n")}\n` : "") +
+      `Return JSON: {"questions":[{"statement":string,"options":[string,string,string,string],"correctIndex":0-3,"explanation":string,"topic":string,"category":string (one of the categories above),"difficulty":"beginner|intermediate|advanced","marks":1-3,"expectedSeconds":number,"calc":{"expression":string,"result":number}?}]}`,
   };
 }
 
@@ -93,77 +88,71 @@ export async function verifyAnswers(session: SessionDoc, qs: GeneratedQuestion[]
 
 export interface RejectedQuestion { statement: string; issues: string[] }
 
-/** Builds the deck: generate in parallel batches, validate every question, drop duplicates, top up, never show an unchecked one. */
-export async function generateAptitude(
+export interface BatchResult {
+  accepted: Array<GeneratedQuestion & { checked: boolean }>;
+  rejected: RejectedQuestion[];
+  model: string;
+  calls: number;
+}
+
+/**
+ * One batch: a single structured model call for a few categories, every question validated, duplicates dropped, then an
+ * independent blinded solve. The whole sequence is retried with backoff; `min` makes a too-thin batch count as a failure.
+ */
+export async function generateAptitudeBatch(
   session: SessionDoc,
-): Promise<{ questions: Array<GeneratedQuestion & { checked: boolean }>; rejected: RejectedQuestion[]; model: string; calls: number }> {
+  plan: Array<{ category: string; n: number }>,
+  avoid: string[],
+  opts: { batch: number; of: number; min?: number },
+): Promise<BatchResult> {
   const cfg = session.config;
-  const target = AIMOCK_LENGTHS[cfg.length as keyof typeof AIMOCK_LENGTHS].aptitudeQuestions;
-  const accepted: Array<GeneratedQuestion & { checked: boolean }> = [];
+  const want = plan.map((p, i) => ({ ...p, ask: p.n + (i === 0 ? (opts.min ? 2 : 1) : 0), guidance: PLAN.find((x) => x.category === p.category)?.guidance ?? "" }));
+  const slots = plan.reduce((a, p) => a + p.n, 0);
   const rejected: RejectedQuestion[] = [];
   let model = "";
   let calls = 0;
-
-  const want = PLAN.map((p) => ({ ...p, n: Math.max(2, Math.round(p.share * target)) }));
-  let have = new Map<string, number>();
-  for (let round = 0; round < 3 && accepted.length < target; round++) {
-    const jobs = want
-      .map((p) => ({ p, need: round === 0 ? p.n : Math.max(0, p.n - (have.get(p.category) ?? 0)) }))
-      .filter((j) => j.need > 0);
-    if (round > 0 && !jobs.length) {
-      // Categories are full but the total is short because of rounding: top up from the largest category.
-      jobs.push({ p: want[0], need: target - accepted.length });
-    }
-    await chargeLlm(session._id, jobs.length);
-    calls += jobs.length;
-    const avoid = accepted.map((a) => a.statement);
-    const results = await Promise.allSettled(
-      jobs.map(async ({ p, need }) => {
-        const r = await llmJson("aptitude", { ...batchPrompt(p.category, p.guidance, Math.ceil(need * (round === 0 ? 1.25 : 1.6)), cfg.difficulty as AiMockDifficulty, cfg.role, avoid), maxTokens: 6000, temperature: 0.7 }, generatedBatch);
-        model = r.model;
-        return { p, items: r.data.questions };
-      }),
-    );
+  const accepted = await retryWithBackoff(async () => {
+    await chargeLlm(session._id);
+    calls++;
+    const r = await llmJson("aptitude", { ...batchPrompt(opts.batch, opts.of, want, cfg.difficulty as AiMockDifficulty, cfg.role, avoid), maxTokens: 5000, temperature: 0.7, timeoutMs: 60_000, jsonSchema: APTITUDE_BATCH_JSON_SCHEMA }, generatedBatch);
+    model = r.model;
     const cands: GeneratedQuestion[] = [];
-    for (const res of results) {
-      if (res.status === "rejected") continue;
-      for (const raw of res.value.items) {
-        const parsed = generatedQuestionSchema.safeParse({ ...(raw as object), category: res.value.p.category });
-        if (!parsed.success) {
-          rejected.push({ statement: String((raw as { statement?: string })?.statement ?? "").slice(0, 120), issues: parsed.error.issues.slice(0, 2).map((i) => `${i.path.join(".")}: ${i.message}`) });
-          continue;
-        }
-        const q = parsed.data;
-        const issues = validateAptitudeQuestion(q);
-        if (accepted.some((a) => sameQuestion(a.statement, q.statement)) || cands.some((c) => sameQuestion(c.statement, q.statement))) issues.push("duplicate of another question");
-        if (issues.length) {
-          rejected.push({ statement: q.statement.slice(0, 120), issues });
-          continue;
-        }
-        cands.push(q);
+    for (const raw of r.data.questions) {
+      const parsed = generatedQuestionSchema.safeParse(raw);
+      if (!parsed.success) {
+        rejected.push({ statement: String((raw as { statement?: string })?.statement ?? "").slice(0, 120), issues: parsed.error.issues.slice(0, 2).map((i) => `${i.path.join(".")}: ${i.message}`) });
+        continue;
       }
+      const q = parsed.data;
+      const issues = validateAptitudeQuestion(q);
+      if (!plan.some((p) => p.category === q.category)) issues.push("category was not requested");
+      if (avoid.some((a) => sameQuestion(a, q.statement)) || cands.some((c) => sameQuestion(c.statement, q.statement))) issues.push("duplicate of another question");
+      if (issues.length) rejected.push({ statement: q.statement.slice(0, 120), issues });
+      else cands.push(q);
     }
-    // An independent, blinded solve: the model that writes a question also writes its answer key, and keys are sometimes
-    // wrong even when the explanation sounds convincing. A second pass that never sees the key must reach the same answer.
+    // The model that writes a question also writes its key, and keys are sometimes wrong: a second pass that never sees the key must agree.
     const checked = await verifyAnswers(session, cands);
     calls += checked.calls;
     rejected.push(...checked.bad);
-    {
-      for (const q of checked.ok) {
-        const inCat = accepted.filter((a) => a.category === q.category).length;
-        const cap = want.find((w) => w.category === q.category)!.n + (round > 0 ? 3 : 0);
-        if (accepted.length >= target || inCat >= cap) continue;
-        accepted.push({ ...q, checked: true });
-      }
+    const picked = pickByPlan(checked.ok, plan, slots);
+    if (picked.length < (opts.min ?? 0)) throw new AppError(502, "aptitude_batch_short", `Only ${picked.length} usable questions in batch ${opts.batch}.`);
+    return picked.map((q) => ({ ...q, checked: true }));
+  }, batchRetry);
+  return { accepted, rejected, model, calls };
+}
+
+/** Takes up to `slots` questions, honouring each category's count first and filling any gap from the leftovers. */
+function pickByPlan(ok: GeneratedQuestion[], plan: Array<{ category: string; n: number }>, slots: number): GeneratedQuestion[] {
+  const left = [...ok];
+  const picked: GeneratedQuestion[] = [];
+  for (const p of plan) {
+    for (let k = 0; k < p.n; k++) {
+      const i = left.findIndex((q) => q.category === p.category);
+      if (i >= 0) picked.push(...left.splice(i, 1));
     }
-    have = new Map<string, number>();
-    for (const a of accepted) have.set(a.category, (have.get(a.category) ?? 0) + 1);
   }
-  // Enough good questions or nothing: a short deck is acceptable, a broken one is not.
-  if (accepted.length < Math.max(10, Math.ceil(target * 0.8))) {
-    throw new AppError(502, "aptitude_generation_failed", `Only ${accepted.length} of ${target} questions passed validation. Please try again.`);
-  }
-  return { questions: accepted, rejected, model, calls };
+  while (picked.length < slots && left.length) picked.push(left.shift()!);
+  return picked;
 }
 
 const generatedBatch = z.object({ questions: z.array(z.unknown()).min(1).max(40) });
@@ -185,14 +174,16 @@ function arrangeOptions(q: GeneratedQuestion): { options: string[]; correctIndex
   return { options, correctIndex: options.indexOf(correct) };
 }
 
-export async function persistAptitude(session: SessionDoc, deck: Awaited<ReturnType<typeof generateAptitude>>): Promise<void> {
-  const rows = shuffle(deck.questions).map((q, i) => {
+/** Appends one batch to the deck. Orders continue from what is already stored, so batches must be committed one at a time. */
+export async function appendAptitudeBatch(session: SessionDoc, items: Array<GeneratedQuestion & { checked: boolean }>): Promise<number> {
+  const have = await AiMockQuestion.countDocuments({ sessionId: session._id });
+  const rows = shuffle(items).map((q, i) => {
     const a = arrangeOptions(q);
     return {
       sessionId: session._id,
       userId: session.userId,
       qid: `q-${randomUUID().slice(0, 8)}`,
-      order: i + 1,
+      order: have + i + 1,
       statement: q.statement,
       options: a.options,
       correctIndex: a.correctIndex,
@@ -205,17 +196,103 @@ export async function persistAptitude(session: SessionDoc, deck: Awaited<ReturnT
       checked: q.checked,
     };
   });
-  await AiMockQuestion.deleteMany({ sessionId: session._id }); // a retried generation starts from an empty deck
   await AiMockQuestion.insertMany(rows);
-  const durationSec = AIMOCK_LENGTHS[session.config.length as keyof typeof AIMOCK_LENGTHS].aptitudeMinutes * 60;
-  const now = new Date();
-  await transition(session, "GENERATING_APTITUDE", "APTITUDE_IN_PROGRESS", {
-    "rounds.aptitude.startedAt": now,
-    "rounds.aptitude.deadlineAt": new Date(now.getTime() + durationSec * 1000),
-    "rounds.aptitude.durationSec": durationSec,
-    "rounds.aptitude.questionCount": rows.length,
-    "rounds.aptitude.generation": { model: deck.model, calls: deck.calls, rejected: deck.rejected.length, rejectedSample: deck.rejected.slice(0, 5), validated: rows.length, deterministicChecks: rows.filter((r) => r.checked).length },
-  });
+  return have + rows.length;
+}
+
+interface Generation {
+  status: "generating" | "ready" | "partial";
+  batchesDone: number;
+  batchesTotal: number;
+  target: number;
+  loaded: number;
+  failedBatches: number[];
+  topups: number;
+  model: string;
+  calls: number;
+  rejected: number;
+  rejectedSample: RejectedQuestion[];
+  validated: number;
+  deterministicChecks: number;
+}
+
+/**
+ * Builds the deck in batches. The first batch opens the round (the student starts within seconds); the rest are
+ * generated one after another in the background and appended. A failed batch is skipped, and a final top-up covers any
+ * shortfall. Stops as soon as the round is no longer in progress (submitted, abandoned, expired).
+ */
+export async function runAptitudeGeneration(session: SessionDoc): Promise<void> {
+  const id = session._id;
+  const target = AIMOCK_LENGTHS[session.config.length as keyof typeof AIMOCK_LENGTHS].aptitudeQuestions;
+  const batches = planAptitudeBatches(target);
+  const prev = (session.rounds?.aptitude?.generation ?? {}) as Partial<Generation>;
+  const gen: Generation = {
+    status: "generating", batchesDone: session.state === "APTITUDE_IN_PROGRESS" ? prev.batchesDone ?? 0 : 0, batchesTotal: batches.length, target, loaded: 0,
+    failedBatches: prev.failedBatches ?? [], topups: prev.topups ?? 0, model: prev.model ?? "", calls: prev.calls ?? 0, rejected: prev.rejected ?? 0, rejectedSample: prev.rejectedSample ?? [], validated: 0, deterministicChecks: 0,
+  };
+  if (gen.batchesDone === 0) await AiMockQuestion.deleteMany({ sessionId: id }); // a retried generation starts from an empty deck
+  const inProgress = async () => (await AiMockSession.findById(id).select("state"))?.state === "APTITUDE_IN_PROGRESS";
+  const statements = async () => (await AiMockQuestion.find({ sessionId: id }).select("statement").lean()).map((q) => q.statement as string);
+  const absorb = (r: BatchResult) => {
+    gen.model = r.model || gen.model;
+    gen.calls += r.calls;
+    gen.rejected += r.rejected.length;
+    gen.rejectedSample = [...gen.rejectedSample, ...r.rejected].slice(0, 5);
+  };
+  const save = async (loaded: number) => {
+    gen.loaded = loaded;
+    gen.validated = loaded;
+    gen.deterministicChecks = loaded;
+    await AiMockSession.updateOne({ _id: id, state: "APTITUDE_IN_PROGRESS" }, { $set: { "rounds.aptitude.generation": gen, "rounds.aptitude.questionCount": loaded } });
+  };
+
+  for (let i = gen.batchesDone; i < batches.length; i++) {
+    const first = i === 0;
+    if (!first && !(await inProgress())) return;
+    let result: BatchResult;
+    try {
+      result = await generateAptitudeBatch(session, batches[i], await statements(), { batch: i + 1, of: batches.length, min: first ? 3 : 0 });
+    } catch (e) {
+      if (first) throw e;
+      gen.failedBatches.push(i + 1);
+      gen.batchesDone = i + 1;
+      await save(await AiMockQuestion.countDocuments({ sessionId: id }));
+      continue;
+    }
+    absorb(result);
+    gen.batchesDone = i + 1;
+    if (first) {
+      const loaded = await appendAptitudeBatch(session, result.accepted);
+      const durationSec = AIMOCK_LENGTHS[session.config.length as keyof typeof AIMOCK_LENGTHS].aptitudeMinutes * 60;
+      const now = new Date();
+      gen.loaded = gen.validated = gen.deterministicChecks = loaded;
+      await transition(session, "GENERATING_APTITUDE", "APTITUDE_IN_PROGRESS", {
+        "rounds.aptitude.startedAt": now,
+        "rounds.aptitude.deadlineAt": new Date(now.getTime() + durationSec * 1000),
+        "rounds.aptitude.durationSec": durationSec,
+        "rounds.aptitude.questionCount": loaded,
+        "rounds.aptitude.generation": gen,
+      });
+      continue;
+    }
+    if (!(await inProgress())) return; // the student submitted while this batch was being written
+    await save(await appendAptitudeBatch(session, result.accepted));
+  }
+
+  let loaded = await AiMockQuestion.countDocuments({ sessionId: id });
+  if (loaded < target && gen.topups < 1 && (await inProgress())) {
+    gen.topups++;
+    const want = Math.min(target - loaded, 10);
+    try {
+      const r = await generateAptitudeBatch(session, planAptitudeBatches(want, want)[0], await statements(), { batch: batches.length + 1, of: batches.length });
+      absorb(r);
+      if (await inProgress()) loaded = await appendAptitudeBatch(session, r.accepted);
+    } catch {
+      /* the deck stays short: the round is still usable and the view says so */
+    }
+  }
+  gen.status = loaded >= target ? "ready" : "partial";
+  await save(loaded);
 }
 
 /** What the browser may see: never the answer key or the explanations. */
@@ -226,8 +303,16 @@ export async function aptitudeView(session: SessionDoc) {
     responses: Object.fromEntries(rs.map((r) => [r.qid, { selected: r.selected ?? null, marked: r.marked, timeSpentSec: r.timeSpentSec }])),
     deadlineAt: session.rounds?.aptitude?.deadlineAt ?? null,
     durationSec: session.rounds?.aptitude?.durationSec ?? null,
+    generation: generationView(session, qs.length),
     serverNow: new Date().toISOString(),
   };
+}
+
+/** Older sessions stored no status: their deck was complete when the round opened. */
+function generationView(session: SessionDoc, loaded: number) {
+  const g = (session.rounds?.aptitude?.generation ?? {}) as Partial<Generation>;
+  const batchesTotal = g.batchesTotal ?? Math.ceil(loaded / 5);
+  return { status: g.status ?? "ready", batchesDone: g.batchesDone ?? batchesTotal, batchesTotal, target: g.target ?? loaded, loaded, failedBatches: g.failedBatches ?? [] };
 }
 
 export async function saveAnswer(session: SessionDoc, qid: string, body: { selected?: number | null; marked?: boolean; timeSpentSec?: number }): Promise<void> {
@@ -278,7 +363,10 @@ export async function submitAptitude(session: SessionDoc, reason: "student" | "t
 
 /** After submission the student may see answers and explanations. */
 export async function aptitudeReview(session: SessionDoc) {
-  const [qs, rs] = await Promise.all([AiMockQuestion.find({ sessionId: session._id }).sort({ order: 1 }).lean(), AiMockResponse.find({ sessionId: session._id }).lean()]);
+  const [all, rs] = await Promise.all([AiMockQuestion.find({ sessionId: session._id }).sort({ order: 1 }).lean(), AiMockResponse.find({ sessionId: session._id }).lean()]);
+  // A batch that finished after the student submitted was never part of their score; keep review and score consistent.
+  const delivered = (session.rounds?.aptitude?.result as { total?: number } | undefined)?.total;
+  const qs = delivered ? all.slice(0, delivered) : all;
   const byQ = new Map(rs.map((r) => [r.qid, r]));
   return qs.map((q) => {
     const r = byQ.get(q.qid);

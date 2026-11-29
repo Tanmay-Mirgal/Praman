@@ -2,7 +2,7 @@ import { isTerminalState } from "@praman/shared";
 import { AiMockSession } from "../../db/models";
 import { runWithTenant } from "../../db/context";
 import { tenantIdOf, unscoped } from "../../db/tenantPlugin";
-import { analyseAptitude, generateAptitude, persistAptitude, submitAptitude } from "./aptitude";
+import { analyseAptitude, runAptitudeGeneration, submitAptitude } from "./aptitude";
 import { finishCoding, generateCoding } from "./coding";
 import type { InterviewContext } from "./context";
 import { ensureEvaluationJob } from "./evaluation";
@@ -16,13 +16,15 @@ export function startAptitudeGeneration(s: SessionDoc): void {
     tenantIdOf(s),
     async () => {
       const fresh = (await AiMockSession.findById(id))!;
-      if (fresh.state !== "GENERATING_APTITUDE") return;
-      const deck = await generateAptitude(fresh);
-      await persistAptitude(fresh, deck);
+      const resuming = fresh.state === "APTITUDE_IN_PROGRESS" && fresh.rounds?.aptitude?.generation?.status === "generating";
+      if (fresh.state !== "GENERATING_APTITUDE" && !resuming) return;
+      await runAptitudeGeneration(fresh);
     },
     async (e) => {
       const fresh = await AiMockSession.findById(id);
       if (fresh?.state === "GENERATING_APTITUDE") await transition(fresh, "GENERATING_APTITUDE", "FAILED", { failedFrom: "GENERATING_APTITUDE", error: errMessage(e) });
+      // The round is already open: keep what was delivered and say the deck is partial.
+      else if (fresh?.state === "APTITUDE_IN_PROGRESS") await AiMockSession.updateOne({ _id: id }, { $set: { "rounds.aptitude.generation.status": "partial" } });
     },
   );
 }
@@ -70,6 +72,10 @@ export async function settleSession(s: SessionDoc): Promise<SessionDoc> {
     }
     if (s.state === "CODING_IN_PROGRESS" && s.rounds?.coding?.deadlineAt && new Date(s.rounds.coding.deadlineAt).getTime() + GRACE_MS < now) {
       return await finishCoding(s);
+    }
+    if (s.state === "APTITUDE_IN_PROGRESS" && s.rounds?.aptitude?.generation?.status === "generating" && !jobRunning(`gen-apt:${id}`)) {
+      startAptitudeGeneration(s); // a restart stranded the background batches: carry on from the last finished one
+      return s;
     }
     if (s.state === "GENERATING_APTITUDE" && !jobRunning(`gen-apt:${id}`)) {
       return await transition(s, "GENERATING_APTITUDE", "FAILED", { failedFrom: "GENERATING_APTITUDE", error: "Generation was interrupted. Please retry." });

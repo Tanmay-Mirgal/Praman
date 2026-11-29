@@ -5,6 +5,7 @@ import WebSocket from "ws";
 import { createApp } from "../app";
 import { runWithTenant } from "../db/context";
 import { AiMockChallenge, AiMockEvaluation, AiMockMessage, AiMockQuestion, AiMockSession, Roadmap, Tenant } from "../db/models";
+import { batchRetry } from "../modules/aimock/aptitudeBatches";
 import { setExecutor } from "../modules/aimock/executor";
 import { setLlmDriver } from "../modules/aimock/llm";
 import { resetRateLimits } from "../modules/aimock/router";
@@ -43,6 +44,7 @@ beforeEach(() => {
   setExecutor(fakeExecutor);
   fakeLlm.reset();
   resetRateLimits();
+  batchRetry.baseMs = 1;
 });
 
 const inTenant = <T>(fn: () => PromiseLike<T>) => runWithTenant(tenantA, async () => await fn());
@@ -68,6 +70,8 @@ async function toAptitude(s: Student) {
   const id = await create(s);
   expect((await s.post(`/api/aimock/sessions/${id}/aptitude/start`).send({})).status).toBe(202);
   await waitState(s, id, "APTITUDE_IN_PROGRESS");
+  // The round opens after the first batch; these tests want the whole deck.
+  await until(async () => ((await s.get(`/api/aimock/sessions/${id}/aptitude`)).body.generation.status !== "generating" ? true : undefined), 20000);
   return id;
 }
 async function submitAptitudeCorrect(s: Student, id: string) {
