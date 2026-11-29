@@ -6,6 +6,7 @@ import { connectDb } from "../db/connect";
 import { runWithTenant } from "../db/context";
 import { Application, Drive, Profile, Roadmap, Skill, TargetRole, Tenant, User } from "../db/models";
 import { append } from "../modules/audit/audit";
+import { hasCredential, setCredential } from "../modules/auth/identity";
 import { buildRoadmapContext } from "../modules/roadmap/router";
 
 /**
@@ -74,8 +75,9 @@ export async function seedDatabase(opts: SeedOptions = {}) {
     const tenantId = String(tenant._id);
     await runWithTenant(tenantId, async () => {
       const mk = async (email: string, name: string, extra: Record<string, unknown>) => {
-        const found = await User.findOne({ email });
-        return found ?? User.create({ email, name, passwordHash, ...extra });
+        const user = (await User.findOne({ email })) ?? (await User.create({ email, name, ...extra }));
+        if (!(await hasCredential(String(user._id)))) await setCredential(String(user._id), passwordHash); // sign-in lives in Better Auth's account row
+        return user;
       };
       const officer = await mk(`officer.${t.suffix}@demo.test`, `Placement Officer ${t.suffix.toUpperCase()}`, { role: "officer" });
       credentials.push({ tenant: t.name, role: "officer", email: officer.email!, password: PASSWORD });

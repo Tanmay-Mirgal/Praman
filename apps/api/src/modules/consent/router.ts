@@ -1,7 +1,8 @@
 import { Router } from "express";
 import { Types } from "mongoose";
 import { Profile, User } from "../../db/models";
-import { requireAuth, setSessionCookie } from "../../middleware/auth";
+import { requireAuth } from "../../middleware/auth";
+import { dropGithubAccounts } from "../auth/identity";
 import { requireRole } from "../../middleware/rbac";
 import { AppError } from "../../util/errors";
 import { append } from "../audit/audit";
@@ -29,7 +30,7 @@ consentRouter.post("/grant", async (req, res) => {
   res.json({ granted: true, consentAt: user.consentAt });
 });
 
-// Revoking removes everything read from GitHub and drops the token from the session.
+// Revoking removes everything read from GitHub and the stored GitHub link with its token.
 consentRouter.post("/revoke", async (req, res) => {
   const user = await User.findById(req.user!.id);
   if (!user) throw new AppError(404, "not_found", "User not found");
@@ -52,7 +53,6 @@ consentRouter.post("/revoke", async (req, res) => {
   user.githubTokenEnc = undefined;
   await user.save();
   await append(req.user!.id, "consent.revoked", { reposRemoved: removed });
-  const claims = req.user!;
-  setSessionCookie(res, { id: claims.id, tenantId: claims.tenantId, role: claims.role, name: claims.name });
+  await dropGithubAccounts(req.user!.id);
   res.json({ granted: false, reposRemoved: removed });
 });

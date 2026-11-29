@@ -1,16 +1,20 @@
+import bcrypt from "bcryptjs";
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import mongoose from "mongoose";
 import { config } from "../../config";
+import { User } from "../../db/models";
+import { unscoped } from "../../db/tenantPlugin";
 
 /**
- * Better Auth runs the GitHub OAuth handshake (state, PKCE, code exchange, token storage during the callback).
- * Praman keeps its own signed session cookie, so after the callback the bridge in `githubLogin.ts` maps the GitHub
- * identity to a Praman user, issues the Praman cookie and deletes Better Auth's rows (the GitHub token must not
- * stay in the database). Better Auth's collections are prefixed `ba_` so they never collide with Praman's.
+ * Better Auth owns identity: sessions, the email+password credential and the GitHub link (with its token, encrypted at rest).
+ * Its `user` model is Praman's own `users` collection, so a session's `userId` is the Praman user id; role and tenant are
+ * always read from that document, never from Better Auth. Its other collections are prefixed `ba_`.
+ * Only the OAuth callback is exposed over HTTP (see app.ts); every other flow is called server-side from Praman's routes.
  */
 export const BA_PREFIX = "ba_";
-export const BA_COLLECTIONS = ["user", "session", "account", "verification"].map((n) => BA_PREFIX + n);
+export const ACTIVE_ROLES = ["student", "officer"];
 
 /** Public base of the API as the browser sees it: the web origin in production (Vercel proxies /api), the API itself locally. */
 export function authBaseUrl(): string {
@@ -32,16 +36,39 @@ function create() {
     secret: process.env.BETTER_AUTH_SECRET || config.jwtSecret,
     database: mongodbAdapter(db),
     trustedOrigins: [config.webOrigin],
-    user: { modelName: `${BA_PREFIX}user` },
-    session: { modelName: `${BA_PREFIX}session`, expiresIn: 600 },
-    account: { modelName: `${BA_PREFIX}account` },
+    advanced: { cookiePrefix: "praman" },
+    user: { modelName: "users" },
+    // 8 hours, fixed. No cookie cache, so logging out, erasing an account or retiring a role takes effect on the next request.
+    session: { modelName: `${BA_PREFIX}session`, expiresIn: 8 * 3600, disableSessionRefresh: true },
+    // Never set accountLinking.trustedProviders: the no-reply fallback address below is unverified, and trusted linking
+    // would let a student who registered someone's no-reply address capture that person's GitHub sign-in.
+    account: { modelName: `${BA_PREFIX}account`, encryptOAuthTokens: true },
     verification: { modelName: `${BA_PREFIX}verification` },
+    // Sign-up goes through Praman's own /register (it needs a college). Passwords stay bcrypt so existing hashes keep working.
+    emailAndPassword: {
+      enabled: true,
+      disableSignUp: true,
+      password: { hash: (password) => bcrypt.hash(password, 10), verify: ({ hash, password }) => bcrypt.compare(password, hash) },
+    },
+    databaseHooks: {
+      session: {
+        create: {
+          before: async (session) => {
+            const user = await unscoped(User.findById(session.userId).lean());
+            if (!user || user.erasedAt) throw new APIError("FORBIDDEN", { message: "account_erased" });
+            if (!ACTIVE_ROLES.includes(user.role)) throw new APIError("FORBIDDEN", { message: "role_retired" });
+            return { data: session };
+          },
+        },
+      },
+    },
     socialProviders: {
       github: {
         clientId: config.githubClientId,
         clientSecret: config.githubClientSecret,
         // Public profile is enough. user:email lets us match a registered student by a verified address.
         scope: ["read:user", "user:email"],
+        disableSignUp: true, // GitHub never creates a Praman account: registration picks a college first
         // Better Auth refuses a GitHub login that has no readable email ("email_not_found"). That happens for GitHub Apps without the
         // "Email addresses: read" permission and for users with a private email. Praman does its own email matching in the bridge,
         // so here we only need a stable identity: fall back to GitHub's no-reply address instead of failing.
