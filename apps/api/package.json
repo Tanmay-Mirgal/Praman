@@ -12,7 +12,8 @@
     "test": "vitest run",
     "avatars": "tsx src/scripts/listAvatars.ts",
     "dev:local": "tsx src/scripts/devLocal.ts",
-    "runner:check": "tsx src/scripts/runnerCheck.ts"
+    "runner:check": "tsx src/scripts/runnerCheck.ts",
+    "smtp:check": "tsx src/scripts/smtpCheck.ts"
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.14.7",

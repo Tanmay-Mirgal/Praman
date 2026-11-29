@@ -61,36 +61,54 @@ export async function ensureProfile(userId: string | Types.ObjectId): Promise<Pr
   }
 }
 
-/** Completed mock attempts reduced to per-topic scores that the skill rubric can read. */
-export async function assessmentsFor(userId: string | Types.ObjectId): Promise<AssessmentResult[]> {
-  const attempts = await MockAttempt.find({ userId: new Types.ObjectId(String(userId)), status: "completed" }).lean();
-  const out: AssessmentResult[] = [];
+/**
+ * Completed mock attempts, AI mock results and passed skill tests for many students at once, reduced to per-topic scores
+ * the skill rubric can read. One query per collection however many students there are.
+ */
+export async function assessmentsForMany(userIds: Array<string | Types.ObjectId>): Promise<Map<string, AssessmentResult[]>> {
+  const ids = userIds.map((u) => new Types.ObjectId(String(u)));
+  const out = new Map<string, AssessmentResult[]>(ids.map((id) => [String(id), []]));
+  const [attempts, finished, passed] = await Promise.all([
+    MockAttempt.find({ userId: { $in: ids }, status: "completed" }).lean(),
+    // AI Mock Interviews: aptitude topic tallies and executed coding tests (per skill tag). Only finished attempts count.
+    AiMockSession.find({ userId: { $in: ids }, state: "COMPLETED" }).sort({ completedAt: 1 }).lean(),
+    // Passed skill tests (80%+) verify the skill on their own. Failed, abandoned and expired attempts never count.
+    SkillTest.find({ userId: { $in: ids }, status: "passed" }).sort({ percent: -1, completedAt: -1 }).lean(),
+  ]);
   for (const a of attempts) {
+    const list = out.get(String(a.userId))!;
     const rounds = (a.rounds ?? {}) as {
       aptitude?: { byTopic?: Record<string, { correct: number; total: number }> };
       machine?: { problems?: Array<{ topic: string; passed: number; testCount: number }> };
     };
-    for (const [topic, t] of Object.entries(rounds.aptitude?.byTopic ?? {})) {
-      out.push({ topic, correct: t.correct, total: t.total, attemptNo: a.attemptNo ?? 1 });
-    }
-    for (const p of rounds.machine?.problems ?? []) {
-      out.push({ topic: p.topic, correct: p.passed, total: p.testCount, attemptNo: a.attemptNo ?? 1 });
-    }
+    for (const [topic, t] of Object.entries(rounds.aptitude?.byTopic ?? {})) list.push({ topic, correct: t.correct, total: t.total, attemptNo: a.attemptNo ?? 1 });
+    for (const p of rounds.machine?.problems ?? []) list.push({ topic: p.topic, correct: p.passed, total: p.testCount, attemptNo: a.attemptNo ?? 1 });
   }
-  // AI Mock Interviews: aptitude topic tallies and executed coding tests (per skill tag). Only finished attempts count.
-  const finished = await AiMockSession.find({ userId: new Types.ObjectId(String(userId)), state: "COMPLETED" }).sort({ completedAt: 1 }).lean();
-  finished.forEach((s, i) => {
+  const nth = new Map<string, number>();
+  for (const s of finished) {
+    const key = String(s.userId);
+    const list = out.get(key)!;
+    const i = nth.get(key) ?? 0;
+    nth.set(key, i + 1);
+    const at = s.completedAt ? new Date(s.completedAt).toISOString() : undefined;
     const byTopic = (s.rounds?.aptitude?.result as { byTopic?: Record<string, { correct: number; total: number }> } | undefined)?.byTopic ?? {};
-    for (const [topic, t] of Object.entries(byTopic)) out.push({ topic, correct: t.correct, total: t.total, attemptNo: i + 1, at: s.completedAt ? new Date(s.completedAt).toISOString() : undefined });
+    for (const [topic, t] of Object.entries(byTopic)) list.push({ topic, correct: t.correct, total: t.total, attemptNo: i + 1, at });
     const items = (s.rounds?.coding?.result as { items?: Array<{ skillTags: string[]; passed: number; total: number }> } | undefined)?.items ?? [];
-    for (const it of items) for (const tag of it.skillTags ?? []) if (it.total > 0) out.push({ topic: tag, correct: it.passed, total: it.total, attemptNo: i + 1, at: s.completedAt ? new Date(s.completedAt).toISOString() : undefined });
-  });
-  // Passed skill tests (80%+) verify the skill on their own. Failed, abandoned and expired attempts never count.
-  const passed = await SkillTest.find({ userId: new Types.ObjectId(String(userId)), status: "passed" }).sort({ percent: -1, completedAt: -1 }).lean();
-  const best = new Map<string, (typeof passed)[number]>();
-  for (const t of passed) if (!best.has(t.skill.toLowerCase())) best.set(t.skill.toLowerCase(), t);
-  for (const t of best.values()) out.push({ topic: t.skill, correct: t.correct ?? 0, total: t.total ?? 0, attemptNo: t.attemptNo ?? 1, source: "skilltest" });
+    for (const it of items) for (const tag of it.skillTags ?? []) if (it.total > 0) list.push({ topic: tag, correct: it.passed, total: it.total, attemptNo: i + 1, at });
+  }
+  const seen = new Set<string>();
+  for (const t of passed) {
+    const key = `${t.userId}:${t.skill.toLowerCase()}`;
+    if (seen.has(key)) continue; // best result per skill
+    seen.add(key);
+    out.get(String(t.userId))!.push({ topic: t.skill, correct: t.correct ?? 0, total: t.total ?? 0, attemptNo: t.attemptNo ?? 1, source: "skilltest" });
+  }
   return out;
+}
+
+/** Completed mock attempts reduced to per-topic scores that the skill rubric can read. */
+export async function assessmentsFor(userId: string | Types.ObjectId): Promise<AssessmentResult[]> {
+  return (await assessmentsForMany([userId])).get(String(userId)) ?? [];
 }
 
 export interface SkillView {
@@ -104,13 +122,9 @@ export interface SkillView {
   proof: { state: ProofState; expiresAt: string | null; lastVerifiedAt: string | null };
 }
 
-/**
- * Everything that can back a skill, read fresh each time (tier is derived, never stored). Skill-test results arrive
- * through `skillTests`, so their entries in `assessments` are left out of `mock` to avoid counting them twice.
- */
-export async function tierInputFor(userId: string | Types.ObjectId, profile: ProfileDoc, assessments: AssessmentResult[]): Promise<TierInput> {
-  const uid = new Types.ObjectId(String(userId));
-  const [tests, papers] = await Promise.all([SkillTest.find({ userId: uid, status: "passed" }).lean(), Assessment.find({ userId: uid, status: "passed" }).lean()]);
+type TestRow = { _id: unknown; skill: string; percent?: number | null; completedAt?: Date | null; updatedAt?: Date | null };
+type PaperRow = { _id: unknown; kind: string; passedSkills?: string[]; percent?: number | null; completedAt?: Date | null };
+function toTierInput(profile: ProfileDoc, assessments: AssessmentResult[], tests: TestRow[], papers: PaperRow[]): TierInput {
   return {
     confirmations: profile.confirmations.map((c) => ({ skill: c.skill ?? "", at: c.at ? new Date(c.at).toISOString() : null, note: c.note ?? undefined })),
     skillTests: tests.map((t) => ({ id: String(t._id), skill: t.skill, percent: Math.round(t.percent ?? 0), at: new Date(t.completedAt ?? t.updatedAt ?? Date.now()).toISOString() })),
@@ -120,6 +134,28 @@ export async function tierInputFor(userId: string | Types.ObjectId, profile: Pro
       .filter((p) => p.origin === "github" && p.repo)
       .map((p) => ({ id: String(p._id), title: p.title, repoFullName: p.repo!.fullName, skills: p.skills, detectedSkills: p.repo!.detectedSkills ?? [], importedAt: p.repo!.importedAt ? new Date(p.repo!.importedAt).toISOString() : null })),
   };
+}
+
+/** Tier inputs for many students with two queries in total (passed skill tests and passed assessments). */
+export async function tierInputsForMany(students: Array<{ userId: string | Types.ObjectId; profile: ProfileDoc; assessments: AssessmentResult[] }>): Promise<Map<string, TierInput>> {
+  const ids = students.map((s) => new Types.ObjectId(String(s.userId)));
+  const [tests, papers] = await Promise.all([SkillTest.find({ userId: { $in: ids }, status: "passed" }).lean(), Assessment.find({ userId: { $in: ids }, status: "passed" }).lean()]);
+  const by = <T extends { userId?: unknown }>(rows: T[]) => {
+    const m = new Map<string, T[]>();
+    for (const r of rows) m.set(String(r.userId), [...(m.get(String(r.userId)) ?? []), r]);
+    return m;
+  };
+  const t = by(tests);
+  const a = by(papers);
+  return new Map(students.map((s) => [String(s.userId), toTierInput(s.profile, s.assessments, t.get(String(s.userId)) ?? [], a.get(String(s.userId)) ?? [])]));
+}
+
+/**
+ * Everything that can back a skill, read fresh each time (tier is derived, never stored). Skill-test results arrive
+ * through `skillTests`, so their entries in `assessments` are left out of `mock` to avoid counting them twice.
+ */
+export async function tierInputFor(userId: string | Types.ObjectId, profile: ProfileDoc, assessments: AssessmentResult[]): Promise<TierInput> {
+  return (await tierInputsForMany([{ userId, profile, assessments }])).get(String(userId))!;
 }
 
 /** Skill views with status (unchanged) plus tier and evidence. Without `tier` input the tier falls back to the legacy mapping. */

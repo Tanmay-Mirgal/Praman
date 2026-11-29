@@ -26,7 +26,7 @@ import { AppError, notFound, parseObjectId } from "../../util/errors";
 import { generateJson } from "../../ai/nvidia";
 import { jdPrompt } from "../../ai/prompts";
 import { append } from "../audit/audit";
-import { loadStudentContext, matchFor, matchInputFrom } from "./matching";
+import { loadStudentContext, loadStudentContexts, matchFor, matchInputFrom, type StudentContext } from "./matching";
 import { assertEmailConfigured, emailConfigured, mailFrom } from "../email/mailer";
 import { enqueueBatch, type Recipient } from "../email/queue";
 import { cleanSubject, defaultShortlistSubject, renderShortlistEmail, SHORTLIST_TEMPLATE } from "../email/templates";
@@ -56,8 +56,7 @@ const driveCard = (d: DriveDoc) => ({
   availability: d.availability,
 });
 
-export async function evaluateFor(userId: Types.ObjectId, drives: DriveDoc[]) {
-  const ctx = await loadStudentContext(userId);
+function evaluateWith(ctx: StudentContext, drives: DriveDoc[]) {
   const held = ctx.views.map((s) => ({ name: s.name, status: s.status }));
   return drives.map((d) => ({
     drive: d,
@@ -69,6 +68,10 @@ export async function evaluateFor(userId: Types.ObjectId, drives: DriveDoc[]) {
     dm: matchFor(ctx, d),
     ctx,
   }));
+}
+
+export async function evaluateFor(userId: Types.ObjectId, drives: DriveDoc[]) {
+  return evaluateWith(await loadStudentContext(userId), drives);
 }
 
 /** What the student sees about a drive's match: score, bucket, each skill's tier, and the qualifier that would close the gap. */
@@ -318,15 +321,13 @@ drivesRouter.post("/drives/:id/publish", officer, async (req, res) => {
 
 async function driveApplicants(drive: DriveDoc) {
   const apps = await Application.find({ driveId: drive._id }).sort({ createdAt: 1 });
-  const evals = await Promise.all(
-    apps.map(async (a) => {
-      const [{ result, dm, ctx }] = await evaluateFor(a.userId, [drive]);
-      return { app: a, result, dm, ctx };
-    }),
-  );
-  const users = await User.find({ _id: { $in: apps.map((a) => a.userId) } }).lean();
+  const ids = apps.map((a) => a.userId);
+  const [ctxs, users] = await Promise.all([loadStudentContexts(ids), User.find({ _id: { $in: ids } }).lean()]);
   const u = new Map(users.map((x) => [String(x._id), x]));
-  return evals.map(({ app, result, dm, ctx }) => ({ app, result, dm, ctx, user: u.get(String(app.userId)) }));
+  return apps.map((app) => {
+    const [{ result, dm, ctx }] = evaluateWith(ctxs.get(String(app.userId))!, [drive]);
+    return { app, result, dm, ctx, user: u.get(String(app.userId)) };
+  });
 }
 
 const BUCKET_RANK = { auto_shortlisted: 0, borderline: 1, below_threshold: 2 } as const;

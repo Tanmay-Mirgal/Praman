@@ -1,7 +1,7 @@
 import { Types } from "mongoose";
 import { driveTab, evaluateAcademics, matchDrive, type MatchInput, type MatchResult, type SkillTier } from "@praman/shared";
-import { Drive, User } from "../../db/models";
-import { ensureProfile, loadSkillViews, type SkillView } from "../profile/service";
+import { Drive, Profile, User } from "../../db/models";
+import { assessmentsForMany, ensureProfile, skillViews, tierInputsForMany, type SkillView } from "../profile/service";
 
 type DriveDoc = InstanceType<typeof Drive>;
 
@@ -13,16 +13,26 @@ export interface StudentContext {
   held: Array<{ name: string; tier: SkillTier }>;
 }
 
+/** Contexts for many students with a fixed number of queries (not a handful per student). */
+export async function loadStudentContexts(userIds: Array<string | Types.ObjectId>): Promise<Map<string, StudentContext>> {
+  const ids = [...new Set(userIds.map(String))].map((u) => new Types.ObjectId(u));
+  const [users, profiles] = await Promise.all([User.find({ _id: { $in: ids } }).lean(), Profile.find({ userId: { $in: ids } })]);
+  const profileOf = new Map(profiles.map((p) => [String(p.userId), p]));
+  for (const id of ids) if (!profileOf.has(String(id))) profileOf.set(String(id), await ensureProfile(id)); // a student who never opened their profile
+  const assessments = await assessmentsForMany(ids);
+  const tierInputs = await tierInputsForMany(ids.map((id) => ({ userId: id, profile: profileOf.get(String(id))!, assessments: assessments.get(String(id)) ?? [] })));
+  const userOf = new Map(users.map((u) => [String(u._id), u]));
+  return new Map(
+    ids.map((uid) => {
+      const user = userOf.get(String(uid));
+      const views = skillViews(profileOf.get(String(uid))!, assessments.get(String(uid)) ?? [], tierInputs.get(String(uid)));
+      return [String(uid), { userId: uid, academics: { cgpa: user?.cgpa, backlogs: user?.backlogs, selfCgpa: user?.selfCgpa, selfBacklogs: user?.selfBacklogs, branch: user?.branch }, views, held: views.map((v) => ({ name: v.name, tier: v.tier })) }];
+    }),
+  );
+}
+
 export async function loadStudentContext(userId: string | Types.ObjectId): Promise<StudentContext> {
-  const uid = new Types.ObjectId(String(userId));
-  const [user, profile] = await Promise.all([User.findById(uid).lean(), ensureProfile(uid)]);
-  const views = await loadSkillViews(uid, profile);
-  return {
-    userId: uid,
-    academics: { cgpa: user?.cgpa, backlogs: user?.backlogs, selfCgpa: user?.selfCgpa, selfBacklogs: user?.selfBacklogs, branch: user?.branch },
-    views,
-    held: views.map((v) => ({ name: v.name, tier: v.tier })),
-  };
+  return (await loadStudentContexts([userId])).get(String(userId))!;
 }
 
 /** The matcher's input for one drive. Must-have skills are the drive's required skills, good-to-have its preferred skills. */

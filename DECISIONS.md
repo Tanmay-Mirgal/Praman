@@ -30,3 +30,10 @@
 8. **New drive fields:** `ctcLpa`, `allowedBranches`. There is no roll number in the data model.
 9. **Emails** go to the college email, else the account email; Reply-To is the officer; the body is a fixed escaped template.
 10. **Delivery is at-least-once.** The queue never loses or duplicates a job; SMTP cannot give exactly-once. Later asynchronous bounces are not tracked.
+
+## Email hardening (2026-11-30)
+
+1. **Tests never read a developer's real SMTP settings.** `vitest.config.ts` blanks `SMTP_*` and `EMAIL_TRANSPORT`, so the "not configured" tests no longer fail when `.env` has a mailbox.
+2. **`EMAIL_TRANSPORT=log`** prints messages (recipient masked) instead of sending. It is honoured only outside production; in production, no SMTP still means `503 email_not_configured`.
+3. **`npm run smtp:check -w @praman/api`** connects and authenticates; `-- --send` also mails the test message to `SMTP_USER`. Real delivery has not been verified from this repository's test runs (all tests use a fake transport).
+4. **Applicants and drive matching load students in batches** (one query per collection, not about seven per student).
