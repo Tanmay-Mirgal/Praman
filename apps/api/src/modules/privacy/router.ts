@@ -18,11 +18,24 @@ export const PURPOSES = [
   { id: "github_selected", label: "Read ONLY the GitHub repositories you select, after you confirm them", basis: "Your consent", required: false },
   { id: "eligibility", label: "Check drive eligibility with your officer-confirmed CGPA and backlogs", basis: "Placement process", required: true },
   { id: "officer_review", label: "Let Placement Officers at your college see your profile and resume to run drives", basis: "Placement process", required: true },
+  { id: "mock_summary", label: "Show placement officers a summary of your latest mock interview (off unless you switch it on)", basis: "Your consent", required: false },
   { id: "practice", label: "Use mock assessment results to improve your roadmap. They never decide eligibility", basis: "Legitimate support", required: false },
 ] as const;
 
 privacyRouter.get("/me/purposes", (_req, res) => {
   res.json({ purposes: PURPOSES });
+});
+
+privacyRouter.put("/me/mock-share", async (req, res) => {
+  const { share } = z.object({ share: z.boolean() }).parse(req.body);
+  await User.updateOne({ _id: new Types.ObjectId(req.user!.id) }, { $set: { shareMockSummary: share } });
+  await append(req.user!.id, share ? "mock_share.on" : "mock_share.off", {});
+  res.json({ share });
+});
+
+privacyRouter.get("/me/mock-share", async (req, res) => {
+  const u = await User.findById(req.user!.id).lean();
+  res.json({ share: Boolean(u?.shareMockSummary) });
 });
 
 privacyRouter.get("/me/export", async (req, res) => {

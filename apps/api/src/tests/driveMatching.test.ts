@@ -21,7 +21,13 @@ async function learner(name: string, skills: string[], over: { cgpa?: number; br
 }
 const verify = (s: Student, ...skills: string[]) => Promise.all(skills.map((skill) => h.inTenant(() => SkillTest.create({ userId: s.id, skill, status: "passed", correct: 9, total: 10, percent: 90, completedAt: new Date(), expiresAt: new Date() }))));
 const makeDrive = (over: Record<string, unknown> = {}) => h.inTenant(() => Drive.create({ company: "Acme", roleTitle: "SDE", status: "published", deadline: new Date(Date.now() + 7 * DAY), requiredSkills: ["React", "Node.js", "SQL"], preferredSkills: ["Docker"], minCgpa: 7, ctcLpa: 12, ...over }));
-const rowOf = async (s: Student, driveId: unknown) => ((await s.get("/api/me/drives")).body.drives as Array<Record<string, any>>).find((d) => d.id === String(driveId))!;
+interface Row {
+  id: string;
+  eligibility: { required: unknown[]; verdict: string };
+  match: { mustHave: unknown[]; academics: string; score: number };
+  [k: string]: unknown;
+}
+const rowOf = async (s: Student, driveId: unknown) => ((await s.get("/api/me/drives")).body.drives as Row[]).find((d) => d.id === String(driveId))!;
 
 describe("drive tabs and weighted match", () => {
   it("puts each student in the right tab with their score, gaps and qualifier", async () => {
