@@ -12,10 +12,13 @@ import type { SessionDoc } from "./session";
  */
 
 export const MAX_RECORDING_BYTES = 25 * 1024 * 1024;
+/** How much of a refused body is read and thrown away so the client can still see the error; past it the connection is cut. */
+export const DRAIN_SLACK_BYTES = 5 * 1024 * 1024;
 export const RECORDING_MIMES = ["audio/webm", "audio/ogg", "audio/mp4"];
 const BUCKET = "aimock_recordings";
 
 const bucket = () => new mongoose.mongo.GridFSBucket(mongoose.connection.db!, { bucketName: BUCKET });
+const chunks = () => mongoose.connection.db!.collection(`${BUCKET}.chunks`);
 const files = () => mongoose.connection.db!.collection(`${BUCKET}.files`);
 
 /** "audio/webm;codecs=opus" -> "audio/webm" */
@@ -30,27 +33,35 @@ export async function deleteRecordingsForUser(userId: string): Promise<void> {
   for (const f of await files().find({ "metadata.userId": userId }).toArray()) await b.delete(f._id);
 }
 
-/** Streams the request body into GridFS, replacing any earlier recording of this session. */
+/** Streams the request body into GridFS. The earlier recording is replaced only once the new one is fully stored. */
 export async function saveRecording(session: SessionDoc, body: Readable, mime: string): Promise<{ bytes: number }> {
-  await deleteRecording(session._id);
-  const up = bucket().openUploadStream(String(session._id), { contentType: mime, metadata: { tenantId: getTenantId(), userId: String(session.userId), sessionId: String(session._id) } });
+  const sessionId = String(session._id);
+  const up = bucket().openUploadStream(sessionId, { contentType: mime, metadata: { tenantId: getTenantId(), userId: String(session.userId), sessionId } });
   let bytes = 0;
+  let failed = false;
   await new Promise<void>((resolve, reject) => {
+    // Any failure removes what was already written: chunks without a files document could never be found by an erase.
+    const fail = (err: Error) => {
+      if (failed) return;
+      failed = true;
+      body.unpipe(up);
+      body.resume();
+      // Reject once the half-written chunks are gone; abort() can race a chunk insert that is still in flight, so sweep again.
+      void up.abort().catch(() => undefined).then(() => new Promise((r) => setTimeout(r, 50))).then(() => chunks().deleteMany({ files_id: up.id })).catch(() => undefined).finally(() => reject(err));
+    };
     body.on("data", (c: Buffer) => {
       bytes += c.length;
-      if (bytes > MAX_RECORDING_BYTES) {
-        // Stop storing, keep reading (and discarding) so the client can still receive the 413.
-        body.unpipe(up);
-        void up.abort().catch(() => undefined);
-        body.resume();
-        body.once("end", () => reject(new AppError(413, "recording_too_large", "The recording is larger than 25 MB.")));
-      }
+      if (bytes > MAX_RECORDING_BYTES + DRAIN_SLACK_BYTES) body.destroy();
+      else if (bytes > MAX_RECORDING_BYTES) fail(new AppError(413, "recording_too_large", "The recording is larger than 25 MB."));
     });
-    body.on("error", reject);
-    up.on("error", reject);
+    body.on("error", fail);
+    body.on("close", () => body.readableEnded || fail(new Error("The upload was interrupted.")));
+    up.on("error", fail);
     up.on("finish", () => resolve());
     body.pipe(up);
   });
+  const b = bucket();
+  for (const f of await files().find({ "metadata.sessionId": sessionId, _id: { $ne: up.id } }).toArray()) await b.delete(f._id);
   await AiMockSession.updateOne({ _id: session._id }, { $set: { "rounds.interview.recording": { fileId: String(up.id), bytes, mime, savedAt: new Date() } } });
   return { bytes };
 }

@@ -85,6 +85,24 @@ describe("Round 2: progressive generation", () => {
   });
 });
 
+describe("Round 2: retry after a crash", () => {
+  it("a retry after a failure that left challenge 1 stored still opens the round", async () => {
+    const s = await h.student("Retry Ren");
+    const id = await startCoding(s, { length: "standard" });
+    await h.waitState(s, id, "CODING_IN_PROGRESS");
+    await generated(s, id);
+    await waitForJobs();
+    await h.inTenant(async () => {
+      await AiMockChallenge.deleteMany({ sessionId: id, order: { $gt: 1 } });
+      await AiMockSession.updateOne({ _id: id }, { $set: { state: "FAILED", failedFrom: "GENERATING_CODING_TEST" } });
+    });
+    expect((await s.post(`/api/aimock/sessions/${id}/resume`).send({})).status).toBe(202);
+    await h.waitState(s, id, "CODING_IN_PROGRESS");
+    await generated(s, id);
+    expect((await coding(s, id)).challenges).toHaveLength(2);
+  });
+});
+
 describe("Round 2: verdicts", () => {
   it("every run carries a LeetCode-style verdict, with expected and actual for public tests", async () => {
     const s = await h.student("Verdict Vic");

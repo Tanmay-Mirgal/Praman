@@ -33,7 +33,7 @@ import { llmConfigured } from "./llm";
 import { settleSession, startAptitudeAnalysis, startAptitudeGeneration, startCodingGeneration } from "./lifecycle";
 import { newExpiry, ownSession, runJob, transition, type SessionDoc } from "./session";
 import { speechStatus } from "./speech";
-import { baseMime, deleteRecording, MAX_RECORDING_BYTES, openRecording, recordingInfo, RECORDING_MIMES, saveRecording } from "./recording";
+import { baseMime, deleteRecording, DRAIN_SLACK_BYTES, MAX_RECORDING_BYTES, openRecording, recordingInfo, RECORDING_MIMES, saveRecording } from "./recording";
 import { signTicket, WS_PATH } from "./ws";
 
 export const aiMockRouter = Router();
@@ -492,8 +492,17 @@ aiMockRouter.post("/sessions/:id/interview/end", async (req, res) => {
 
 // ---------------------------------------------------------------- opt-in audio recording
 
-/** Waits for the rest of a request body to arrive and throws it away, so the client can still read an error response. */
-const drain = (req: import("express").Request): Promise<void> => new Promise((resolve) => (req.resume(), req.once("end", resolve), req.once("error", resolve)));
+/** Reads and discards a bounded part of a refused upload, then closes the connection after the reply: a refused body is never read in full. */
+const refuseUpload = (req: import("express").Request, res: import("express").Response): Promise<void> =>
+  new Promise((resolve) => {
+    res.setHeader("Connection", "close");
+    let seen = 0;
+    const done = () => (req.removeAllListeners("data"), resolve());
+    req.on("data", (c: Buffer) => (seen += c.length) > MAX_RECORDING_BYTES + DRAIN_SLACK_BYTES && done());
+    req.once("end", done);
+    req.once("error", done);
+    req.once("close", done);
+  });
 
 aiMockRouter.put("/sessions/:id/interview/recording", limit("rec", 10, 10 * 60_000), async (req, res) => {
   const s = await load(req, req.params.id);
@@ -501,14 +510,19 @@ aiMockRouter.put("/sessions/:id/interview/recording", limit("rec", 10, 10 * 60_0
   if (!s.rounds?.interview?.consent?.recordAudio) throw new AppError(409, "recording_not_consented", "Audio recording was not enabled for this interview.");
   const mime = baseMime(req.headers["content-type"]);
   if (!RECORDING_MIMES.includes(mime)) {
-    await drain(req);
+    await refuseUpload(req, res);
     throw new AppError(415, "unsupported_media", "Only webm, ogg or mp4 audio can be uploaded.");
   }
   if (Number(req.headers["content-length"] ?? 0) > MAX_RECORDING_BYTES) {
-    await drain(req);
+    await refuseUpload(req, res);
     throw new AppError(413, "recording_too_large", "The recording is larger than 25 MB.");
   }
-  res.json(await saveRecording(s, req, mime));
+  try {
+    res.json(await saveRecording(s, req, mime));
+  } catch (e) {
+    res.setHeader("Connection", "close"); // the rest of a refused or broken upload is not read
+    throw e;
+  }
 });
 
 aiMockRouter.get("/sessions/:id/interview/recording", async (req, res) => {
@@ -524,6 +538,7 @@ aiMockRouter.get("/sessions/:id/interview/recording", async (req, res) => {
   res.setHeader("Content-Length", String(rec.end - rec.start + 1));
   if (range) res.setHeader("Content-Range", `bytes ${rec.start}-${rec.end}/${rec.bytes}`);
   rec.stream.on("error", () => res.destroy());
+  res.on("close", () => rec.stream.destroy()); // a media element aborts range requests often: never leave the cursor open
   rec.stream.pipe(res);
 });
 
@@ -532,6 +547,9 @@ aiMockRouter.delete("/sessions/:id/interview/transcript", async (req, res) => {
   const s = await load(req, req.params.id);
   if (s.state === "INTERVIEW_IN_PROGRESS") throw new AppError(409, "in_progress", "End the interview before deleting its transcript.");
   const removed = (await AiMockMessage.deleteMany({ sessionId: s._id })).deletedCount;
+  // The audio is the same conversation: deleting the transcript deletes it too.
+  await deleteRecording(s._id);
+  await AiMockSession.updateOne({ _id: s._id }, { $unset: { "rounds.interview.recording": "" } });
   const ev = await AiMockEvaluation.findOne({ sessionId: s._id, kind: "interview" });
   if (ev?.data) {
     const d = ev.data as { categories?: Array<{ evidence: unknown[] }>; questions?: Array<{ answerSummary: string; improvedAnswer?: string }> };

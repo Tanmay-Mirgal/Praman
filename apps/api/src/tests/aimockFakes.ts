@@ -104,6 +104,8 @@ export const fakeLlm = {
   failNext: 0,
   /** Make every interviewer reply claim end:true (a model that ends the interview on its own). */
   forceEnd: false,
+  /** Make the interviewer's model call fail for this cue (a provider outage during, say, the goodbye). */
+  failCue: null as string | null,
   /** Emit the meta JSON without the ###META marker (a model that forgot the protocol). */
   metaWithoutMarker: false,
   /** Batch numbers of every aptitude generation call, in order (retries repeat the number). */
@@ -179,6 +181,7 @@ export const fakeLlm = {
       const last = (req.messages ?? [])[(req.messages ?? []).length - 1]?.content ?? "";
       const cue = /\b(GREET|FOLLOW-UP|NEXT QUESTION|WRAP UP|NUDGE|RESUME)\b/.exec(last)?.[1] ?? "ANSWER";
       fakeLlm.calls.push({ kind: "interview_turn", system: req.system, user: JSON.stringify(req.messages ?? []), cue });
+      if (fakeLlm.failCue === cue) throw new Error("provider unavailable");
       let text: string;
       if (cue === "GREET") text = "Good morning, I am Alex. Could you introduce yourself and your technical background?";
       else if (cue === "WRAP UP") text = "That is all the time we have. Thank you, and good luck. Goodbye.";
@@ -200,6 +203,7 @@ export const fakeLlm = {
     this.calls = [];
     this.failNext = 0;
     this.forceEnd = false;
+    this.failCue = null;
     this.metaWithoutMarker = false;
     this.aptitudeBatches = [];
     this.beforeAptitude = null;

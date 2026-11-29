@@ -126,6 +126,31 @@ describe("Round 3: the question loop", () => {
     c.close();
   });
 
+  it("two answers sent back to back are answered once, and the room never claims to be listening mid-reply", async () => {
+    const { id, c } = await join("Burst Bo");
+    const from = c.events.length;
+    c.send({ t: "chat", id: "burst-1", text: OK });
+    c.send({ t: "chat", id: "burst-2", text: STRONG });
+    await c.wait((e) => e.t === "ai_done", from);
+    await new Promise((r) => setTimeout(r, 300));
+    const seen = c.events.slice(from);
+    const done = seen.findIndex((e) => e.t === "ai_done");
+    expect(seen.slice(0, done).some((e) => e.t === "state" && e.state === "listening")).toBe(false);
+    expect(seen.filter((e) => e.t === "ai_done")).toHaveLength(1);
+    expect(cues().filter((x) => x !== "GREET")).toHaveLength(1);
+    expect(await h.inTenant(() => AiMockMessage.countDocuments({ sessionId: id, role: "student" }))).toBe(2);
+    c.close();
+  });
+
+  it("a goodbye that fails at the question limit does not strand the interview in WRAPPING_UP", async () => {
+    const { s, id, c } = await join("Fail Fin"); // short = at most 4 questions, plenty of time left
+    for (let i = 0; i < 3; i++) await say(c, id, STRONG);
+    fakeLlm.failCue = "WRAP UP";
+    c.send({ t: "turn", id: "last-1", text: STRONG });
+    await c.wait((e) => e.t === "ended");
+    await h.waitState(s, id, "COMPLETED");
+  });
+
   it("closing the room over REST ends a live interview", async () => {
     const { s, id, c } = await join("Rest Rae");
     expect((await s.post(`/api/aimock/sessions/${id}/interview/end`).send({})).status).toBe(200);

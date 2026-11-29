@@ -53,6 +53,7 @@ interface CurrentTurn {
 export class Room {
   private state: RoomState = "idle";
   private turnSeq = 0;
+  private answerSeq = 0; // counts student answers: a reply is dropped when a newer answer arrived while it was being prepared
   private cur: CurrentTurn | null = null;
   private msgSeq = 0;
   private asr: AsrStream | null = null;
@@ -287,19 +288,23 @@ export class Room {
     this.clearNudge();
     this.nudges = 0;
     this.lastTurnAt = Date.now();
+    // Answers can arrive faster than the database answers: only the newest one gets to reply, and it sees all the earlier ones.
+    const mine = ++this.answerSeq;
     if (this.cur) await this.interrupt(this.cur.sentences.length); // the student spoke or typed over a reply that was still in flight
     await this.saveMessage("student", text, { source });
-    if (this.machine.stage === "COMPLETED") return;
+    if (mine !== this.answerSeq) return;
+    if (this.machine.stage === "COMPLETED") return void (await this.finish("interviewer"));
     // During the goodbye the student may still say something: answer it briefly and say goodbye again.
     if (this.machine.stage === "WRAPPING_UP") return void (await this.runAiTurn("wrap_up"));
     await this.dispatch({ type: "STUDENT_ANSWERED" });
-    await this.respond();
+    if (mine !== this.answerSeq) return;
+    await this.respond(mine);
   }
 
   /** EVALUATING_ANSWER: sort the latest answer, let the state machine choose what comes next, then have the interviewer say it. */
-  private async respond(): Promise<void> {
+  private async respond(mine = this.answerSeq): Promise<void> {
     const s = await this.load();
-    if (!s || s.state !== "INTERVIEW_IN_PROGRESS") return;
+    if (!s || s.state !== "INTERVIEW_IN_PROGRESS" || mine !== this.answerSeq) return;
     const turn: CurrentTurn = { id: ++this.turnSeq, abort: new AbortController(), sentences: [], persisted: false, t0: Date.now(), closing: false };
     this.cur = turn;
     this.setState("thinking");
@@ -307,10 +312,10 @@ export class Room {
     const question = rows.find((r) => r.role === "interviewer")?.text ?? "";
     const answer = rows.slice(0, rows.findIndex((r) => r.role === "interviewer") < 0 ? rows.length : rows.findIndex((r) => r.role === "interviewer")).reverse().map((r) => r.text).join(" ");
     const quality = await evaluateAnswer(s, question, answer, turn.abort.signal);
-    if (turn.abort.signal.aborted) return;
+    if (turn.abort.signal.aborted || mine !== this.answerSeq) return;
     const directive = await this.dispatch({ type: "EVALUATED", quality, elapsedSec: this.elapsedSec(s) });
     if (directive === "none") {
-      this.cur = null;
+      if (this.cur === turn) this.cur = null;
       return void this.setState("listening");
     }
     await this.runAiTurn(directive, turn);
@@ -391,6 +396,7 @@ export class Room {
     if (this.ended) return;
     const s = await this.load();
     if (!s || s.state !== "INTERVIEW_IN_PROGRESS") return;
+    if (!existing && this.cur) return; // another reply (for instance the goodbye) is already in flight: never speak twice at once
     const ctx = s.context as InterviewContext;
     const persona = personaById(s.config.persona);
     const total = s.rounds?.interview?.plannedSec ?? 900;
@@ -510,6 +516,8 @@ export class Room {
       const code = (e as { code?: string })?.code;
       this.send({ t: "error", code: code ?? "ai_unavailable", message: code === "ai_not_configured" ? "The AI provider is not configured." : "The interviewer could not respond just now. You can repeat your answer; the interview is still open.", retryable: true });
       await this.dispatch({ type: "INTERRUPTED" }); // hand the floor back so the student can try again
+      // A goodbye that failed has nothing left to retry: close the interview instead of waiting for the clock.
+      if (endAllowed(this.machine)) return void (await this.finish("interviewer"));
       this.setState("listening");
     }
   }

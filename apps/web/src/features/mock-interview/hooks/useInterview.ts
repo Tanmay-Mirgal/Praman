@@ -463,10 +463,12 @@ export function useInterview(opts: InterviewOptions) {
   // ------------------------------------------------------------ connection
   const connect = useCallback(async () => {
     const s = r.current;
+    if (s.ended || s.tornDown) return; // a reconnect timer that was already waiting when the student left must not reopen the room
     try {
       const consent = mediaStore.get().consent;
       if (!consent) throw new Error("Consent was not recorded. Go back to the lobby.");
       const t = await api<{ ticket: string; wsUrl: string }>(`/aimock/sessions/${sessionId}/interview/ticket`, { body: { consent } });
+      if (s.ended || s.tornDown) return;
       const ws = new WebSocket(`${t.wsUrl}?ticket=${encodeURIComponent(t.ticket)}`);
       ws.binaryType = "arraybuffer";
       s.ws = ws;
@@ -622,6 +624,11 @@ export function useInterview(opts: InterviewOptions) {
     const s = r.current;
     if (s.ended) return;
     s.ended = true;
+    try {
+      sessionStorage.setItem(`aimock:ending:${sessionId}`, "1"); // lets the report page finish the job if both end messages were lost
+    } catch {
+      /* storage can be blocked: the end messages below still go out */
+    }
     send({ t: "end" });
     void api(`/aimock/sessions/${sessionId}/interview/end`, { body: {} }).catch(() => undefined);
     setPhase("ended");

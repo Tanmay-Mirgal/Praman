@@ -1,6 +1,8 @@
 import mongoose from "mongoose";
+import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { AiMockSession } from "../db/models";
+import { saveRecording } from "../modules/aimock/recording";
 import { waitForJobs } from "../modules/aimock/session";
 import { useMockHarness, type Student } from "./aimockHarness";
 
@@ -117,5 +119,37 @@ describe("opt-in audio recording", () => {
     expect(await files().countDocuments({ "metadata.userId": t.s.id })).toBe(1);
     expect((await t.s.post("/api/me/erase").send({ confirm: "ERASE" })).status).toBe(200);
     expect(await files().countDocuments({ "metadata.userId": t.s.id })).toBe(0);
+  });
+
+  it("an upload the client abandons leaves no audio behind, and a failed re-upload keeps the earlier recording", async () => {
+    const { s, id, c } = await inRoom("Abort Abe", true);
+    expect((await upload(s, id, audio(800))).status).toBe(200);
+    const before = (await files().findOne({ "metadata.sessionId": id }))!._id;
+    const chunks = () => mongoose.connection.db!.collection("aimock_recordings.chunks");
+    const chunksBefore = await chunks().countDocuments();
+    const session = (await h.inTenant(() => AiMockSession.findById(id)))!;
+    const body = new PassThrough();
+    const attempt = h.inTenant(() => saveRecording(session, body, "audio/webm")).then(() => "saved", (e: Error) => e.message);
+    body.write(audio(400000)); // enough to be flushed into GridFS chunks
+    await new Promise((r) => setTimeout(r, 100));
+    body.destroy(); // the connection dropped mid-upload
+    expect(await Promise.race([attempt, new Promise((r) => setTimeout(() => r("hung"), 3000))])).not.toBe("saved");
+    expect(await attempt).not.toBe("hung");
+    const left = await files().find({ "metadata.sessionId": id }).toArray();
+    expect(left.map((f) => String(f._id))).toEqual([String(before)]);
+    expect(await chunks().countDocuments()).toBe(chunksBefore); // nothing of the abandoned upload is left
+    expect((await h.inTenant(() => AiMockSession.findById(id).lean()))!.rounds!.interview!.recording).toMatchObject({ bytes: 800 });
+    c.close();
+  });
+
+  it("deleting the transcript deletes the audio of the same conversation", async () => {
+    const { s, id, c } = await inRoom("Wipe Wen", true);
+    await upload(s, id, audio(600));
+    await finish(s, id, c);
+    expect((await s.get(`/api/aimock/sessions/${id}/report`)).body.report.recording.available).toBe(true);
+    expect((await s.del(`/api/aimock/sessions/${id}/interview/transcript`)).status).toBe(200);
+    expect(await files().countDocuments({ "metadata.sessionId": id })).toBe(0);
+    expect((await s.get(`/api/aimock/sessions/${id}/report`)).body.report.recording.available).toBe(false);
+    expect((await download(s, id)).status).toBe(404);
   });
 });

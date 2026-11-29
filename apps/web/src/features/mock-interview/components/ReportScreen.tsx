@@ -21,6 +21,15 @@ import { useRecordingStatus } from "../services/recordingUploader";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type R = any;
 
+/** True when this browser tab ended the interview itself (set by the room's End button). */
+function endedHere(id: string): boolean {
+  try {
+    return sessionStorage.getItem(`aimock:ending:${id}`) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export function ReportScreen() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -52,7 +61,18 @@ export function ReportScreen() {
     if (rec.status === "saved") void refetchReport();
   }, [rec.status, refetchReport]);
 
+  // End navigates here at once. If the interview is still open (the end messages were lost), say End again and wait for the report.
+  const closing = s?.state === "INTERVIEW_IN_PROGRESS" && endedHere(id);
+  const refetchSession = sess.refetch;
+  useEffect(() => {
+    if (!closing) return;
+    void api(`/aimock/sessions/${id}/interview/end`, { body: {} }).catch(() => undefined);
+    const t = setInterval(() => void refetchSession(), 1500);
+    return () => clearInterval(t);
+  }, [closing, id, refetchSession]);
+
   if (!s) return <Skeleton className="h-64" />;
+  if (closing) return <Loader title="Finishing your interview" sub="Saving the conversation and starting your report." />;
   if (s.state === "FAILED" && s.failedFrom === "EVALUATING")
     return <Notice tone="red" title="The report could not be prepared" action={<Button disabled={retry.isPending} onClick={() => retry.mutate()}>Try again</Button>}>{s.error}</Notice>;
   if (["INTERVIEW_COMPLETED", "EVALUATING"].includes(s.state))

@@ -19,7 +19,7 @@ export default defineConfig({
       GITHUB_CLIENT_SECRET: "test-client-secret",
       AI_CACHE_ONLY: "true",
       // Tests never reach a real provider; they inject fakes. AIMOCK_LIVE=1 (live.test.ts only) uses the real ones.
-      ...(process.env.AIMOCK_LIVE ? {} : { NVIDIA_API_KEY: "", RIVA_TTS_FUNCTION_ID: "off", RIVA_ASR_FUNCTION_ID: "off" }),
+      ...(process.env.AIMOCK_LIVE ? {} : { NVIDIA_API_KEY: "", RIVA_TTS_FUNCTION_ID: "off", RIVA_ASR_FUNCTION_ID: "off", PISTON_URL: "", JUDGE0_URL: "" }),
       NODE_ENV: "test",
       MONGOMS_MD5_CHECK: "false",
       MONGOMS_DOWNLOAD_DIR: path.join(cache, "mongodb-binaries"),

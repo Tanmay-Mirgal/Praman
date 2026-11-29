@@ -186,6 +186,8 @@ export async function generateCoding(session: SessionDoc, ctx: InterviewContext)
   const apt = session.rounds?.aptitude?.result as { percent?: number } | undefined;
   const priorSession = apt?.percent !== undefined ? `aptitude round scored ${apt.percent}%` : "";
   const id = session._id;
+  // A retry starts from a clean slate while the round is still closed: challenge 1 stored by a run that crashed before opening it would otherwise be skipped for ever.
+  if ((await AiMockSession.findById(id).select("state"))?.state === "GENERATING_CODING_TEST") await AiMockChallenge.deleteMany({ sessionId: id });
   const stored = await AiMockChallenge.find({ sessionId: id }).sort({ order: 1 }).select("title").lean();
   const titles = stored.map((c) => c.title as string);
   const gen: CodingGeneration = { status: "generating", challengesDone: stored.length, challengesTotal: n, model: "", executor: ex.kind, rejectedTests: 0, attempts: [] };
