@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Select } from "@/components/ui/input";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Loader, Loading } from "@/components/shared/Loader";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -415,14 +416,14 @@ export default function SkillTestsPage() {
           <Card className="flex flex-wrap items-end gap-2 p-4 text-sm">
             <label className="min-w-48 flex-1">
               <span className="block text-xs text-claim">Test another skill</span>
-              <select className="mt-1 w-full rounded-lg border border-line bg-white px-3 py-2" value={other} onChange={(e) => setOther(e.target.value)}>
+              <Select className="mt-1 h-auto w-full py-2" value={other} onChange={(e) => setOther(e.target.value)}>
                 <option value="">Choose a skill</option>
                 {rest.map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
             <Button variant="outline" disabled={!other} onClick={() => openIntro(other)}>
               Take test

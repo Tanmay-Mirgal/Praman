@@ -12,7 +12,7 @@ Input.displayName = "Input";
 
 export const Textarea = ({ className, ...p }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) => <textarea className={cn(field, className)} {...p} />;
 
-/** Native <select> keeps mobile pickers and form semantics; styled to match. */
+/** Native <select> keeps mobile pickers and form semantics. The browser's own arrow sits against the border, so it is replaced by one with proper padding (.select-field in globals.css). */
 export const Select = ({ className, ...p }: React.SelectHTMLAttributes<HTMLSelectElement>) => (
-  <select className={cn("h-9 rounded-lg border border-input bg-card px-3 text-sm", className)} {...p} />
+  <select className={cn("select-field h-9 rounded-lg border border-input bg-card pl-3 pr-9 text-sm", className)} {...p} />
 );
