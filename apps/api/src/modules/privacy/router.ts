@@ -68,7 +68,9 @@ privacyRouter.post("/me/erase", async (req, res) => {
   user.name = "Erased student";
   user.erasedAt = new Date();
   user.consentRevokedAt = new Date();
-  for (const f of ["targetRole", "targetRoleId", "email", "collegeEmail", "githubLogin", "githubId", "githubTokenEnc", "cgpa", "backlogs", "selfCgpa", "selfBacklogs", "branch", "gradYear", "consentAt", "passwordHash"] as const) {
+  // Better Auth keeps a non-sparse unique index on users.email, so an erased row needs a unique placeholder instead of no email.
+  user.email = `erased-${String(user._id)}@erased.invalid`;
+  for (const f of ["targetRole", "targetRoleId", "collegeEmail", "githubLogin", "githubId", "githubTokenEnc", "cgpa", "backlogs", "selfCgpa", "selfBacklogs", "branch", "gradYear", "consentAt", "passwordHash"] as const) {
     user.set(f, undefined);
   }
   await user.save();

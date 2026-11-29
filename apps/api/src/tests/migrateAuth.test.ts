@@ -42,7 +42,7 @@ describe("migrateAuth", () => {
   it("does nothing the second time", async () => {
     await legacyUser({ githubId: 700001, githubLogin: "twice" });
     await migrateAuth();
-    expect(await migrateAuth()).toEqual({ credentials: 0, githubStubs: 0 });
+    expect(await migrateAuth()).toEqual({ credentials: 0, githubStubs: 0, orphans: 0 });
   });
 
   it("keeps GitHub sign-in for a legacy githubId: the same user signs in through the stub", async () => {
@@ -55,6 +55,20 @@ describe("migrateAuth", () => {
     const me = await request(app).get("/api/auth/me").set("Cookie", r.session!);
     expect(me.body.user.id).toBe(String(u._id));
     expect(await raw("users").countDocuments()).toBe(before);
+  });
+
+  it("removes rows left by the old bridge (pointing at a user that no longer exists) so they cannot block GitHub", async () => {
+    const u = await legacyUser({ githubId: 700020, githubLogin: "orphaned" });
+    const ghost = new Types.ObjectId();
+    await raw("ba_account").insertOne({ userId: ghost, providerId: "github", accountId: "700020", accessToken: "plaintext-token", createdAt: new Date(), updatedAt: new Date() });
+    await raw("ba_session").insertOne({ userId: ghost, token: "ghost-session", expiresAt: new Date(Date.now() + 1e6), createdAt: new Date(), updatedAt: new Date() });
+    const out = await migrateAuth();
+    expect(out.orphans).toBeGreaterThanOrEqual(2);
+    expect(await raw("ba_account").countDocuments({ userId: ghost })).toBe(0);
+    expect(await raw("ba_session").countDocuments({ userId: ghost })).toBe(0);
+    uninstall = installFakeGithub([{ code: "orphan-code", id: 700020, login: "orphaned", email: null, emails: [] }]);
+    const r = await runGithubFlow(app, { code: "orphan-code" });
+    expect((await request(app).get("/api/auth/me").set("Cookie", r.session!)).body.user.id).toBe(String(u._id));
   });
 
   it("makes a stub count as not connected until a token exists", async () => {

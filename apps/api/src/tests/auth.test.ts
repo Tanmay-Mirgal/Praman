@@ -171,6 +171,23 @@ describe("privacy erase and export with Better Auth rows", () => {
     expect(await raw("ba_account").countDocuments({ userId: oid(s.id) })).toBe(0);
   });
 
+  it("erases a second and third student without failing on the unique email index", async () => {
+    for (const name of ["Erase Two", "Erase Three"]) {
+      const s = await newStudent(app, tenantA, name);
+      const res = await s.post("/api/me/erase").send({ confirm: "ERASE" });
+      expect(res.status).toBe(200);
+      const doc = await raw("users").findOne({ _id: oid(s.id) });
+      expect(doc!.erasedAt).toBeTruthy();
+      expect(doc!.collegeEmail).toBeUndefined();
+      expect(await raw("ba_session").countDocuments({ userId: oid(s.id) })).toBe(0);
+    }
+  });
+
+  it("rejects registering a GitHub no-reply address", async () => {
+    const res = await request(app).post("/api/auth/register").send({ name: "No Reply", email: "42+someone@users.noreply.github.com", password: PW, tenantId: tenantA });
+    expect(res.status).toBe(400);
+  });
+
   it("export contains no token or password fields", async () => {
     const s = await newStudent(app, tenantA, "Export Me");
     await raw("ba_account").insertOne({ userId: oid(s.id), providerId: "github", accountId: "515151", accessToken: "secret-token-value", createdAt: new Date(), updatedAt: new Date() });

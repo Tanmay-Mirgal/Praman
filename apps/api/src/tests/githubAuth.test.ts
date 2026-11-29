@@ -75,15 +75,25 @@ describe("GitHub sign-in through Better Auth", () => {
     expect(await raw("users").countDocuments()).toBe(before);
   });
 
-  it("never links the no-reply fallback address, even to a student who registered with it", async () => {
+  it("never links the no-reply fallback address, even to a user that has that address (older data)", async () => {
     const u = gh({ id: 9100, login: "victim" });
-    const attacker = await request(app).post("/api/auth/register").send({ name: "Pre Register", email: `${u.id}+${u.login}@users.noreply.github.com`, password: "password123", tenantId: tenantA });
-    expect(attacker.status).toBe(201);
+    const squatter = await runWithTenant(tenantA, () => User.create({ role: "student", name: "Squatter", email: `${u.id}+${u.login}@users.noreply.github.com` }));
     fake(u);
     const r = await runGithubFlow(app, { code: u.code });
     expect(r.location).toBe(`${WEB}/login?github=no_account`);
     expect(r.session).toBeUndefined();
-    expect(await githubAccounts(attacker.body.user.id)).toHaveLength(0);
+    expect(await githubAccounts(String(squatter._id))).toHaveLength(0);
+  });
+
+  it("does not trust a no-reply address that GitHub lists as verified", async () => {
+    const u = gh({ id: 9101, login: "private" });
+    const noreply = `${u.id}+${u.login}@users.noreply.github.com`;
+    u.emails = verified(noreply);
+    const squatter = await runWithTenant(tenantA, () => User.create({ role: "student", name: "Squatter Two", email: noreply }));
+    fake(u);
+    const r = await runGithubFlow(app, { code: u.code });
+    expect(r.location).toBe(`${WEB}/login?github=no_account`);
+    expect(await githubAccounts(String(squatter._id))).toHaveLength(0);
   });
 
   it("does not link or sign in an officer through GitHub, even with a matching verified email", async () => {
@@ -168,6 +178,37 @@ describe("connecting GitHub while signed in", () => {
     expect((await s.post("/api/consent/revoke")).status).toBe(200);
     expect((await s.get("/api/github/status")).body.connected).toBe(false);
     expect(await githubAccounts(s.id)).toHaveLength(0);
+  });
+
+  it("uses the new GitHub account's login after revoking and connecting a different account", async () => {
+    const s = await newStudent(app, tenantA, "Switcher");
+    const x = gh({ emails: verified("x1@example.com") });
+    const y = gh({ emails: verified("y1@example.com") });
+    fake(x, y);
+    await runGithubFlow(app, { code: x.code, cookie: s.cookie, connect: true });
+    await s.post("/api/consent/grant");
+    expect((await s.get("/api/github/status")).body.login).toBe(x.login);
+    await s.post("/api/consent/revoke");
+    const doc = await raw("users").findOne({ _id: oid(s.id) });
+    expect(doc!.githubLogin).toBeUndefined();
+    expect(doc!.githubId).toBeUndefined();
+    await s.post("/api/consent/grant");
+    await runGithubFlow(app, { code: y.code, cookie: s.cookie, connect: true });
+    expect((await s.get("/api/github/status")).body).toMatchObject({ connected: true, login: y.login });
+  });
+
+  it("replaces a token-less legacy link with the account the student connects, leaving one GitHub row", async () => {
+    const s = await newStudent(app, tenantA, "Legacy Switcher");
+    const old = gh();
+    await linkStub(s.id, old.id);
+    const y = gh({ emails: verified("y2@example.com") });
+    fake(y);
+    await runGithubFlow(app, { code: y.code, cookie: s.cookie, connect: true });
+    await s.post("/api/consent/grant");
+    const rows = await githubAccounts(s.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].accountId).toBe(String(y.id));
+    expect((await s.get("/api/github/status")).body.connected).toBe(true);
   });
 
   it("keeps users.tenantId an ObjectId after sign-in and after connect", async () => {

@@ -23,9 +23,26 @@ export async function hasCredential(userId: string): Promise<boolean> {
   return Boolean(await accounts().findOne({ userId: oid(userId), providerId: "credential" }, { projection: { _id: 1 } }));
 }
 
-/** Removes the user's GitHub link (and with it the stored token). */
+const users = () => mongoose.connection.collection("users");
+
+/** Removes the user's GitHub link (and with it the stored token) and the GitHub login/id kept on the user, so none can outlive the link. */
 export async function dropGithubAccounts(userId: string): Promise<number> {
-  return (await accounts().deleteMany({ userId: oid(userId), providerId: "github" })).deletedCount;
+  const { deletedCount } = await accounts().deleteMany({ userId: oid(userId), providerId: "github" });
+  await users().updateOne({ _id: oid(userId) }, { $unset: { githubLogin: "", githubId: "" } });
+  return deletedCount;
+}
+
+/**
+ * Deletes sessions and accounts whose user no longer exists. The earlier hand-written bridge could leave such rows (an abandoned
+ * callback), and an orphaned GitHub row makes Better Auth refuse that GitHub account for everyone.
+ */
+export async function purgeOrphans(): Promise<number> {
+  let removed = 0;
+  for (const col of [accounts(), sessions()]) {
+    const orphans = await col.aggregate([{ $lookup: { from: "users", localField: "userId", foreignField: "_id", as: "u" } }, { $match: { u: { $size: 0 } } }, { $project: { _id: 1 } }]).toArray();
+    if (orphans.length) removed += (await col.deleteMany({ _id: { $in: orphans.map((o) => o._id) } })).deletedCount;
+  }
+  return removed;
 }
 
 /** Deletes every session and every linked account of a user (privacy erase). */

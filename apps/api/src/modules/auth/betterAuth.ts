@@ -6,6 +6,7 @@ import mongoose from "mongoose";
 import { config } from "../../config";
 import { User } from "../../db/models";
 import { unscoped } from "../../db/tenantPlugin";
+import { dropGithubAccounts } from "./identity";
 
 /**
  * Better Auth owns identity: sessions, the email+password credential and the GitHub link (with its token, encrypted at rest).
@@ -72,6 +73,7 @@ function create() {
             if (account.providerId !== "github") return;
             const user = await unscoped(User.findById(account.userId).lean());
             if (user?.role !== "student") return false;
+            await dropGithubAccounts(account.userId); // a student has one GitHub link: a new one replaces the old (including a token-less legacy one)
           },
         },
       },
@@ -92,14 +94,16 @@ function create() {
           const res = await fetch("https://api.github.com/user", { headers, signal: AbortSignal.timeout(10_000) });
           if (!res.ok) return null;
           const profile = (await res.json()) as { id: number; login: string; name?: string | null; email?: string | null; avatar_url?: string };
-          let email = profile.email ?? "";
+          // GitHub's own no-reply address proves nothing about who owns a Praman address, even when GitHub lists it as verified.
+          const usable = (e?: string | null) => (e && !/@users\.noreply\.github\.com$/i.test(e) ? e : "");
+          let email = usable(profile.email);
           let verified = Boolean(email);
           if (!email) {
             try {
               const er = await fetch("https://api.github.com/user/emails", { headers, signal: AbortSignal.timeout(10_000) });
               if (er.ok) {
                 const list = (await er.json()) as Array<{ email: string; primary: boolean; verified: boolean }>;
-                const pick = list.find((e) => e.primary && e.verified) ?? list.find((e) => e.verified);
+                const pick = list.find((e) => e.primary && e.verified && usable(e.email)) ?? list.find((e) => e.verified && usable(e.email));
                 if (pick) {
                   email = pick.email;
                   verified = true;

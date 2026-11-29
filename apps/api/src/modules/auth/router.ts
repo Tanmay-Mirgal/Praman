@@ -47,6 +47,7 @@ authRouter.post("/register", async (req, res) => {
   const tenant = await Tenant.findById(parseObjectId(body.tenantId, "College"));
   if (!tenant) throw new AppError(404, "not_found", "College not found");
   const email = body.email.toLowerCase();
+  if (email.endsWith("@users.noreply.github.com")) throw new AppError(400, "bad_request", "Use your college email address");
   if (await unscoped(User.findOne({ email }))) throw new AppError(409, "email_taken", "An account with this email already exists");
   const user = await runWithTenant(String(tenant._id), async () => {
     const u = await User.create({ role: "student", name: body.name, email, collegeEmail: email });
