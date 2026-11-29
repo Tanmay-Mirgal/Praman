@@ -90,13 +90,40 @@ export function extractJson(raw: string): unknown {
   try {
     return JSON.parse(body);
   } catch (first) {
-    // Models sometimes put a raw line break inside a string. That is invalid JSON but unambiguous, so escape it and try once more.
-    try {
-      return JSON.parse(escapeControlCharsInStrings(body));
-    } catch {
-      throw first;
+    // Models sometimes put a raw line break inside a string, or add a second object or a closing remark after the first.
+    // Both are recoverable without guessing: escape the line break, and take the first balanced object.
+    const candidates = [escapeControlCharsInStrings(body)];
+    const one = firstBalancedObject(body);
+    if (one) candidates.push(one, escapeControlCharsInStrings(one));
+    for (const c of candidates) {
+      try {
+        return JSON.parse(c);
+      } catch {
+        /* try the next repair */
+      }
     }
+    throw first;
   }
+}
+
+/** The first complete {...} object in the text, respecting strings and escapes; null when it never closes. */
+export function firstBalancedObject(text: string): string | null {
+  const begin = text.indexOf("{");
+  if (begin < 0) return null;
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  for (let i = begin; i < text.length; i++) {
+    const ch = text[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === BACKSLASH) esc = true;
+      else if (ch === '"') inStr = false;
+    } else if (ch === '"') inStr = true;
+    else if (ch === "{") depth++;
+    else if (ch === "}" && --depth === 0) return text.slice(begin, i + 1);
+  }
+  return null;
 }
 
 const BACKSLASH = String.fromCharCode(92);

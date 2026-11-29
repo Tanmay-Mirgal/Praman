@@ -20,4 +20,9 @@ describe("extractJson", () => {
     expect(extractJson(raw)).toEqual({ q: 'he said "hi" and left' + String.fromCharCode(10) + "ok" });
     expect(() => extractJson("not json at all")).toThrow();
   });
+
+  it("takes the first complete object when the model adds a second one or a closing remark", () => {
+    expect(extractJson('{"a":1} {"b":2}')).toEqual({ a: 1 });
+    expect(extractJson('{"a":{"x":"}"},"n":2} Hope this helps {really}')).toEqual({ a: { x: "}" }, n: 2 });
+  });
 });
