@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import type { AptitudeDeck } from "../schemas/types";
@@ -14,7 +15,11 @@ export function useAptitudeDeck(sessionId: string) {
     gcTime: 0,
     refetchInterval: (query) => (query.state.data?.generation?.status === "generating" ? 2500 : false),
   });
-  const deck = q.data;
+  // Once the round is submitted the server answers `{ submitted: true }` with no deck. That is not a deck: keep showing the last real
+  // one until the page moves on to the result, instead of handing the screen a response with no questions or responses.
+  const last = useRef<AptitudeDeck | undefined>(undefined);
+  if (q.data?.questions) last.current = q.data;
+  const deck = q.data?.questions ? q.data : last.current;
   const questions = deck?.questions ?? [];
   const generation = deck?.generation;
   const preparing = generation?.status === "generating";
