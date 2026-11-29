@@ -18,6 +18,8 @@ const milestone = new Schema({
   done: { type: Boolean, default: false },
   doneAt: Date,
   level: { type: String, default: "beginner" }, // beginner = starting from scratch, deepen = extending existing work
+  // Set only by the server after a repository the student owns passed the proof rule. Ticking `done` never sets it.
+  proof: { type: new Schema({ kind: String, repoFullName: String, at: Date }, { _id: false }), default: undefined },
   topics: { type: [topic], default: [] },
   resources: { type: [resource], default: [] },
 });

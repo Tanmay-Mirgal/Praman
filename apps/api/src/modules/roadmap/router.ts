@@ -3,6 +3,10 @@ import { z } from "zod";
 import { Types } from "mongoose";
 import {
   buildLedger,
+  canonicalLabel,
+  categoryOf,
+  milestoneProofRule,
+  prioritiseMilestones,
   curatedResources,
   defaultTopics,
   normSkill,
@@ -14,7 +18,7 @@ import {
   type EvidenceState,
   type RoadmapContext,
 } from "@praman/shared";
-import { AiMockReport, AiMockSession, Roadmap, User } from "../../db/models";
+import { AiMockReport, AiMockSession, Drive, Roadmap, User } from "../../db/models";
 import { requireAuth } from "../../middleware/auth";
 import { requireRole } from "../../middleware/rbac";
 import { AppError, notFound } from "../../util/errors";
@@ -25,6 +29,10 @@ import { append } from "../audit/audit";
 import { assessmentsFor, ensureProfile, skillViews } from "../profile/service";
 
 import { publishedDemand } from "../cohort/service";
+import { loadStudentContext } from "../drives/matching";
+import { makeOctokit } from "../github/octokit";
+import { parseRepoRef, validateAndAnalyse } from "../github/service";
+import { githubIdentity } from "../github/token";
 export { publishedDemand };
 
 export async function buildRoadmapContext(userId: string): Promise<RoadmapContext> {
@@ -74,6 +82,23 @@ function evidenceStateOf(ctx: RoadmapContext, skill: string): EvidenceState {
   return held.status === "self_declared" ? "self_declared" : "has_evidence";
 }
 
+/** Must-have skills of open drives that the student has not verified, most-asked first. */
+async function openDriveGaps(uid: Types.ObjectId): Promise<string[]> {
+  const [drives, ctx] = await Promise.all([Drive.find({ status: "published" }).lean(), loadStudentContext(uid)]);
+  const now = Date.now();
+  const counts = new Map<string, { skill: string; n: number }>();
+  for (const d of drives) {
+    const dl = d.deadline ?? d.date ?? null;
+    if (dl && new Date(dl).getTime() < now) continue;
+    for (const skill of d.requiredSkills) {
+      if (ctx.views.some((v) => sameSkill(v.name, skill) && v.tier === "verified")) continue;
+      const key = normSkill(skill);
+      counts.set(key, { skill, n: (counts.get(key)?.n ?? 0) + 1 });
+    }
+  }
+  return [...counts.values()].sort((a, b) => b.n - a.n).map((c) => c.skill);
+}
+
 export async function generateRoadmapFor(userId: string) {
   const uid = new Types.ObjectId(userId);
   const ctx = await buildRoadmapContext(userId);
@@ -120,6 +145,10 @@ export async function generateRoadmapFor(userId: string) {
       };
     })
     .filter((m) => (seen.has(m.key) ? false : (seen.add(m.key), true)));
+
+  // Deterministic order, never the model's: skills open drives need first, then the mock interview's weak topics.
+  const order = prioritiseMilestones(await openDriveGaps(uid), ctx.mock?.weakTopics ?? [], milestones.map((m) => m.skill));
+  milestones.sort((a, b) => order.indexOf(a.skill) - order.indexOf(b.skill));
 
   const source = ai.source === "live" ? "ai" : ai.source === "cache" ? "cache" : "template";
   const doc = await Roadmap.findOneAndUpdate(
@@ -244,6 +273,7 @@ export function roadmapView(r: InstanceType<typeof Roadmap>, currentFingerprint:
       completionCheck: m.completionCheck,
       done: m.done,
       doneAt: m.doneAt ?? null,
+      proof: m.proof?.repoFullName ? { kind: m.proof.kind ?? "github", repoFullName: m.proof.repoFullName, at: m.proof.at ?? null } : null,
       level: m.level ?? "beginner",
       topics: (m.topics ?? []).map((t) => ({ key: t.key, title: t.title, done: t.done })),
       resources: viewResources(m.skill, m.resources ?? []),
@@ -285,6 +315,38 @@ roadmapRouter.patch("/me/roadmap/milestones/:id", async (req, res) => {
   m.done = done;
   m.doneAt = done ? new Date() : undefined;
   await r.save();
+  res.json({ roadmap: roadmapView(r, null) });
+});
+
+/**
+ * Backs a milestone with a repository. The server re-fetches it from GitHub (ownership, not a fork) and applies a fixed
+ * rule; only then does the milestone count as done and the skill become project-backed. A tick alone never does.
+ */
+roadmapRouter.post("/me/roadmap/milestones/:id/proof", async (req, res) => {
+  const { repoFullName } = z.object({ repoFullName: z.string().trim().min(3).max(140) }).parse(req.body);
+  const r = await Roadmap.findOne({ userId: new Types.ObjectId(req.user!.id) });
+  const m = r?.milestones.id(req.params.id);
+  if (!r || !m) throw notFound("Milestone");
+  const user = await User.findById(req.user!.id).lean();
+  const identity = await githubIdentity(req);
+  if (!identity) throw new AppError(400, "github_not_connected", "Connect your GitHub account first");
+  if (!user?.consentAt || user.consentRevokedAt) throw new AppError(403, "consent_required", "Allow Praman to read the repositories you select before connecting GitHub");
+  const ref = parseRepoRef(repoFullName);
+  if (!ref) throw new AppError(400, "bad_repo_url", `"${repoFullName}" is not a GitHub repository (use owner/repo or a github.com link)`);
+  const analysed = await validateAndAnalyse(makeOctokit(identity.token), identity.login, ref); // throws for forks and repos that are not theirs
+  const rule = milestoneProofRule({ skill: m.skill }, { fork: false, ownerIsStudent: true, detectedSkills: analysed.detectedSkills });
+  if (!rule.ok) throw new AppError(422, "proof_rejected", rule.reason);
+  const now = new Date();
+  m.set("proof", { kind: "github", repoFullName: analysed.fullName, at: now });
+  m.done = true;
+  m.doneAt = now;
+  await r.save();
+  const profile = await ensureProfile(req.user!.id);
+  if (!profile.skills.some((s) => sameSkill(s.name, m.skill))) {
+    profile.skills.push({ name: canonicalLabel(m.skill), category: categoryOf(m.skill) });
+    await profile.save();
+  }
+  await append(req.user!.id, "roadmap.proof_added", { skill: m.skill, repo: analysed.fullName }, `skill:${normSkill(m.skill)}`);
   res.json({ roadmap: roadmapView(r, null) });
 });
 

@@ -15,7 +15,7 @@ import {
   type SkillTier,
   type TierInput,
 } from "@praman/shared";
-import { AiMockSession, Assessment, MockAttempt, Profile, Skill, SkillTest, TargetRole, User } from "../../db/models";
+import { AiMockSession, Assessment, MockAttempt, Profile, Roadmap, Skill, SkillTest, TargetRole, User } from "../../db/models";
 import { getTenantId } from "../../db/context";
 import { AppError } from "../../util/errors";
 
@@ -124,8 +124,10 @@ export interface SkillView {
 
 type TestRow = { _id: unknown; skill: string; percent?: number | null; completedAt?: Date | null; updatedAt?: Date | null };
 type PaperRow = { _id: unknown; kind: string; passedSkills?: string[]; percent?: number | null; completedAt?: Date | null };
-function toTierInput(profile: ProfileDoc, assessments: AssessmentResult[], tests: TestRow[], papers: PaperRow[]): TierInput {
+type RoadmapProofRow = { id: string; skill: string; repoFullName: string; at: string | null };
+function toTierInput(profile: ProfileDoc, assessments: AssessmentResult[], tests: TestRow[], papers: PaperRow[], roadmapProjects: RoadmapProofRow[] = []): TierInput {
   return {
+    roadmapProjects,
     confirmations: profile.confirmations.map((c) => ({ skill: c.skill ?? "", at: c.at ? new Date(c.at).toISOString() : null, note: c.note ?? undefined })),
     skillTests: tests.map((t) => ({ id: String(t._id), skill: t.skill, percent: Math.round(t.percent ?? 0), at: new Date(t.completedAt ?? t.updatedAt ?? Date.now()).toISOString() })),
     assessments: papers.map((a) => ({ id: String(a._id), kind: a.kind as "bundle" | "qualifier", passedSkills: a.passedSkills ?? [], percent: Math.round(a.percent ?? 0), at: new Date(a.completedAt ?? Date.now()).toISOString() })),
@@ -139,7 +141,13 @@ function toTierInput(profile: ProfileDoc, assessments: AssessmentResult[], tests
 /** Tier inputs for many students with two queries in total (passed skill tests and passed assessments). */
 export async function tierInputsForMany(students: Array<{ userId: string | Types.ObjectId; profile: ProfileDoc; assessments: AssessmentResult[] }>): Promise<Map<string, TierInput>> {
   const ids = students.map((s) => new Types.ObjectId(String(s.userId)));
-  const [tests, papers] = await Promise.all([SkillTest.find({ userId: { $in: ids }, status: "passed" }).lean(), Assessment.find({ userId: { $in: ids }, status: "passed" }).lean()]);
+  const [tests, papers, roadmaps] = await Promise.all([SkillTest.find({ userId: { $in: ids }, status: "passed" }).lean(), Assessment.find({ userId: { $in: ids }, status: "passed" }).lean(), Roadmap.find({ userId: { $in: ids }, "milestones.proof": { $exists: true } }).select("userId milestones").lean()]);
+  const proofs = new Map<string, RoadmapProofRow[]>();
+  for (const r of roadmaps) {
+    for (const m of r.milestones ?? []) {
+      if (m.proof?.repoFullName) proofs.set(String(r.userId), [...(proofs.get(String(r.userId)) ?? []), { id: String(m._id), skill: m.skill, repoFullName: m.proof.repoFullName, at: m.proof.at ? new Date(m.proof.at).toISOString() : null }]);
+    }
+  }
   const by = <T extends { userId?: unknown }>(rows: T[]) => {
     const m = new Map<string, T[]>();
     for (const r of rows) m.set(String(r.userId), [...(m.get(String(r.userId)) ?? []), r]);
@@ -147,7 +155,7 @@ export async function tierInputsForMany(students: Array<{ userId: string | Types
   };
   const t = by(tests);
   const a = by(papers);
-  return new Map(students.map((s) => [String(s.userId), toTierInput(s.profile, s.assessments, t.get(String(s.userId)) ?? [], a.get(String(s.userId)) ?? [])]));
+  return new Map(students.map((s) => [String(s.userId), toTierInput(s.profile, s.assessments, t.get(String(s.userId)) ?? [], a.get(String(s.userId)) ?? [], proofs.get(String(s.userId)) ?? [])]));
 }
 
 /**

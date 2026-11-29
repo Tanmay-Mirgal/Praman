@@ -5,6 +5,7 @@ import { api, type Milestone, type RoadmapView } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Loader } from "@/components/shared/Loader";
+import { MilestoneProof } from "@/features/roadmap/components/MilestoneProof";
 
 export const useRoadmap = () =>
   useQuery({
@@ -208,6 +209,8 @@ export function RoadmapMap({ r }: { r: RoadmapView }) {
               <p className="mt-1 text-claim"><b>Deliverable:</b> {open.task.deliverable}</p>
               <p className="mt-1 text-claim"><b>You are done when:</b> {open.completionCheck}</p>
             </section>
+
+            <MilestoneProof milestoneId={open.id} skill={open.skill} proof={open.proof ?? null} />
 
             <Button className="mt-5 w-full" variant={open.done ? "outline" : "default"} disabled={step.isPending} onClick={() => step.mutate({ id: open.id, done: !open.done })}>
               {open.done ? "Mark as not done" : "Mark this step done"}

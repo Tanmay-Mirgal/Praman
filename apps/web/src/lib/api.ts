@@ -152,6 +152,8 @@ export interface Milestone {
   task: { title: string; deliverable: string };
   completionCheck: string;
   done: boolean;
+  /** Set by the server after a validated repository was submitted for this step. Older responses omit it. */
+  proof?: { kind: string; repoFullName: string; at: string | null } | null;
   level: "beginner" | "deepen";
   topics: Array<{ key: string; title: string; done: boolean }>;
   resources: Array<{ title: string; url: string; kind: "docs" | "roadmap" | "course" | "video" | "practice" | "article"; provider: string; verified: boolean }>;

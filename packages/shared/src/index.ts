@@ -7,6 +7,7 @@ export * from "./shortlist";
 export * from "./slots";
 export * from "./resume";
 export * from "./resources";
+export * from "./roadmapProof";
 export * from "./roadmap";
 export * from "./aimock";
 export * from "./verdict";
