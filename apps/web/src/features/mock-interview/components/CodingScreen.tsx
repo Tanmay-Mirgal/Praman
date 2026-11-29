@@ -15,13 +15,17 @@ import { Loader } from "@/components/shared/Loader";
 import { Select } from "@/components/ui/input";
 import { useToast } from "@/components/providers";
 import { Bar, Notice, ScoreRing, Skeleton, toneFor } from "@/features/mock-interview/components/bits";
+import { ProblemSkeleton } from "@/features/mock-interview/components/ProblemSkeleton";
+import { VerdictBanner } from "@/features/mock-interview/components/VerdictBanner";
+import { useCodingDeck } from "@/features/mock-interview/hooks/useCodingDeck";
+import type { CodingGeneration, RunVerdict } from "@/features/mock-interview/schemas/types";
 import { cn } from "@/lib/utils";
 
 const Monaco = dynamic(() => import("@monaco-editor/react"), { ssr: false, loading: () => <div className="flex h-full items-center justify-center text-sm text-claim">Loading editor...</div> });
 
-interface TestRow { index: number; public: boolean; passed: boolean; status: string; timeMs: number; memoryKb: number; stdout?: string; stderr?: string }
-interface Run { kind: "tests" | "custom"; compile: { ok: boolean; output: string }; results: TestRow[]; passed: number; total: number; maxTimeMs: number; maxMemoryKb: number }
-interface Sub { id: string; final: boolean; language: string; compile: { ok: boolean; output: string }; passed: number | null; total: number | null; maxTimeMs: number; maxMemoryKb: number; results: TestRow[]; score: Score | null; evaluation: { status: string; error?: string; data?: Evaluation } | null }
+interface TestRow { index: number; public: boolean; passed: boolean; status: string; timeMs: number; memoryKb: number; expected?: string; actual?: string; stdout?: string; stderr?: string }
+interface Run { kind: "tests" | "custom"; verdict: RunVerdict | null; compile: { ok: boolean; output: string }; results: TestRow[]; passed: number; total: number; maxTimeMs: number; maxMemoryKb: number }
+interface Sub { id: string; final: boolean; verdict: RunVerdict | null; language: string; compile: { ok: boolean; output: string }; passed: number | null; total: number | null; maxTimeMs: number; maxMemoryKb: number; results: TestRow[]; score: Score | null; evaluation: { status: string; error?: string; data?: Evaluation } | null }
 interface Score { functional: number; total: number; capped: boolean; dims: { efficiency: number; quality: number; edgeCases: number; bestPractices: number }; weights: { functional: number; efficiency: number; quality: number; edgeCases: number; bestPractices: number }; aiUnavailable?: boolean }
 interface Evaluation { observedTimeComplexity: string; observedSpaceComplexity: string; summary: string; mistakes: string[]; improvements: string[]; potentialBugs: string[] }
 interface Challenge {
@@ -30,7 +34,7 @@ interface Challenge {
   starter: Record<string, string>; expectedTimeComplexity: string; expectedSpaceComplexity: string; topic: string; hints: string[];
   limits: { timeMs: number; memoryMb: number }; draft: { language: string; code: string } | null; submission: Sub | null;
 }
-interface CodingData { challenges: Challenge[]; deadlineAt: string; serverNow: string; readOnly: boolean }
+interface CodingData { challenges: Challenge[]; generation: CodingGeneration; deadlineAt: string; serverNow: string; readOnly: boolean }
 interface RoundResult { percent: number; submitted: number; challenges: number; passed: number; total: number; items: Array<{ challengeId: string; title: string; topic: string; submitted: boolean; passed: number; total: number; score: Score & { total: number }; evaluation: { status: string; data?: Evaluation } | null; expected: { time: string; space: string } }> }
 
 export function CodingScreen() {
@@ -57,7 +61,7 @@ export function CodingScreen() {
   const retry = useMutation({ mutationFn: () => api(`/aimock/sessions/${id}/resume`, { body: {} }), onSuccess: refresh, onError: (e) => toast(errorText(e)) });
 
   if (!s) return <div className="p-6"><Skeleton className="h-64" /></div>;
-  if (s.state === "CODING_IN_PROGRESS" && meta.data) return <Workspace session={s} meta={meta.data} onChange={refresh} />;
+  if ((s.state === "CODING_IN_PROGRESS" || s.state === "GENERATING_CODING_TEST") && meta.data) return <Workspace session={s} meta={meta.data} onChange={refresh} />;
   if (s.rounds.coding.skipped && ["CODING_COMPLETED", "INTERVIEW_LOBBY", "INTERVIEW_IN_PROGRESS", "INTERVIEW_COMPLETED", "EVALUATING", "COMPLETED"].includes(s.state)) {
     return (
       <div className="mx-auto max-w-3xl space-y-4 p-4 md:p-8">
@@ -96,7 +100,6 @@ export function CodingScreen() {
           </CardContent>
         </Card>
       )}
-      {s.state === "GENERATING_CODING_TEST" && <Loader title="Building and validating your coding challenges" sub="Each challenge is generated with a reference solution, and every test case is executed against that solution in the sandbox before you see it. This can take a minute or two." />}
       {s.state === "FAILED" && s.failedFrom === "GENERATING_CODING_TEST" && <Notice tone="red" title="Could not prepare the coding challenges" action={<Button disabled={retry.isPending} onClick={() => retry.mutate()}>Try again</Button>}>{s.error}</Notice>}
       {["CREATED", "GENERATING_APTITUDE", "APTITUDE_IN_PROGRESS"].includes(s.state) && <Notice title="Finish Round 1 first"><Link className="underline" href={`/student/practice/${id}/aptitude`}>Go to the aptitude assessment</Link></Notice>}
       {["ABANDONED", "EXPIRED"].includes(s.state) && <Notice title="This attempt is over">Start a new mock interview from the dashboard.</Notice>}
@@ -104,13 +107,17 @@ export function CodingScreen() {
   );
 }
 
+/** What the editor holds before the first challenge exists. Replaced by the real starter if the student has typed nothing. */
+const shellCode = (lang: string): string => (lang === "python" ? "# Your starter code appears here when the challenge is ready.\n" : "// Your starter code appears here when the challenge is ready.\n");
+
 const STATUS_TEXT: Record<string, string> = { ok: "Passed", compile_error: "Compile error", runtime_error: "Runtime error", timeout: "Time limit exceeded", memory_limit: "Memory limit exceeded", output_limit: "Output limit exceeded", internal_error: "Execution error", not_run: "Not run" };
 
 function Workspace({ session, meta, onChange }: { session: SessionView; meta: Meta; onChange: () => void }) {
   const id = session.id;
   const toast = useToast();
   const router = useRouter();
-  const data = useQuery({ queryKey: ["aimock", "coding", id], queryFn: () => api<CodingData>(`/aimock/sessions/${id}/coding`), staleTime: Infinity, gcTime: 0 });
+  const { deck, isLoading } = useCodingDeck(id, session.state === "CODING_IN_PROGRESS");
+  const d = deck as unknown as CodingData | undefined;
   const [active, setActive] = useState(0);
   const [lang, setLang] = useState(session.config.language);
   const [codes, setCodes] = useState<Record<string, string>>({}); // `${challengeId}:${lang}` -> code
@@ -125,7 +132,7 @@ function Workspace({ session, meta, onChange }: { session: SessionView; meta: Me
   const [now, setNow] = useState(() => Date.now());
   const offset = useRef(0);
   const finished = useRef(false);
-  const d = data.data;
+  const langSeeded = useRef(false);
 
   useEffect(() => {
     if (!d) return;
@@ -137,10 +144,18 @@ function Workspace({ session, meta, onChange }: { session: SessionView; meta: Me
       if (c.draft) init[`${c.id}:${c.draft.language}`] = c.draft.code;
       if (c.submission) subInit[c.id] = c.submission;
     }
-    setCodes(init);
-    setSubs(subInit);
+    // The deck is refetched while challenges keep arriving: what the student typed (or already submitted) must survive that.
+    setCodes((p) => {
+      const next = { ...init, ...p };
+      const first = d.challenges[0];
+      // Code typed in the editor before the challenge existed carries over to challenge 1.
+      if (first) for (const l of meta.languages) if (p[`shell:${l.id}`] !== undefined && p[`shell:${l.id}`] !== shellCode(l.id) && p[`${first.id}:${l.id}`] === undefined) next[`${first.id}:${l.id}`] = p[`shell:${l.id}`];
+      return next;
+    });
+    setSubs((p) => ({ ...p, ...subInit }));
     const dl = d.challenges.find((c) => c.draft)?.draft?.language;
-    if (dl) setLang(dl);
+    if (dl && !langSeeded.current) setLang(dl);
+    langSeeded.current = true;
   }, [d, meta.languages]);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 500);
@@ -148,9 +163,10 @@ function Workspace({ session, meta, onChange }: { session: SessionView; meta: Me
   }, []);
 
   const ch = d?.challenges[active];
-  const key = ch ? `${ch.id}:${lang}` : "";
-  const code = codes[key] ?? "";
+  const key = ch ? `${ch.id}:${lang}` : `shell:${lang}`;
+  const code = codes[key] ?? (ch ? "" : shellCode(lang));
   const remaining = d ? Math.max(0, Math.floor((new Date(d.deadlineAt).getTime() - (now + offset.current)) / 1000)) : 0;
+  const generating = !d || d.generation.status === "generating";
   const monacoLang = meta.languages.find((l) => l.id === lang)?.monaco ?? "python";
   const mySub = ch ? subs[ch.id] : undefined;
   const submittedCount = Object.keys(subs).length;
@@ -225,7 +241,7 @@ function Workspace({ session, meta, onChange }: { session: SessionView; meta: Me
     try {
       const r = await api<{ submission: Sub; alreadySubmitted: boolean }>(`/aimock/sessions/${id}/coding/${ch.id}/submit`, { body: { language: lang, code } });
       setSubs((p) => ({ ...p, [ch.id]: r.submission }));
-      setRun({ kind: "tests", compile: r.submission.compile, results: r.submission.results, passed: r.submission.passed ?? 0, total: r.submission.total ?? 0, maxTimeMs: r.submission.maxTimeMs, maxMemoryKb: r.submission.maxMemoryKb });
+      setRun({ kind: "tests", verdict: r.submission.verdict, compile: r.submission.compile, results: r.submission.results, passed: r.submission.passed ?? 0, total: r.submission.total ?? 0, maxTimeMs: r.submission.maxTimeMs, maxMemoryKb: r.submission.maxMemoryKb });
       setOut("tests");
       toast(r.alreadySubmitted ? "This challenge was already submitted; the first submission stands." : "Solution submitted.", "success");
     } catch (e) {
@@ -235,25 +251,33 @@ function Workspace({ session, meta, onChange }: { session: SessionView; meta: Me
     }
   };
 
-  if (data.isLoading || !ch || !d) return <div className="p-6"><Loader title="Loading your challenges" /></div>;
+  if (isLoading) return <div className="p-6"><Skeleton className="h-64" /></div>;
   const locked = Boolean(mySub);
+  const ready = Boolean(ch);
 
   return (
     <div className="flex h-screen flex-col bg-paper">
       <header className="flex flex-wrap items-center gap-3 border-b border-line bg-white px-4 py-2">
         <p className="text-xs text-claim">Round 2 · Machine coding</p>
         <nav className="flex gap-1" aria-label="Challenges">
-          {d.challenges.map((c, i) => (
+          {(d?.challenges ?? []).map((c, i) => (
             <button key={c.id} onClick={() => { setActive(i); setRun(null); setConsoleText("Run your code to see output here."); }} aria-current={i === active ? "true" : undefined}
               className={cn("rounded-md border px-3 py-1 text-sm", i === active ? "border-ink bg-ink text-white" : "border-line bg-white hover:bg-paper")}>
               {i + 1}. {c.title.length > 24 ? `${c.title.slice(0, 22)}…` : c.title}{subs[c.id] ? " ✓" : ""}
             </button>
           ))}
+          {generating && Array.from({ length: Math.max(0, (d?.generation.challengesTotal ?? Math.max(1, session.rounds.coding.challenges)) - (d?.challenges.length ?? 0)) }, (_, i) => (
+            <span key={`pending-${i}`} aria-label={`Challenge ${(d?.challenges.length ?? 0) + i + 1}, still being prepared`} className="animate-pulse rounded-md border border-dashed border-line bg-paper px-3 py-1 text-sm text-claim">{(d?.challenges.length ?? 0) + i + 1}. Preparing...</span>
+          ))}
         </nav>
-        <p className="text-xs text-claim" aria-live="polite">{submittedCount}/{d.challenges.length} submitted{mySub ? " · this one is final" : ""}</p>
+        <p className="text-xs text-claim" aria-live="polite">{ready ? `${submittedCount}/${d!.challenges.length} submitted${mySub ? " · this one is final" : ""}` : "Challenge in preparation"}</p>
         <div className="ml-auto flex items-center gap-2">
-          <div className={cn("rounded-md border px-2.5 py-1 font-mono text-sm tabular-nums", remaining <= 300 ? "border-alarm/40 bg-alarm-soft text-alarm" : "border-line bg-paper")} role="timer" aria-label={`Time remaining ${fmtClock(remaining)}`}>{fmtClock(remaining)}</div>
-          <Button variant="outline" onClick={() => setFinish(true)}>Finish round</Button>
+          {d ? (
+            <div className={cn("rounded-md border px-2.5 py-1 font-mono text-sm tabular-nums", remaining <= 300 ? "border-alarm/40 bg-alarm-soft text-alarm" : "border-line bg-paper")} role="timer" aria-label={`Time remaining ${fmtClock(remaining)}`}>{fmtClock(remaining)}</div>
+          ) : (
+            <div className="rounded-md border border-line bg-paper px-2.5 py-1 text-xs text-claim" role="timer" aria-label="The clock starts when the challenge is ready">Clock starts when the challenge is ready</div>
+          )}
+          <Button variant="outline" disabled={!ready} onClick={() => setFinish(true)}>Finish round</Button>
         </div>
       </header>
 
@@ -265,7 +289,8 @@ function Workspace({ session, meta, onChange }: { session: SessionView; meta: Me
             ))}
           </div>
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 text-sm">
-            {tab === "problem" && (
+            {!ch && <ProblemSkeleton pending />}
+            {ch && tab === "problem" && (
               <>
                 <div><h2 className="font-sans text-lg font-semibold">{ch.title}</h2><p className="text-xs text-claim">{ch.topic} · expected {ch.expectedTimeComplexity} time, {ch.expectedSpaceComplexity} space</p></div>
                 <p className="whitespace-pre-line leading-relaxed">{ch.statement}</p>
@@ -274,7 +299,7 @@ function Workspace({ session, meta, onChange }: { session: SessionView; meta: Me
                 <div><h3 className="font-sans text-xs font-semibold uppercase tracking-wide text-claim">Constraints</h3><ul className="mt-1 list-disc pl-5">{ch.constraints.map((c) => <li key={c}>{c}</li>)}</ul><p className="mt-1 text-xs text-claim">Limits: {ch.limits.timeMs / 1000}s per test, {ch.limits.memoryMb} MB.</p></div>
               </>
             )}
-            {tab === "examples" && ch.samples.map((x, i) => (
+            {ch && tab === "examples" && ch.samples.map((x, i) => (
               <div key={i} className="space-y-2">
                 <p className="font-medium">Example {i + 1}</p>
                 <Pre label="Input" text={x.input} />
@@ -282,7 +307,7 @@ function Workspace({ session, meta, onChange }: { session: SessionView; meta: Me
                 {x.explanation && <p className="text-claim">{x.explanation}</p>}
               </div>
             ))}
-            {tab === "tests" && (
+            {ch && tab === "tests" && (
               <>
                 <p className="text-claim">{ch.publicTests.length} visible tests. {ch.hiddenTestCount} more are hidden and run when you submit.</p>
                 {ch.publicTests.map((t) => (
@@ -301,8 +326,8 @@ function Workspace({ session, meta, onChange }: { session: SessionView; meta: Me
             </Select>
             <Button variant="ghost" disabled={locked} onClick={() => { if (ch && confirm("Reset to the starter code? Your changes to this language will be lost.")) setCodes((p) => ({ ...p, [key]: ch.starter[lang] ?? "" })); }}>Reset code</Button>
             <div className="ml-auto flex gap-2">
-              <Button variant="outline" disabled={busy !== null || locked} onClick={() => doRun(false)}>{busy === "run" ? "Running..." : "Run code"}</Button>
-              <Button disabled={busy !== null || locked} onClick={() => doSubmit()}>{busy === "submit" ? "Submitting..." : locked ? "Submitted" : "Submit solution"}</Button>
+              <Button variant="outline" disabled={busy !== null || locked || !ready} title={ready ? undefined : "Available when the challenge is ready"} onClick={() => doRun(false)}>{busy === "run" ? "Running..." : "Run code"}</Button>
+              <Button disabled={busy !== null || locked || !ready} title={ready ? undefined : "Available when the challenge is ready"} onClick={() => doSubmit()}>{busy === "submit" ? "Submitting..." : locked ? "Submitted" : "Submit solution"}</Button>
             </div>
           </div>
           <div className="min-h-0 flex-[3] border-b border-line bg-[#1e1e1e]">
@@ -311,7 +336,7 @@ function Workspace({ session, meta, onChange }: { session: SessionView; meta: Me
               language={monacoLang}
               value={code}
               theme="vs-dark"
-              onChange={(v) => { if (!ch) return; const val = v ?? ""; setCodes((p) => ({ ...p, [key]: val })); saveDraft(ch.id, lang, val); }}
+              onChange={(v) => { const val = v ?? ""; setCodes((p) => ({ ...p, [key]: val })); if (ch) saveDraft(ch.id, lang, val); }}
               options={{ minimap: { enabled: false }, fontSize: 14, tabSize: 4, insertSpaces: true, autoIndent: "full", formatOnPaste: true, automaticLayout: true, scrollBeyondLastLine: false, readOnly: locked, wordWrap: "on", padding: { top: 10 }, ariaLabel: "Code editor" }}
             />
           </div>
@@ -323,6 +348,7 @@ function Workspace({ session, meta, onChange }: { session: SessionView; meta: Me
               {run && <span className="ml-auto pb-1 text-xs text-claim">{run.maxTimeMs} ms · {Math.round(run.maxMemoryKb / 1024)} MB</span>}
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-3 font-mono text-xs">
+              {run && <VerdictBanner verdict={run.verdict} passed={run.passed} total={run.total} maxTimeMs={run.maxTimeMs} maxMemoryKb={run.maxMemoryKb} final={Boolean(mySub) && run.kind === "tests" && run.total > (ch?.publicTests.length ?? 0)} />}
               {out === "console" && (
                 <>
                   <pre className="whitespace-pre-wrap">{consoleText}</pre>
@@ -330,12 +356,12 @@ function Workspace({ session, meta, onChange }: { session: SessionView; meta: Me
                     <label className="text-xs text-claim" htmlFor="stdin">Custom input (optional)</label>
                     <div className="mt-1 flex gap-2">
                       <textarea id="stdin" rows={2} value={custom} onChange={(e) => setCustom(e.target.value)} className="flex-1 rounded-md border border-line p-2 font-mono text-xs" placeholder="Type input here, then press Run with input" />
-                      <Button variant="outline" disabled={busy !== null || locked} onClick={() => doRun(true)}>Run with input</Button>
+                      <Button variant="outline" disabled={busy !== null || locked || !ready} onClick={() => doRun(true)}>Run with input</Button>
                     </div>
                   </div>
                 </>
               )}
-              {out === "tests" && (!run ? <p className="font-sans text-claim">Run your code to see test results.</p> : !run.compile.ok ? <pre className="whitespace-pre-wrap text-alarm">Compilation failed{"\n\n"}{run.compile.output}</pre> : <TestList run={run} ch={ch} />)}
+              {out === "tests" && (!run || !ch ? <p className="font-sans text-claim">Run your code to see test results.</p> : !run.compile.ok ? <pre className="whitespace-pre-wrap text-alarm">Compilation failed{"\n\n"}{run.compile.output}</pre> : <TestList run={run} ch={ch} />)}
             </div>
             {mySub && <SubmissionBar sub={mySub} />}
           </div>
@@ -344,7 +370,7 @@ function Workspace({ session, meta, onChange }: { session: SessionView; meta: Me
 
       <Dialog open={finish} onOpenChange={setFinish}>
         <DialogContent title="Finish the coding round?">
-          <p className="text-sm text-ink/80">{submittedCount} of {d.challenges.length} challenges are submitted. Challenges you did not submit score zero, and you cannot return to this round.</p>
+          <p className="text-sm text-ink/80">{submittedCount} of {d?.challenges.length ?? 0} challenges are submitted. Challenges you did not submit score zero, and you cannot return to this round.</p>
           <div className="mt-4 flex justify-end gap-2">
             <DialogClose render={<Button variant="outline" />}>Keep working</DialogClose>
             <Button onClick={() => { setFinish(false); void finishRound(); }}>Finish round</Button>
@@ -375,12 +401,12 @@ function TestList({ run, ch }: { run: Run; ch: Challenge }) {
             <button className="flex w-full items-center gap-2 px-3 py-1.5 text-left" onClick={() => setOpen(open === r.index ? null : r.index)} aria-expanded={open === r.index}>
               <span className={cn("flex h-4 w-4 items-center justify-center rounded-full text-[10px] text-white", r.passed ? "bg-seal" : "bg-alarm")} aria-hidden>{r.passed ? "✓" : "✗"}</span>
               <span>{r.public ? `Test ${r.index + 1}` : `Hidden test ${r.index - ch.publicTests.length + 1}`}</span>
-              <span className="text-xs text-claim">{r.passed ? "Passed" : (STATUS_TEXT[r.status] ?? "Failed")}</span>
+              <span className="text-xs text-claim">{r.passed ? "Passed" : r.status === "ok" ? "Wrong Answer" : (STATUS_TEXT[r.status] ?? "Failed")}</span>
               <span className="ml-auto text-xs text-claim">{r.timeMs} ms · {Math.round(r.memoryKb / 1024)} MB</span>
             </button>
             {open === r.index && (
               <div className="space-y-1 border-t border-line p-3">
-                {r.public && t ? (<><Pre label="Input" text={t.input} /><Pre label="Expected" text={t.expected} /><Pre label="Your output" text={r.stdout || "(empty)"} />{r.stderr && <Pre label="Error output" text={r.stderr} />}</>) : <p className="text-xs text-claim">Hidden tests show only whether they passed.</p>}
+                {r.public && t ? (<><Pre label="Input" text={t.input} /><Pre label="Expected" text={t.expected} /><Pre label="Your output" text={r.actual || r.stdout || "(empty)"} />{r.stderr && <Pre label="Error output" text={r.stderr} />}</>) : <p className="text-xs text-claim">Hidden tests show only whether they passed.</p>}
               </div>
             )}
           </li>

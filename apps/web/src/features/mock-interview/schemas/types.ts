@@ -79,3 +79,8 @@ export interface AptitudeDeck {
   durationSec: number;
   serverNow: string;
 }
+
+export type RunVerdict = "Accepted" | "Wrong Answer" | "Time Limit Exceeded" | "Runtime Error" | "Compilation Error" | "Memory Limit Exceeded";
+export interface CodingGeneration { status: "generating" | "ready" | "partial"; challengesDone: number; challengesTotal: number }
+/** The coding round as the server sends it: challenge details are loose here and typed where they are rendered. */
+export interface CodingDeck<C = never> { challenges: C[]; generation: CodingGeneration; deadlineAt: string; serverNow: string; readOnly: boolean }
