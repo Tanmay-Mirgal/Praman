@@ -106,6 +106,8 @@ export const fakeLlm = {
   forceEnd: false,
   /** Make the interviewer's model call fail for this cue (a provider outage during, say, the goodbye). */
   failCue: null as string | null,
+  /** How many question variants the blinded assessment solver gets "wrong" (disagrees with the key). */
+  assessmentFlip: 0,
   /** Emit the meta JSON without the ###META marker (a model that forgot the protocol). */
   metaWithoutMarker: false,
   /** Batch numbers of every aptitude generation call, in order (retries repeat the number). */
@@ -132,6 +134,32 @@ export const fakeLlm = {
             const right = m ? String(Number(m[1]) * Number(m[2])) : null;
             const idx = right === null ? -1 : opts.indexOf(right);
             return { n: i + 1, answerIndex: idx >= 0 ? idx : null };
+          }),
+        };
+      } else if (sys.includes("fair, accurate multiple-choice tests")) {
+        // Skill-assessment paper: the skill and count come from the prompt; the right answer is always the option starting "Right".
+        kind = "assessment";
+        const skill = /Skill: <<<SKILL\n([\s\S]*?)\nSKILL>>>/.exec(user)?.[1] ?? "Skill";
+        const n = Number(/Write (\d+) questions/.exec(user)?.[1] ?? 7);
+        out = {
+          questions: Array.from({ length: n }, (_, i) => ({
+            text: `Which statement about ${skill} is correct? Variant ${i}`,
+            code: "",
+            options: [`Wrong one ${skill} ${i}`, `Right ${skill} ${i}`, `Wrong two ${skill} ${i}`, `Wrong three ${skill} ${i}`],
+            answerIndex: 1,
+            explanation: `Because ${skill} variant ${i}.`,
+          })),
+        };
+      } else if (sys.includes("exam solver")) {
+        kind = "assessment_verify";
+        const blocks = user.split(/Question \d+: /).slice(1);
+        out = {
+          answers: blocks.map((blk, i) => {
+            const opts = [...blk.matchAll(/^\s+(\d)\) (.*)$/gm)].map((x) => x[2].trim());
+            const variant = Number(/Variant (\d+)/.exec(blk)?.[1] ?? -1);
+            const right = opts.findIndex((o) => o.startsWith("Right"));
+            // A solver that disagrees with the key on the first `assessmentFlip` variants.
+            return { n: i + 1, answerIndex: variant >= 0 && variant < fakeLlm.assessmentFlip ? (right + 1) % 4 : right };
           }),
         };
       } else if (sys.includes("aptitude questions")) {
@@ -204,6 +232,7 @@ export const fakeLlm = {
     this.failNext = 0;
     this.forceEnd = false;
     this.failCue = null;
+    this.assessmentFlip = 0;
     this.metaWithoutMarker = false;
     this.aptitudeBatches = [];
     this.beforeAptitude = null;

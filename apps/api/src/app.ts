@@ -16,6 +16,7 @@ import { aiMockRouter } from "./modules/aimock/router";
 import { privacyRouter } from "./modules/privacy/router";
 import { shareRouter } from "./modules/share/router";
 import { skillTestRouter } from "./modules/skilltests/router";
+import { assessmentRouter } from "./modules/assessments/router";
 
 export function createApp() {
   const app = express();
@@ -36,6 +37,7 @@ export function createApp() {
   app.use("/api", drivesRouter); // /drives/*, /me/drives, /me/applications, /me/interviews
   app.use("/api/aimock", aiMockRouter); // AI Mock Interview: sessions, rounds, reports
   app.use("/api", skillTestRouter); // /me/skill-tests/*, /me/badges
+  app.use("/api", assessmentRouter); // /me/assessments/*: bundle assessments and drive qualifiers
   app.use("/api", privacyRouter); // /me/purposes, /me/export, /me/erase
   app.use("/api/officer", officerRouter);
 
