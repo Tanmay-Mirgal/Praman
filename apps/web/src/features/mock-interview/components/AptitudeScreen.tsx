@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { type SessionView } from "@/features/mock-interview/schemas/types";
+import { useAptitudeDeck } from "@/features/mock-interview/hooks/useAptitudeDeck";
 import { errorText, fmtClock, pct } from "@/features/mock-interview/format";
 import { useSession } from "@/features/mock-interview/hooks/useSession";
 import { Button } from "@/components/ui/button";
@@ -16,8 +17,6 @@ import { useToast } from "@/components/providers";
 import { Bar, Kbd, Notice, ScoreRing, Skeleton, toneFor } from "@/features/mock-interview/components/bits";
 import { cn } from "@/lib/utils";
 
-interface Q { qid: string; order: number; statement: string; options: string[]; topic: string; category: string; difficulty: string; marks: number; expectedSeconds: number }
-interface ExamData { questions: Q[]; responses: Record<string, { selected: number | null; marked: boolean; timeSpentSec: number }>; deadlineAt: string; durationSec: number; serverNow: string }
 interface TopicStat { correct: number; total: number; marks: number; marksTotal: number }
 interface Result { total: number; attempted: number; correct: number; incorrect: number; unattempted: number; percent: number; accuracy: number; byTopic: Record<string, TopicStat>; byCategory: Record<string, TopicStat>; timing: { usedSec: number; expectedSec: number; avgPerQuestionSec: number; ratio: number }; submittedBy?: string }
 interface Review { qid: string; order: number; statement: string; options: string[]; topic: string; category: string; correctIndex: number; explanation: string; selected: number | null; status: "correct" | "incorrect" | "unattempted"; marks: number }
@@ -53,7 +52,7 @@ export function AptitudeScreen() {
           </CardContent>
         </Card>
       )}
-      {s.state === "GENERATING_APTITUDE" && <Loader title="Writing and checking your questions" sub="Each question is generated, then validated: options are checked for duplicates and arithmetic is recomputed before you see it. This usually takes under a minute." />}
+      {s.state === "GENERATING_APTITUDE" && <Loader title="Writing and checking your questions" sub="Your first questions are being generated and checked (options are tested for duplicates and arithmetic is recomputed). This takes about 10 to 20 seconds; the rest are prepared while you answer." />}
       {s.state === "FAILED" && s.failedFrom === "GENERATING_APTITUDE" && (
         <Notice tone="red" title="Could not prepare the assessment" action={<Button disabled={retry.isPending} onClick={() => retry.mutate()}>Try again</Button>}>{s.error}</Notice>
       )}
@@ -79,7 +78,7 @@ function Shell({ title, back, children }: { title: string; back: string; childre
 function Exam({ session, onDone }: { session: SessionView; onDone: () => void }) {
   const id = session.id;
   const toast = useToast();
-  const data = useQuery({ queryKey: ["aimock", "exam", id], queryFn: () => api<ExamData>(`/aimock/sessions/${id}/aptitude`), staleTime: Infinity, gcTime: 0 });
+  const { deck: d, isLoading, questions: qs, generation, preparing, expectedTotal } = useAptitudeDeck(id);
   const [idx, setIdx] = useState(0);
   const [sel, setSel] = useState<Record<string, number | null>>({});
   const [marked, setMarked] = useState<Record<string, boolean>>({});
@@ -92,16 +91,15 @@ function Exam({ session, onDone }: { session: SessionView; onDone: () => void })
   const offset = useRef(0);
   const submitted = useRef(false);
 
-  const d = data.data;
   useEffect(() => {
     if (!d) return;
     offset.current = new Date(d.serverNow).getTime() - Date.now();
-    setSel(Object.fromEntries(Object.entries(d.responses).map(([k, v]) => [k, v.selected])));
-    setMarked(Object.fromEntries(Object.entries(d.responses).map(([k, v]) => [k, v.marked])));
-    setSpent(Object.fromEntries(Object.entries(d.responses).map(([k, v]) => [k, v.timeSpentSec])));
+    // The deck is refetched while more questions arrive: what the student has done locally always wins over the server copy.
+    setSel((p) => ({ ...Object.fromEntries(Object.entries(d.responses).map(([k, v]) => [k, v.selected])), ...p }));
+    setMarked((p) => ({ ...Object.fromEntries(Object.entries(d.responses).map(([k, v]) => [k, v.marked])), ...p }));
+    setSpent((p) => ({ ...Object.fromEntries(Object.entries(d.responses).map(([k, v]) => [k, v.timeSpentSec])), ...p }));
   }, [d]);
 
-  const qs = d?.questions ?? [];
   const cur = qs[idx];
   const remaining = d ? Math.max(0, Math.floor((new Date(d.deadlineAt).getTime() - (now + offset.current)) / 1000)) : 0;
 
@@ -207,7 +205,7 @@ function Exam({ session, onDone }: { session: SessionView; onDone: () => void })
     return { answered, unanswered: qs.length - answered, marked: qs.filter((x) => marked[x.qid]).length };
   }, [qs, sel, marked]);
 
-  if (data.isLoading || !cur) return <div className="p-6"><Loader title="Loading your assessment" /></div>;
+  if (isLoading || !cur) return <div className="p-6"><Loader title="Loading your assessment" /></div>;
   const low = remaining <= 300;
 
   return (
@@ -216,11 +214,11 @@ function Exam({ session, onDone }: { session: SessionView; onDone: () => void })
         <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-2.5">
           <div className="min-w-0">
             <p className="text-xs text-claim">Round 1 · Aptitude assessment</p>
-            <p className="truncate text-sm font-medium">Question {idx + 1} of {qs.length}</p>
+            <p className="truncate text-sm font-medium">Question {idx + 1} of {expectedTotal}</p>
           </div>
           <div className="hidden flex-1 md:block" aria-hidden>
-            <Bar value={(stats.answered / qs.length) * 100} tone="seal" />
-            <p className="mt-1 text-[11px] text-claim">{stats.answered} answered · {stats.unanswered} left · {stats.marked} marked</p>
+            <Bar value={(stats.answered / Math.max(1, expectedTotal)) * 100} tone="seal" />
+            <p className="mt-1 text-[11px] text-claim">{stats.answered} answered · {expectedTotal - stats.answered} left · {stats.marked} marked</p>
           </div>
           <div className={cn("ml-auto rounded-lg border px-3 py-1.5 font-mono text-lg tabular-nums", low ? "border-alarm/40 bg-alarm-soft text-alarm" : "border-line bg-paper")} role="timer" aria-label={`Time remaining ${fmtClock(remaining)}`}>
             {fmtClock(remaining)}
@@ -229,6 +227,7 @@ function Exam({ session, onDone }: { session: SessionView; onDone: () => void })
         </div>
       </header>
 
+      {generation?.status === "partial" && <div className="bg-lapse-soft px-4 py-1.5 text-center text-xs text-lapse" role="status">Only {generation.loaded} of {generation.target} questions could be prepared. Your score counts the questions you were given.</div>}
       {saveErr && <div className="bg-lapse-soft px-4 py-1.5 text-center text-xs text-lapse" role="alert">Your last change could not be saved. Check your connection; it will be saved on your next click.</div>}
 
       <div className="mx-auto grid w-full max-w-6xl flex-1 gap-4 p-4 md:grid-cols-[1fr_17rem]">
@@ -258,7 +257,11 @@ function Exam({ session, onDone }: { session: SessionView; onDone: () => void })
           </Card>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Button variant="outline" onClick={() => go(idx - 1)} disabled={idx === 0}>Previous</Button>
-            <Button variant="outline" onClick={() => go(idx + 1)} disabled={idx === qs.length - 1}>Next</Button>
+            {preparing && idx === qs.length - 1 ? (
+              <Button variant="outline" disabled aria-live="polite">Preparing next questions...</Button>
+            ) : (
+              <Button variant="outline" onClick={() => go(idx + 1)} disabled={idx === qs.length - 1}>Next</Button>
+            )}
             <Button variant="ghost" onClick={toggleMark} aria-pressed={Boolean(marked[cur.qid])}>{marked[cur.qid] ? "Unmark review" : "Mark for review"}</Button>
             <Button variant="ghost" onClick={clear} disabled={sel[cur.qid] === null || sel[cur.qid] === undefined}>Clear response</Button>
             <span className="ml-auto hidden text-xs text-claim lg:block"><Kbd>1-4</Kbd> choose · <Kbd>←</Kbd><Kbd>→</Kbd> move · <Kbd>M</Kbd> mark</span>
@@ -277,6 +280,9 @@ function Exam({ session, onDone }: { session: SessionView; onDone: () => void })
                 </button>
               );
             })}
+            {preparing && Array.from({ length: Math.max(0, expectedTotal - qs.length) }, (_, i) => (
+              <span key={`pending-${i}`} aria-label={`Question ${qs.length + i + 1}, still being prepared`} className="h-9 animate-pulse rounded-md border border-dashed border-line bg-paper" />
+            ))}
           </div>
           <dl className="mt-4 space-y-1 text-xs text-claim">
             <div className="flex items-center gap-2"><span className="h-3 w-3 rounded border border-seal/50 bg-seal-soft" />Answered ({stats.answered})</div>
@@ -288,7 +294,8 @@ function Exam({ session, onDone }: { session: SessionView; onDone: () => void })
 
       <Dialog open={confirm} onOpenChange={setConfirm}>
         <DialogContent title="Submit the assessment?">
-          <p className="text-sm text-ink/80">You have answered {stats.answered} of {qs.length} questions{stats.marked ? `, and ${stats.marked} are marked for review` : ""}. You cannot change answers after submitting.</p>
+          <p className="text-sm text-ink/80">You have answered {stats.answered} of {expectedTotal} questions{stats.marked ? `, and ${stats.marked} are marked for review` : ""}. You cannot change answers after submitting.</p>
+          {preparing && qs.length < expectedTotal && <p className="mt-2 text-sm text-lapse">Only {qs.length} of {expectedTotal} questions are ready. Submitting now scores the {qs.length} you were given.</p>}
           {stats.unanswered > 0 && <p className="mt-2 text-sm text-lapse">{stats.unanswered} {stats.unanswered === 1 ? "question is" : "questions are"} unanswered.</p>}
           <div className="mt-4 flex justify-end gap-2">
             <DialogClose render={<Button variant="outline" />}>Keep working</DialogClose>

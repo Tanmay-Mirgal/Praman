@@ -68,3 +68,14 @@ export interface Dashboard {
   recent: Array<{ id: string; config: MockConfig; completedAt: string; overall: number | null; readiness: number | null; rounds: { aptitude: number | null; coding: number | null; interview: number | null } | null; qualification: string | null }>;
   trend: Array<{ id: string; at: string; overall: number | null; aptitude: number | null; coding: number | null; interview: number | null }>;
 }
+
+export interface AptitudeQuestion { qid: string; order: number; statement: string; options: string[]; topic: string; category: string; difficulty: string; marks: number; expectedSeconds: number }
+export interface DeckGeneration { status: "generating" | "ready" | "partial"; batchesDone: number; batchesTotal: number; target: number; loaded: number; failedBatches: number[] }
+export interface AptitudeDeck {
+  questions: AptitudeQuestion[];
+  responses: Record<string, { selected: number | null; marked: boolean; timeSpentSec: number }>;
+  generation: DeckGeneration;
+  deadlineAt: string;
+  durationSec: number;
+  serverNow: string;
+}
