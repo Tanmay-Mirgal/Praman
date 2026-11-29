@@ -36,6 +36,8 @@ const schema = new Schema(
     // The resources agent runs after the roadmap is saved: "pending" while it works, "ready" or "partial" (fixed links only) after.
     resourcesStatus: { type: String, enum: ["pending", "ready", "partial"], default: "partial" },
     milestones: [milestone],
+    // Practice items from AI mock interviews. Added alongside the milestones; never changes their progress.
+    mockPractice: [{ _id: false, sessionId: Schema.Types.ObjectId, at: Date, overall: Number, weakTopics: [String], nextDifficulty: String, items: [{ _id: false, kind: String, text: String }] }],
     generatedAt: Date,
   },
   { timestamps: true },

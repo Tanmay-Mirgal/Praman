@@ -4,10 +4,9 @@ import { pathToFileURL } from "node:url";
 import { SKILL_CATALOG, TARGET_ROLES, buildLedger, buildTemplateRoadmap, canonicalLabel, categoryOf, profileFingerprint, type UserRole } from "@praman/shared";
 import { connectDb } from "../db/connect";
 import { runWithTenant } from "../db/context";
-import { Application, Drive, MockQuestion, Profile, Roadmap, Skill, TargetRole, Tenant, User } from "../db/models";
+import { Application, Drive, Profile, Roadmap, Skill, TargetRole, Tenant, User } from "../db/models";
 import { append } from "../modules/audit/audit";
 import { buildRoadmapContext } from "../modules/roadmap/router";
-import { APTITUDE, MACHINE } from "./mockBank";
 
 /**
  * Idempotent: running it again only adds what is missing. It never drops data unless `--reset` is passed explicitly,
@@ -83,13 +82,6 @@ export async function seedDatabase(opts: SeedOptions = {}) {
       // A brand-new student account for walking through onboarding.
       const fresh = await mk(`student.${t.suffix}@demo.test`, `New Student ${t.suffix.toUpperCase()}`, { role: "student", collegeEmail: `student.${t.suffix}@demo.test` });
       credentials.push({ tenant: t.name, role: "student", email: fresh.email!, password: PASSWORD });
-
-      if ((await MockQuestion.countDocuments()) === 0) {
-        await MockQuestion.insertMany([
-          ...APTITUDE.map(([topic, text, options, answerIndex]) => ({ kind: "aptitude", topic, text, options, answerIndex, status: "approved" })),
-          ...MACHINE.map((m) => ({ kind: "machine", topic: m.topic, text: m.text, fnName: m.fnName, starter: m.starter, tests: m.tests, points: 10, status: "approved" })),
-        ]);
-      }
 
       if ((await Drive.countDocuments()) === 0) {
         const L = t.suffix.toUpperCase();

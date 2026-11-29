@@ -14,7 +14,7 @@ packages/shared/src
   slots.ts        freeSlots()/overlaps(): interview slot maths
   resume.ts       extractFromResume(): deterministic suggestions from PDF text
   roadmap.ts      evidence ledger, fingerprint, buildTemplateRoadmap() (offline template)
-  mock.ts         practice assessment scoring
+  aimock.ts       mock interview state machine, validators, scoring
 apps/api/src
   db/models       User, Profile, ResumeFile, Roadmap, Drive, Application, InterviewSlot, Decision,
                   MockQuestion/Attempt, AuditLog, Skill, TargetRole, LlmCache, Tenant
@@ -24,7 +24,7 @@ apps/api/src
   modules/roadmap generate/save/update, milestone completion, drive-demand counts
   modules/drives  student eligibility + apply; officer drives, shortlist, interview slots
   modules/officer dashboard, students, academic confirmation, skill confirmation
-  modules/mock    practice rounds; modules/privacy export/erase; modules/consent
+  modules/aimock  AI Mock Interview (sessions, aptitude, coding sandbox, real-time interview, reports); modules/privacy export/erase; modules/consent
   ai/             nvidia.ts gateway (cache, live, labelled offline fallback), prompts, fixtures
 apps/web/src/app
   login, onboarding (7 steps), student/{page,practice,drives,privacy}, officer/{page,drives,students}

@@ -3,7 +3,7 @@
 import { buildTemplateRoadmap, extractFromResume, normSkill, type RoadmapContext } from "@praman/shared";
 import { APTITUDE } from "../../seed/mockBank";
 
-export type AiTask = "jd" | "mock_questions" | "mock_grade" | "roadmap" | "resume" | "resources" | "skilltest";
+export type AiTask = "jd" | "roadmap" | "resume" | "resources" | "skilltest";
 
 export interface FixtureContext {
   /** skilltest: the skill being tested. */
@@ -37,27 +37,6 @@ export function fixtureResponse(task: AiTask, ctx: FixtureContext): unknown {
         skills: r.skills.map((x) => x.name),
         projects: r.projects.map((p) => ({ title: p.title, description: p.description, technologies: p.skills, url: p.url ?? "" })),
         achievements: r.achievements.map((a) => ({ kind: a.kind, title: a.title, description: a.description })),
-      };
-    }
-    case "mock_questions": {
-      const skills = (ctx.skillLabels?.length ? ctx.skillLabels : ["your main language"]).slice(0, 5);
-      const role = ctx.roleTitle ?? "this role";
-      const base = [
-        (s: string) => `For a ${role}, explain a project where you used ${s}. What was your own contribution?`,
-        (s: string) => `What are the most common mistakes people make with ${s}, and how do you avoid them?`,
-        (s: string) => `How would you test and debug a failing feature built with ${s}?`,
-        (s: string) => `Describe a trade-off you made while using ${s}. What did you give up, and why?`,
-        (s: string) => `How would you explain ${s} to a new teammate in two minutes?`,
-      ];
-      return { questions: base.map((f, i) => ({ text: f(skills[i % skills.length]), topic: skills[i % skills.length] })) };
-    }
-    case "mock_grade": {
-      const len = (ctx.answer ?? "").trim().length;
-      const score = len >= 300 ? 5 : len >= 180 ? 4 : len >= 100 ? 3 : len >= 40 ? 2 : len > 0 ? 1 : 0;
-      return {
-        score,
-        weakTopics: score >= 4 ? [] : [ctx.question ? ctx.question.slice(0, 40) : "depth of answer"],
-        feedback: score >= 4 ? "Clear and specific answer." : "Add a concrete example and explain your reasoning step by step.",
       };
     }
     case "jd": {

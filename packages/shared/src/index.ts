@@ -8,4 +8,4 @@ export * from "./slots";
 export * from "./resume";
 export * from "./resources";
 export * from "./roadmap";
-export * from "./mock";
+export * from "./aimock";

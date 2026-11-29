@@ -35,7 +35,7 @@ Copy-Item .env.example .env   # then fill it in
 | --- | --- |
 | `MONGODB_URI` | Atlas connection string, or `mongodb://127.0.0.1:27017/praman` |
 | `JWT_SECRET` | any long random string (also derives the key that encrypts the GitHub token claim) |
-| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` / `GITHUB_CALLBACK_URL` | GitHub OAuth app, no scopes (public data only). Optional: without them students use manual projects |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` / `BETTER_AUTH_URL` | GitHub OAuth app run through Better Auth (scopes `read:user user:email`). Callback URL to register on GitHub: `<BETTER_AUTH_URL>/api/auth/callback/github` (production: the Vercel origin). Optional: without them students use manual projects |
 | `NVIDIA_API_KEY` / `NVIDIA_MODEL` | optional. Without a key the roadmap and JD suggestions use labelled offline templates |
 | `WEB_ORIGIN` / `API_PORT` | `http://localhost:3000` / `4000` |
 | `AI_CACHE_ONLY` | `true` = never call NVIDIA, use cache and offline templates |
