@@ -86,7 +86,45 @@ export function extractJson(raw: string): unknown {
   const t = raw.trim().replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   const start = t.indexOf("{");
   const end = t.lastIndexOf("}");
-  return JSON.parse(start >= 0 && end > start ? t.slice(start, end + 1) : t);
+  const body = start >= 0 && end > start ? t.slice(start, end + 1) : t;
+  try {
+    return JSON.parse(body);
+  } catch (first) {
+    // Models sometimes put a raw line break inside a string. That is invalid JSON but unambiguous, so escape it and try once more.
+    try {
+      return JSON.parse(escapeControlCharsInStrings(body));
+    } catch {
+      throw first;
+    }
+  }
+}
+
+const BACKSLASH = String.fromCharCode(92);
+export function escapeControlCharsInStrings(json: string): string {
+  let out = "";
+  let inStr = false;
+  let esc = false;
+  for (const ch of json) {
+    const code = ch.charCodeAt(0);
+    if (!inStr) {
+      if (ch === '"') inStr = true;
+      out += ch;
+    } else if (esc) {
+      esc = false;
+      out += ch;
+    } else if (ch === BACKSLASH) {
+      esc = true;
+      out += ch;
+    } else if (ch === '"') {
+      inStr = false;
+      out += ch;
+    } else if (code < 32) {
+      out += code === 10 ? BACKSLASH + "n" : code === 13 ? BACKSLASH + "r" : code === 9 ? BACKSLASH + "t" : BACKSLASH + "u" + code.toString(16).padStart(4, "0");
+    } else {
+      out += ch;
+    }
+  }
+  return out;
 }
 
 export interface LlmJsonResult<T> {
