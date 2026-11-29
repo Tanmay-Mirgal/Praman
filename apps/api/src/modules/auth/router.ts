@@ -6,11 +6,12 @@ import { loginSchema, registerSchema } from "@praman/shared";
 import { Tenant, User } from "../../db/models";
 import { runWithTenant } from "../../db/context";
 import { unscoped } from "../../db/tenantPlugin";
-import { requireAuth } from "../../middleware/auth";
+import { config } from "../../config";
+import { readSession, requireAuth } from "../../middleware/auth";
 import { AppError, parseObjectId, unauthorized } from "../../util/errors";
 import { append } from "../audit/audit";
 import { githubToken } from "../github/token";
-import { getAuth } from "./betterAuth";
+import { authBaseUrl, getAuth, githubLoginConfigured } from "./betterAuth";
 import { forwardCookies } from "./cookies";
 import { setCredential } from "./identity";
 
@@ -76,6 +77,41 @@ authRouter.get("/me", requireAuth, async (req, res) => {
     },
     tenant: tenant ? { id: tenant._id, name: tenant.name } : null,
   });
+});
+
+// ---- GitHub sign-in / connect: Better Auth runs the handshake; these two routes start it and translate its failures ----
+const LOGIN_URL = (reason: string) => `${config.webOrigin}/login?github=${reason}`;
+const CONNECT_URL = (reason: string) => `${config.webOrigin}/onboarding?step=4&github=${reason}`;
+
+authRouter.get("/github", async (req, res) => {
+  if (!githubLoginConfigured()) throw new AppError(503, "github_not_configured", "GitHub OAuth is not configured on this server");
+  // Connecting needs ?connect=1 AND a valid student session, so a stale cookie can never turn "sign in" into "connect".
+  const claims = req.query.connect === "1" ? await readSession(req) : null;
+  const headers = fromNodeHeaders(req.headers);
+  const failed = (mode: string) => `${authBaseUrl()}/api/auth/github/failed?mode=${mode}`;
+  const out =
+    claims?.role === "student"
+      ? await getAuth().api.linkSocialAccount({ body: { provider: "github", callbackURL: CONNECT_URL("connected"), errorCallbackURL: failed("connect"), disableRedirect: true }, headers, returnHeaders: true })
+      : await getAuth().api.signInSocial({ body: { provider: "github", callbackURL: `${config.webOrigin}/`, errorCallbackURL: failed("login"), disableRedirect: true }, headers, returnHeaders: true });
+  if (!out.response.url) throw new AppError(502, "github_unavailable", "GitHub sign-in could not be started");
+  forwardCookies(out, res);
+  res.redirect(out.response.url);
+});
+
+// Better Auth's error codes (the `error` query value) -> the reasons the web pages already understand.
+const FAILURE_REASON: Record<string, string> = {
+  account_already_linked_to_different_user: "taken",
+  signup_disabled: "no_account",
+  account_not_linked: "no_account",
+  account_erased: "no_account",
+  role_retired: "retired",
+};
+authRouter.get("/github/failed", (req, res) => {
+  const connecting = req.query.mode === "connect";
+  const code = String(req.query.error ?? "");
+  // At sign-in, a refused link (an officer, or a role that may not use GitHub) reads as "no account"; while connecting it is a plain failure.
+  const reason = FAILURE_REASON[code] ?? (!connecting && code === "unable_to_link_account" ? "no_account" : "error");
+  res.redirect(connecting ? CONNECT_URL(reason) : LOGIN_URL(reason));
 });
 
 authRouter.post("/logout", async (req, res) => {

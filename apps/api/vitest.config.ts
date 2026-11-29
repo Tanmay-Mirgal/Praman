@@ -15,6 +15,8 @@ export default defineConfig({
     poolOptions: { forks: { maxForks: 1, minForks: 1 } }, // many parallel mongod instances race on startup
     env: {
       JWT_SECRET: "test-secret",
+      GITHUB_CLIENT_ID: "test-client-id", // GitHub itself is faked in tests (tests/fakeGithub.ts)
+      GITHUB_CLIENT_SECRET: "test-client-secret",
       AI_CACHE_ONLY: "true",
       // Tests never reach a real provider; they inject fakes. AIMOCK_LIVE=1 (live.test.ts only) uses the real ones.
       ...(process.env.AIMOCK_LIVE ? {} : { NVIDIA_API_KEY: "", RIVA_TTS_FUNCTION_ID: "off", RIVA_ASR_FUNCTION_ID: "off" }),

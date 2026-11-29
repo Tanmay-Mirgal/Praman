@@ -42,7 +42,11 @@ function create() {
     session: { modelName: `${BA_PREFIX}session`, expiresIn: 8 * 3600, disableSessionRefresh: true },
     // Never set accountLinking.trustedProviders: the no-reply fallback address below is unverified, and trusted linking
     // would let a student who registered someone's no-reply address capture that person's GitHub sign-in.
-    account: { modelName: `${BA_PREFIX}account`, encryptOAuthTokens: true },
+    // Praman never verifies a student's own email, so Better Auth's "local email must be verified" gate would block every link;
+    // the proof is GitHub's verified address. allowDifferentEmails lets a signed-in student connect a GitHub account with another address.
+    account: { modelName: `${BA_PREFIX}account`, encryptOAuthTokens: true, accountLinking: { enabled: true, requireLocalEmailVerified: false, allowDifferentEmails: true } },
+    // Failures before a callbackURL is known (bad or missing state) land here; the route maps Better Auth's error code to a web reason.
+    onAPIError: { errorURL: `${authBaseUrl()}/api/auth/github/failed?mode=login` },
     verification: { modelName: `${BA_PREFIX}verification` },
     // Sign-up goes through Praman's own /register (it needs a college). Passwords stay bcrypt so existing hashes keep working.
     emailAndPassword: {
@@ -55,9 +59,19 @@ function create() {
         create: {
           before: async (session) => {
             const user = await unscoped(User.findById(session.userId).lean());
-            if (!user || user.erasedAt) throw new APIError("FORBIDDEN", { message: "account_erased" });
-            if (!ACTIVE_ROLES.includes(user.role)) throw new APIError("FORBIDDEN", { message: "role_retired" });
+            if (!user || user.erasedAt) throw new APIError("FORBIDDEN", { message: "account_erased", code: "account_erased" });
+            if (!ACTIVE_ROLES.includes(user.role)) throw new APIError("FORBIDDEN", { message: "role_retired", code: "role_retired" });
             return { data: session };
+          },
+        },
+      },
+      account: {
+        create: {
+          // GitHub is for students only (officers sign in with a password). Returning false makes Better Auth refuse the link.
+          before: async (account) => {
+            if (account.providerId !== "github") return;
+            const user = await unscoped(User.findById(account.userId).lean());
+            if (user?.role !== "student") return false;
           },
         },
       },
