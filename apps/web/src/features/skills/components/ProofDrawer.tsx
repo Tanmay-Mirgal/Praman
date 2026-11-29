@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, SheetContent } from "@/components/ui/dialog";
 import { TIER_HELP, type TieredSkill } from "../schemas/types";
+import { RequestSignoffButton } from "@/features/signoff/components/RequestSignoffButton";
 import { TierBadge } from "./TierBadge";
 
 const SOURCE: Record<string, string> = {
@@ -62,6 +63,7 @@ export function ProofDrawer({ skill, onClose, onVerify }: { skill: TieredSkill |
                 </ul>
               </>
             )}
+            {(skill.tier !== "verified" || skill.proof?.state === "expiring" || skill.proof?.state === "expired") && <div className="mt-4"><RequestSignoffButton skill={skill.name} /></div>}
             {(skill.tier !== "verified" || skill.proof?.state === "expiring") && (
               <div className="mt-6 space-y-2 rounded-lg bg-secondary p-3 text-sm">
                 <p className="font-medium">{skill.proof?.state === "expired" || skill.proof?.state === "expiring" ? `Refresh ${skill.name}` : `Verify ${skill.name}`}</p>

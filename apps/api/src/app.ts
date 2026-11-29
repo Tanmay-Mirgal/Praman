@@ -19,6 +19,7 @@ import { skillTestRouter } from "./modules/skilltests/router";
 import { assessmentRouter } from "./modules/assessments/router";
 import { jdRouter } from "./modules/jd/router";
 import { emailRouter } from "./modules/email/router";
+import { signoffRouter } from "./modules/signoff/router";
 
 export function createApp() {
   const app = express();
@@ -43,6 +44,7 @@ export function createApp() {
   app.use("/api", skillTestRouter); // /me/skill-tests/*, /me/badges
   app.use("/api", assessmentRouter); // /me/assessments/*: bundle assessments and drive qualifiers
   app.use("/api", privacyRouter); // /me/purposes, /me/export, /me/erase
+  app.use("/api", signoffRouter); // /me/signoffs, /officer/signoffs (per-route role guards; mounted before the officer router)
   app.use("/api/officer", officerRouter);
 
   app.use(notFoundHandler);

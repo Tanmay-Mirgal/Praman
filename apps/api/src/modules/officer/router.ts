@@ -4,8 +4,9 @@ import { Types } from "mongoose";
 import { Application, Drive, InterviewSlot, Profile, ResumeFile, Roadmap, User } from "../../db/models";
 import { requireAuth } from "../../middleware/auth";
 import { requireRole } from "../../middleware/rbac";
-import { AppError, notFound, parseObjectId } from "../../util/errors";
+import { notFound, parseObjectId } from "../../util/errors";
 import { append } from "../audit/audit";
+import { confirmSkill } from "./confirm";
 import { buildProfileView } from "../profile/router";
 import { publishedDemand } from "../roadmap/router";
 import { sameSkill } from "@praman/shared";
@@ -181,12 +182,7 @@ officerRouter.patch("/students/:id/academics", async (req, res) => {
 officerRouter.post("/students/:id/skills/confirm", async (req, res) => {
   const { skill, note } = z.object({ skill: z.string().min(1), note: z.string().max(300).optional() }).parse(req.body);
   const u = await studentOr404(req.params.id);
-  const profile = await Profile.findOne({ userId: u._id });
-  if (!profile || !profile.skills.some((s) => sameSkill(s.name, skill))) throw new AppError(404, "not_found", "The student does not list that skill");
-  if (profile.confirmations.some((c) => sameSkill(c.skill ?? "", skill))) return res.json({ ok: true });
-  profile.confirmations.push({ skill, by: new Types.ObjectId(req.user!.id), byName: req.user!.name, note, at: new Date() });
-  await profile.save();
-  await append(req.user!.id, "skill.confirmed", { studentId: String(u._id), skill });
+  await confirmSkill(u._id, skill, { id: req.user!.id, name: req.user!.name }, note);
   res.json({ ok: true });
 });
 

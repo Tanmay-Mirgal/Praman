@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Award, Briefcase, LayoutDashboard, LogOut, Map, Menu, Mic, ShieldCheck, User, Users, type LucideIcon } from "lucide-react";
+import { Award, BadgeCheck, Briefcase, LayoutDashboard, LogOut, Map, Menu, Mic, ShieldCheck, User, Users, type LucideIcon } from "lucide-react";
 import { api, type Me } from "@/lib/api";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,7 @@ const NAV: Record<Role, Array<{ href: string; label: string; icon: LucideIcon }>
     { href: "/officer", label: "Overview", icon: LayoutDashboard },
     { href: "/officer/drives", label: "Drives", icon: Briefcase },
     { href: "/officer/students", label: "Students", icon: Users },
+    { href: "/officer/signoffs", label: "Sign-offs", icon: BadgeCheck },
   ],
 };
 

@@ -17,3 +17,4 @@ export { InterviewSlot } from "./InterviewSlot";
 export { Assessment } from "./Assessment";
 export { EmailBatch } from "./EmailBatch";
 export { EmailJob } from "./EmailJob";
+export { SignoffRequest } from "./SignoffRequest";
