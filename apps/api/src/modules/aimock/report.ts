@@ -3,7 +3,9 @@ import {
   computeOverall,
   curatedResources,
   DEFAULT_SCORING,
+  interviewRubric,
   INTERVIEW_CATEGORY_LABEL,
+  nextPractice,
   searchResource,
   topicsBy,
   type AptitudeScore,
@@ -94,6 +96,13 @@ export async function buildReport(session: SessionDoc) {
     scoring: { overallWeights: overall.weights, configuredWeights: scoring.overall, cutoffs: scoring.cutoffs, coding: scoring.coding, interview: scoring.interview },
     qualification: overall.qualification,
     competencies,
+    // Presentation of measured numbers only: a group without evidence stays empty.
+    rubric: interviewRubric(interviewScore?.groups, overall.readiness, { technical: interviewEval?.insufficient ? undefined : interviewEval?.technicalFeedback, communication: interviewEval?.insufficient ? undefined : interviewEval?.communicationFeedback }),
+    nextPractice: nextPractice({
+      missedConcepts: interviewEval?.missedConcepts ?? [],
+      aptitudeWeakTopics: apt ? topicsBy(apt.byTopic, "weak") : [],
+      codingWeakTags: (coding?.items ?? []).filter((i) => i.submitted && i.passed < i.total).flatMap((i) => (i.skillTags?.length ? i.skillTags : [i.topic || i.title])),
+    }),
     aptitude: apt ? { ...apt, strongTopics: topicsBy(apt.byTopic, "strong"), weakTopics: topicsBy(apt.byTopic, "weak"), analysis: aptAnalysis?.status === "ready" ? aptAnalysis.data : null, analysisStatus: aptAnalysis?.status ?? "none" } : null,
     coding: coding ? { ...coding, skipped: Boolean(session.rounds?.coding?.skippedAt) } : { skipped: Boolean(session.rounds?.coding?.skippedAt), items: [] as NonNullable<typeof coding>["items"] },
     interview: {

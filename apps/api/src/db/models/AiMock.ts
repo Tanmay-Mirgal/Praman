@@ -80,7 +80,8 @@ const session = new Schema(
         // The conversation state machine (packages/shared interviewMachine.ts). Absent on sessions saved before it existed.
         machine: { type: Schema.Types.Mixed },
         disconnectedAt: Date,
-        consent: { _id: false, microphone: Boolean, camera: Boolean, storeTranscript: Boolean, at: Date },
+        consent: { _id: false, microphone: Boolean, camera: Boolean, storeTranscript: Boolean, recordAudio: Boolean, version: String, at: Date },
+        recording: { type: Schema.Types.Mixed }, // { fileId, bytes, mime, savedAt } of the GridFS audio, when the student opted in
         provider: { type: Schema.Types.Mixed },
         latency: { type: Schema.Types.Mixed },
         endReason: String,

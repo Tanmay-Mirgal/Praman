@@ -33,6 +33,7 @@ import { llmConfigured } from "./llm";
 import { settleSession, startAptitudeAnalysis, startAptitudeGeneration, startCodingGeneration } from "./lifecycle";
 import { newExpiry, ownSession, runJob, transition, type SessionDoc } from "./session";
 import { speechStatus } from "./speech";
+import { baseMime, deleteRecording, MAX_RECORDING_BYTES, openRecording, recordingInfo, RECORDING_MIMES, saveRecording } from "./recording";
 import { signTicket, WS_PATH } from "./ws";
 
 export const aiMockRouter = Router();
@@ -262,6 +263,7 @@ aiMockRouter.delete("/sessions/:id", async (req, res) => {
   for (const m of [AiMockQuestion, AiMockResponse, AiMockChallenge, AiMockSubmission, AiMockMessage, AiMockEvaluation, AiMockReport] as const) {
     await (m as unknown as { deleteMany: (f: object) => Promise<unknown> }).deleteMany({ sessionId: sid });
   }
+  await deleteRecording(sid);
   await AiMockSession.deleteOne({ _id: sid });
   await append(req.user!.id, "aimock.deleted", { sessionId: String(sid) });
   res.json({ ok: true });
@@ -423,7 +425,7 @@ aiMockRouter.get("/sessions/:id/coding/result", async (req, res) => {
 
 // ---------------------------------------------------------------- Round 3: interview
 
-const CONSENT_VERSION = "2026-11";
+const CONSENT_VERSION = "2026-12";
 
 aiMockRouter.post("/sessions/:id/interview/lobby", async (req, res) => {
   const s = await load(req, req.params.id);
@@ -451,10 +453,10 @@ aiMockRouter.get("/sessions/:id/interview/prep", async (req, res) => {
 
 const ticketBody = z.object({
   // microphone is false for a chat-only interview (no microphone data is ever accepted then); the transcript consent is always required.
-  consent: z.object({ microphone: z.boolean(), storeTranscript: z.literal(true), camera: z.boolean().default(false) }),
+  consent: z.object({ microphone: z.boolean(), storeTranscript: z.literal(true), camera: z.boolean().default(false), recordAudio: z.boolean().default(false) }),
 });
 
-/** Consent is recorded here, before any microphone data is accepted. No raw audio or video is ever stored. */
+/** Consent is recorded here, before any microphone data is accepted. Audio is stored only if the student opts in; video never is. */
 aiMockRouter.post("/sessions/:id/interview/ticket", limit("ticket", 20, 10 * 60_000), async (req, res) => {
   const { consent } = ticketBody.parse(req.body);
   const s = await load(req, req.params.id);
@@ -485,6 +487,43 @@ aiMockRouter.post("/sessions/:id/interview/end", async (req, res) => {
   requireState(s, "INTERVIEW_IN_PROGRESS");
   await endInterviewRest(String(s._id), req.user!.id, req.user!.tenantId);
   res.json({ session: sessionView((await AiMockSession.findById(s._id))!) });
+});
+
+// ---------------------------------------------------------------- opt-in audio recording
+
+/** Waits for the rest of a request body to arrive and throws it away, so the client can still read an error response. */
+const drain = (req: import("express").Request): Promise<void> => new Promise((resolve) => (req.resume(), req.once("end", resolve), req.once("error", resolve)));
+
+aiMockRouter.put("/sessions/:id/interview/recording", limit("rec", 10, 10 * 60_000), async (req, res) => {
+  const s = await load(req, req.params.id);
+  requireState(s, "INTERVIEW_IN_PROGRESS", "INTERVIEW_COMPLETED", "EVALUATING", "COMPLETED");
+  if (!s.rounds?.interview?.consent?.recordAudio) throw new AppError(409, "recording_not_consented", "Audio recording was not enabled for this interview.");
+  const mime = baseMime(req.headers["content-type"]);
+  if (!RECORDING_MIMES.includes(mime)) {
+    await drain(req);
+    throw new AppError(415, "unsupported_media", "Only webm, ogg or mp4 audio can be uploaded.");
+  }
+  if (Number(req.headers["content-length"] ?? 0) > MAX_RECORDING_BYTES) {
+    await drain(req);
+    throw new AppError(413, "recording_too_large", "The recording is larger than 25 MB.");
+  }
+  res.json(await saveRecording(s, req, mime));
+});
+
+aiMockRouter.get("/sessions/:id/interview/recording", async (req, res) => {
+  const s = await load(req, req.params.id);
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ""));
+  const range = m && (m[1] || m[2]) ? { start: m[1] ? Number(m[1]) : 0, end: m[2] ? Number(m[2]) : undefined } : undefined;
+  const rec = await openRecording(s, range);
+  if (!rec) throw notFound("Recording");
+  res.status(range ? 206 : 200);
+  res.setHeader("Content-Type", rec.mime);
+  res.setHeader("Accept-Ranges", "bytes");
+  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("Content-Length", String(rec.end - rec.start + 1));
+  if (range) res.setHeader("Content-Range", `bytes ${rec.start}-${rec.end}/${rec.bytes}`);
+  rec.stream.on("error", () => res.destroy());
+  rec.stream.pipe(res);
 });
 
 /** Student-initiated deletion of the stored conversation. Scores stay; quotes and answer summaries derived from it go. */
@@ -520,7 +559,7 @@ aiMockRouter.get("/sessions/:id/report", async (req, res) => {
   if (s.state !== "COMPLETED") return res.status(409).json({ error: { code: "not_ready", message: s.state === "EVALUATING" || s.state === "INTERVIEW_COMPLETED" ? "Your report is still being prepared." : `The report is not available while the interview is ${s.state}.`, details: { state: s.state } } });
   const r = await AiMockReport.findOne({ sessionId: s._id }).lean();
   if (!r) throw notFound("Report");
-  res.json({ session: sessionView(s), report: r.data });
+  res.json({ session: sessionView(s), report: { ...(r.data as object), recording: recordingInfo(s) } });
 });
 
 export { LIMITS };

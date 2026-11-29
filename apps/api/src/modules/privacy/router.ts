@@ -1,3 +1,4 @@
+import { deleteRecordingsForUser } from "../aimock/recording";
 import { Router } from "express";
 import { z } from "zod";
 import { Types } from "mongoose";
@@ -95,6 +96,7 @@ async function exportAiMock(uid: Types.ObjectId) {
 }
 
 async function eraseAiMock(uid: Types.ObjectId): Promise<number> {
+  await deleteRecordingsForUser(String(uid)); // audio in GridFS is not a Mongoose model, so it is removed explicitly
   const models = [AiMockQuestion, AiMockResponse, AiMockChallenge, AiMockSubmission, AiMockMessage, AiMockEvaluation, AiMockReport] as const;
   for (const m of models) await (m as unknown as { deleteMany: (f: object) => Promise<unknown> }).deleteMany({ userId: uid });
   return (await AiMockSession.deleteMany({ userId: uid })).deletedCount;

@@ -507,6 +507,9 @@ export const interviewEvaluationSchema = z.object({
       score: z.number().min(0).max(10).nullable(),
       verdict: z.enum(["strong", "adequate", "weak", "unanswered"]),
       feedback: softStr(600),
+      /** What the student did well and what was missing, one sentence each. Absent on evaluations saved before these existed. */
+      good: softStr(400).default(""),
+      missing: softStr(400).default(""),
       improvedAnswer: softStr(900).default(""),
     }),
   ).transform((a) => a.slice(0, 30)),

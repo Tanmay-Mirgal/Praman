@@ -11,6 +11,7 @@ import { append } from "../audit/audit";
 import { contextBlock, type InterviewContext } from "./context";
 import { settleCoding } from "./coding";
 import { llmJson, sanitiseUntrusted, UNTRUSTED_RULE } from "./llm";
+import { INTERVIEW_EVAL_JSON_SCHEMA } from "./schemas";
 import { addImprovementPlan, buildReport, integrateRoadmap, saveReport } from "./report";
 import { chargeLlm, errMessage, jobRunning, runJob, transition, waitForJobs, type SessionDoc } from "./session";
 
@@ -85,11 +86,12 @@ export async function evaluateInterview(session: SessionDoc): Promise<void> {
       user:
         `Role: ${session.config.role}, difficulty ${session.config.difficulty}.\nStudent profile (for judging project understanding; do not reward claims the student did not make in the interview):\n${contextBlock(ctx, { resume: false })}\n\nTRANSCRIPT:\n${transcript.slice(0, 24000)}\n\n` +
         `Score each category 0-10 (10 = outstanding for a fresher at this level): technicalKnowledge, conceptualUnderstanding, projectUnderstanding, problemSolving, answerRelevance, reasoningQuality, communicationClarity, practicalEngineering, behavioural. Include all nine categories.\n` +
-        `Also: questions (one entry per interviewer question: question, answerSummary, score 0-10 or null, verdict strong|adequate|weak|unanswered, feedback, improvedAnswer = how a strong candidate would have answered, in 2-4 sentences), strongAnswers, weakAnswers, missedConcepts (technical concepts the student missed or got wrong), technicalFeedback, communicationFeedback (clarity and structure only), recommendations, and transcriptReliability good|partial|poor.\n` +
-        `Return JSON: {"categories":[{"category":string,"score":number|null,"insufficientEvidence":boolean,"summary":string,"evidence":[{"quote":string,"note":string}]}],"questions":[{"question","answerSummary","score","verdict","feedback","improvedAnswer"}],"strongAnswers":[string],"weakAnswers":[string],"missedConcepts":[string],"technicalFeedback":string,"communicationFeedback":string,"recommendations":[string],"transcriptReliability":string}`,
+        `Also: questions (one entry per interviewer question: question, answerSummary, score 0-10 or null, verdict strong|adequate|weak|unanswered, feedback, good = what the student did well (one sentence), missing = what was missing or wrong (one sentence), improvedAnswer = how a strong candidate would have answered, in 2-4 sentences), strongAnswers, weakAnswers, missedConcepts (technical concepts the student missed or got wrong), technicalFeedback, communicationFeedback (clarity and structure only), recommendations, and transcriptReliability good|partial|poor.\n` +
+        `Return JSON: {"categories":[{"category":string,"score":number|null,"insufficientEvidence":boolean,"summary":string,"evidence":[{"quote":string,"note":string}]}],"questions":[{"question","answerSummary","score","verdict","feedback","good","missing","improvedAnswer"}],"strongAnswers":[string],"weakAnswers":[string],"missedConcepts":[string],"technicalFeedback":string,"communicationFeedback":string,"recommendations":[string],"transcriptReliability":string}`,
       maxTokens: 6000,
       temperature: 0.2,
       timeoutMs: 120_000,
+      jsonSchema: INTERVIEW_EVAL_JSON_SCHEMA,
     },
     interviewEvaluationSchema,
   );

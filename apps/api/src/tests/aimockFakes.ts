@@ -88,10 +88,10 @@ function interviewEval(user: string) {
   const quote = (studentLines[0] ?? "").split(/\s+/).slice(0, 6).join(" ");
   return {
     categories: categoryNames.map((category) => ({ category, score: 7, insufficientEvidence: false, summary: "Reasonable.", evidence: [{ quote, note: "Stated in the interview." }, { quote: "this sentence was never said by the student at all", note: "fabricated" }] })),
-    questions: [{ question: "Tell me about yourself.", answerSummary: "Student introduced themselves.", score: 7, verdict: "adequate", feedback: "Add one quantified result.", improvedAnswer: "A stronger answer names the stack and one measurable outcome." }],
+    questions: [{ question: "Tell me about yourself.", answerSummary: "Student introduced themselves.", score: 7, verdict: "adequate", feedback: "Add one quantified result.", good: "Clear and friendly opening.", missing: "No concrete project or measurable outcome.", improvedAnswer: "A stronger answer names the stack and one measurable outcome." }],
     strongAnswers: ["Clear introduction"],
     weakAnswers: ["Scaling answer lacked numbers"],
-    missedConcepts: ["Operational transforms"],
+    missedConcepts: ["Operational transforms", "caching"],
     technicalFeedback: "Solid fundamentals.",
     communicationFeedback: "Clear and structured.",
     recommendations: ["Practise explaining trade-offs."],
@@ -100,7 +100,7 @@ function interviewEval(user: string) {
 }
 
 export const fakeLlm = {
-  calls: [] as Array<{ kind: string; system: string; user: string; cue?: string }>,
+  calls: [] as Array<{ kind: string; system: string; user: string; cue?: string; schema?: string }>,
   failNext: 0,
   /** Make every interviewer reply claim end:true (a model that ends the interview on its own). */
   forceEnd: false,
@@ -159,7 +159,7 @@ export const fakeLlm = {
         kind = "plan";
         out = { topicsToRevise: ["Operational transforms"], codingProblemsToPractise: ["Two pointers"], conceptsToLearn: ["CRDTs"], projectImprovements: ["Add tests to the workspace project"], communicationExercises: ["Explain a project in two minutes"], resourceTopics: ["React"], summary: "Work on concurrency." };
       }
-      fakeLlm.calls.push({ kind, system: sys, user });
+      fakeLlm.calls.push({ kind, system: sys, user, schema: req.jsonSchema?.name });
       if (kind === "coding_gen") {
         const n = ++fakeLlm.codingCalls;
         await fakeLlm.beforeCoding?.({ n, challenge: Number(/challenge (\d+)\)/.exec(user)?.[1] ?? 1), signal: req.signal });

@@ -67,6 +67,8 @@ export const INTERVIEW_EVAL_JSON_SCHEMA = {
             score: { type: ["number", "null"], minimum: 0, maximum: 10 },
             verdict: { type: "string", enum: ["strong", "adequate", "weak", "unanswered"] },
             feedback: str,
+            good: str,
+            missing: str,
             improvedAnswer: str,
           },
           required: ["question", "answerSummary", "score", "verdict", "feedback"],

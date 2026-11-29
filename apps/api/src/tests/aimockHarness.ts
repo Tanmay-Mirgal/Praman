@@ -21,12 +21,13 @@ export const CFG = { role: "Full-Stack Developer", difficulty: "intermediate", p
 
 export function useMockHarness() {
   const app = createApp();
-  const ctx = { tenantA: "", port: 0 };
+  const ctx = { tenantA: "", tenantB: "", port: 0 };
   let server: http.Server;
   beforeAll(async () => {
     await startTestDb();
     await seedDatabase({ reset: true });
     ctx.tenantA = String((await Tenant.findOne({ name: "Demo College A" }))!._id);
+    ctx.tenantB = String((await Tenant.findOne({ name: "Demo College B" }))!._id);
     server = http.createServer(app);
     attachInterviewSocket(server);
     await new Promise<void>((r) => server.listen(0, r));
@@ -63,6 +64,7 @@ export function useMockHarness() {
   };
   const waitState = (s: Student, id: string, state: string) => until(async () => ((await sessionOf(s, id)).state === state ? true : undefined), 20000);
   const student = (name: string) => newStudent(app, ctx.tenantA, name);
+  const studentB = (name: string) => newStudent(app, ctx.tenantB, name);
 
   /** Creates a session, generates the whole aptitude deck and submits it, leaving the session at APTITUDE_COMPLETED. */
   async function toAptitudeCompleted(s: Student, over: Record<string, unknown> = {}) {
@@ -87,7 +89,7 @@ export function useMockHarness() {
     return id;
   }
   const connect = (s: Student, id: string, consent: Record<string, unknown> = {}) => new Client(ctx.port, until).connect(s, id, consent);
-  return { app, tenant: () => ctx.tenantA, inTenant, until, sessionOf, waitState, student, toAptitudeCompleted, toLobby, connect };
+  return { app, tenant: () => ctx.tenantA, inTenant, until, sessionOf, waitState, student, toAptitudeCompleted, toLobby, connect, studentB };
 }
 
 /** A WebSocket interview client that records every event, for driving the room the way the browser does. */
