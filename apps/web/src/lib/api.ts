@@ -199,3 +199,14 @@ export interface StudentDrive extends DriveCard {
   application: { id: string; stage: string } | null;
   interviews: Array<{ id: string; start: string; end: string; interviewer: string }>;
 }
+
+export interface BadgesView {
+  total: number;
+  badges: Array<{ skill: string; category: string; percent: number; earnedAt: string | null; attempts: number }>;
+}
+export interface UpcomingInterview {
+  id: string;
+  start: string;
+  company: string;
+  roleTitle: string;
+}

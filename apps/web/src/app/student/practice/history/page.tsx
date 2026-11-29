@@ -4,13 +4,18 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { errorText, type SessionView } from "@/lib/aimock";
 import { fmtDate } from "@/lib/utils";
-import { Badge, Button, Card, CardContent, Empty, PageHeader, Table, Td, Th } from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { Table, Td, Th } from "@/components/ui/table";
 import { useToast } from "@/components/providers";
 import { Skeleton } from "@/components/aimock/bits";
 import { nextHref } from "@/components/aimock/Steps";
 
-const STATE_LABEL: Record<string, [string, "gray" | "blue" | "green" | "orange" | "red"]> = {
-  COMPLETED: ["Completed", "green"], ABANDONED: ["Abandoned", "gray"], EXPIRED: ["Expired", "gray"], FAILED: ["Needs retry", "red"], INTERRUPTED: ["Interrupted", "orange"],
+const STATE_LABEL: Record<string, [string, "unverified" | "progress" | "verified" | "attention" | "blocked"]> = {
+  COMPLETED: ["Completed", "verified"], ABANDONED: ["Abandoned", "unverified"], EXPIRED: ["Expired", "unverified"], FAILED: ["Needs retry", "blocked"], INTERRUPTED: ["Interrupted", "attention"],
 };
 
 export default function History() {
@@ -32,22 +37,22 @@ export default function History() {
       </PageHeader>
       <Card>
         <CardContent>
-          {q.isLoading ? <Skeleton className="h-32" /> : !q.data?.sessions.length ? <Empty>No attempts yet.</Empty> : (
+          {q.isLoading ? <Skeleton className="h-32" /> : !q.data?.sessions.length ? <EmptyState compact title="No attempts yet." /> : (
             <Table>
               <thead><tr><Th>Started</Th><Th>Role</Th><Th>Difficulty</Th><Th>Status</Th><Th><span className="sr-only">Actions</span></Th></tr></thead>
               <tbody>
                 {q.data.sessions.map((s) => {
-                  const [label, tone] = STATE_LABEL[s.state] ?? ["In progress", "blue"];
+                  const [label, tone] = STATE_LABEL[s.state] ?? ["In progress", "progress"];
                   return (
                     <tr key={s.id}>
                       <Td>{fmtDate(s.createdAt)}</Td>
                       <Td>{s.config.role}</Td>
                       <Td className="capitalize">{s.config.difficulty}</Td>
-                      <Td><Badge tone={tone}>{label}</Badge></Td>
+                      <Td><Badge variant={tone}>{label}</Badge></Td>
                       <Td className="whitespace-nowrap text-right">
                         {s.state === "COMPLETED" ? <Link className="text-evid underline underline-offset-2" href={`/student/practice/${s.id}/report`}>Open report</Link> : s.active ? <Link className="text-evid underline underline-offset-2" href={nextHref(s) === `/student/practice/${s.id}` ? nextHref(s) : `/student/practice/${s.id}`}>Open</Link> : null}
                         {!s.active || s.state === "FAILED" ? (
-                          <button className="ml-3 text-alarm underline underline-offset-2" disabled={del.isPending} onClick={() => confirm("Delete this attempt and everything stored for it? This cannot be undone.") && del.mutate(s.id)}>Delete</button>
+                          <Button variant="link" size="sm" className="ml-3 text-blocked" disabled={del.isPending} onClick={() => confirm("Delete this attempt and everything stored for it? This cannot be undone.") && del.mutate(s.id)}>Delete</Button>
                         ) : null}
                       </Td>
                     </tr>

@@ -6,7 +6,11 @@ import { useParams, useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { errorText, fmtClock, useSession, type Meta, type SessionView } from "@/lib/aimock";
-import { Button, Card, CardContent, Dialog, DialogClose, DialogContent, Loader, Select } from "@/components/ui/primitives";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { Loader } from "@/components/shared/Loader";
+import { Select } from "@/components/ui/input";
 import { useToast } from "@/components/providers";
 import { Bar, Notice, ScoreRing, Skeleton, toneFor } from "@/components/aimock/bits";
 import { cn } from "@/lib/utils";
@@ -81,7 +85,7 @@ export default function CodingPage() {
             {ex && !ex.configured && <Notice tone="amber" title="Code runner not configured">This round needs a secure code execution service (Piston or Judge0). Ask your administrator to set PISTON_URL or JUDGE0_URL; see docs/AI_MOCK_INTERVIEW.md.</Notice>}
             {ex?.configured && !ex.reachable && <Notice tone="amber" title="Code runner not reachable">The execution service is configured but is not answering right now. Try again in a minute.</Notice>}
             <div className="flex flex-wrap items-center gap-3">
-              <Button variant="seal" disabled={start.isPending || !ex?.configured || !ex.reachable} onClick={() => start.mutate()}>{start.isPending ? "Starting..." : "Start coding round"}</Button>
+              <Button disabled={start.isPending || !ex?.configured || !ex.reachable} onClick={() => start.mutate()}>{start.isPending ? "Starting..." : "Start coding round"}</Button>
               {ex && !(ex.configured && ex.reachable) && (
                 <Button variant="outline" disabled={skip.isPending} onClick={() => skip.mutate()}>{skip.isPending ? "Moving on..." : "Skip Round 2 for now and go to the interview"}</Button>
               )}
@@ -296,7 +300,7 @@ function Workspace({ session, meta, onChange }: { session: SessionView; meta: Me
             <Button variant="ghost" disabled={locked} onClick={() => { if (ch && confirm("Reset to the starter code? Your changes to this language will be lost.")) setCodes((p) => ({ ...p, [key]: ch.starter[lang] ?? "" })); }}>Reset code</Button>
             <div className="ml-auto flex gap-2">
               <Button variant="outline" disabled={busy !== null || locked} onClick={() => doRun(false)}>{busy === "run" ? "Running..." : "Run code"}</Button>
-              <Button variant="seal" disabled={busy !== null || locked} onClick={() => doSubmit()}>{busy === "submit" ? "Submitting..." : locked ? "Submitted" : "Submit solution"}</Button>
+              <Button disabled={busy !== null || locked} onClick={() => doSubmit()}>{busy === "submit" ? "Submitting..." : locked ? "Submitted" : "Submit solution"}</Button>
             </div>
           </div>
           <div className="min-h-0 flex-[3] border-b border-line bg-[#1e1e1e]">
@@ -340,8 +344,8 @@ function Workspace({ session, meta, onChange }: { session: SessionView; meta: Me
         <DialogContent title="Finish the coding round?">
           <p className="text-sm text-ink/80">{submittedCount} of {d.challenges.length} challenges are submitted. Challenges you did not submit score zero, and you cannot return to this round.</p>
           <div className="mt-4 flex justify-end gap-2">
-            <DialogClose asChild><Button variant="outline">Keep working</Button></DialogClose>
-            <Button variant="seal" onClick={() => { setFinish(false); void finishRound(); }}>Finish round</Button>
+            <DialogClose render={<Button variant="outline" />}>Keep working</DialogClose>
+            <Button onClick={() => { setFinish(false); void finishRound(); }}>Finish round</Button>
           </div>
         </DialogContent>
       </Dialog>
@@ -458,7 +462,7 @@ function Results({ session }: { session: SessionView }) {
         </>
       )}
       <div className="pb-6">
-        {session.state === "CODING_COMPLETED" ? <Button variant="seal" disabled={!r} onClick={() => router.push(`/student/practice/${session.id}/lobby`)}>Continue to Round 3</Button> : <Button asChild variant="outline"><Link href={`/student/practice/${session.id}`}>Back to overview</Link></Button>}
+        {session.state === "CODING_COMPLETED" ? <Button disabled={!r} onClick={() => router.push(`/student/practice/${session.id}/lobby`)}>Continue to Round 3</Button> : <Button asChild variant="outline"><Link href={`/student/practice/${session.id}`}>Back to overview</Link></Button>}
       </div>
     </div>
   );

@@ -3,7 +3,7 @@ import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api, type DriveCard } from "@/lib/api";
 import { DriveForm } from "@/components/DriveForm";
-import { Loading } from "@/components/ui/primitives";
+import { Loading } from "@/components/shared/Loader";
 
 export default function EditDrive() {
   const { id } = useParams<{ id: string }>();

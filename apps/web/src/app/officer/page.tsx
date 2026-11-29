@@ -2,7 +2,13 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Empty, Loading, PageHeader, Stat } from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { Loading } from "@/components/shared/Loader";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { StatCard } from "@/components/shared/StatCard";
 import { fmtDay } from "@/components/wizard";
 
 interface Dash {
@@ -37,7 +43,7 @@ function Heatmap({ r }: { r: Readiness }) {
       </CardHeader>
       <CardContent>
         {r.skills.length === 0 ? (
-          <Empty>Publish a drive to see which skills your batch is missing.</Empty>
+          <EmptyState compact title="Publish a drive to see which skills your batch is missing." />
         ) : (
           <ul className="space-y-3 text-sm">
             {r.skills.map((s) => (
@@ -71,14 +77,14 @@ function Training({ r }: { r: Readiness }) {
       </CardHeader>
       <CardContent>
         {r.training.length === 0 ? (
-          <Empty>No shared gaps right now.</Empty>
+          <EmptyState compact title="No shared gaps right now." />
         ) : (
           <ul className="space-y-3 text-sm">
             {r.training.map((g) => (
               <li key={g.skill} className="rounded-lg border border-line p-3">
                 <div className="flex justify-between gap-2">
                   <b>{g.skill} workshop</b>
-                  <Badge tone="orange">{g.students.length} students</Badge>
+                  <Badge variant="attention">{g.students.length} students</Badge>
                 </div>
                 <p className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-claim">
                   {g.students.slice(0, 6).map((st) => (
@@ -113,16 +119,16 @@ export default function OfficerHome() {
             {first ? `${first.applications} application(s) to ${first.company} are waiting for a shortlist.` : "No applications are waiting. Publish a drive to get started."}
           </p>
         </div>
-        <Button asChild variant="seal">
+        <Button asChild>
           <Link href={first ? `/officer/drives/${first.driveId}` : "/officer/drives/new"}>{first ? "Generate shortlist" : "Create a drive"}</Link>
         </Button>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Active drives" value={d.activeDrives.count} hint={d.activeDrives.source} />
-        <Stat label="Applications to review" value={d.needsAttention.awaitingShortlist} hint={`${d.needsAttention.needsConfirmation} need record confirmation. ${d.needsAttention.source}`} />
-        <Stat label="Interviews to schedule" value={d.interviewsToSchedule.count} hint={`${d.interviewsToSchedule.scheduled} already scheduled. ${d.interviewsToSchedule.source}`} />
-        <Stat label="Cohort roadmap progress" value={d.cohortProgress.averagePercent === null ? "-" : `${d.cohortProgress.averagePercent}%`} hint={d.cohortProgress.source} />
+        <StatCard label="Active drives" value={d.activeDrives.count} hint={d.activeDrives.source} />
+        <StatCard label="Applications to review" value={d.needsAttention.awaitingShortlist} hint={`${d.needsAttention.needsConfirmation} need record confirmation. ${d.needsAttention.source}`} />
+        <StatCard label="Interviews to schedule" value={d.interviewsToSchedule.count} hint={`${d.interviewsToSchedule.scheduled} already scheduled. ${d.interviewsToSchedule.source}`} />
+        <StatCard label="Cohort roadmap progress" value={d.cohortProgress.averagePercent === null ? "-" : `${d.cohortProgress.averagePercent}%`} hint={d.cohortProgress.source} />
       </div>
 
       {ready.data && (
@@ -143,9 +149,7 @@ export default function OfficerHome() {
           </CardHeader>
           <CardContent className="text-sm">
             {d.activeDrives.items.length === 0 ? (
-              <Empty>
-                No active drives. <Link className="underline" href="/officer/drives/new">Create one</Link>
-              </Empty>
+              <EmptyState compact title="No active drives" description="Publish a drive from a pasted job description." action={{ label: "Create a drive", href: "/officer/drives/new" }} />
             ) : (
               <ul className="space-y-1.5">
                 {d.activeDrives.items.map((x) => (

@@ -5,7 +5,11 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { pct, ROUND_TITLES, type Dashboard, type Meta, type SessionView } from "@/lib/aimock";
 import { fmtDate } from "@/lib/utils";
-import { Badge, Button, Card, CardContent, Empty, Table, Td, Th } from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { Table, Td, Th } from "@/components/ui/table";
 import { Notice, ScoreRing, Skeleton, Trend } from "@/components/aimock/bits";
 import { NewInterviewDialog } from "@/components/aimock/NewInterview";
 import { RoundSteps, nextHref } from "@/components/aimock/Steps";
@@ -27,11 +31,11 @@ export default function AiMockDashboard() {
         </div>
         <div className="flex flex-wrap gap-2">
           {active && (
-            <Button asChild variant="seal">
+            <Button asChild>
               <Link href={`/student/practice/${active.id}`}>Resume interview</Link>
             </Button>
           )}
-          <Button variant={active ? "outline" : "seal"} onClick={() => setOpen(true)}>Start new mock interview</Button>
+          <Button variant={active ? "outline" : "default"} onClick={() => setOpen(true)}>Start new mock interview</Button>
           <Button asChild variant="outline">
             <Link href="/student/practice/history">Previous attempts</Link>
           </Button>
@@ -76,7 +80,7 @@ export default function AiMockDashboard() {
                   </dl>
                 </div>
                 {!d?.stats.completed ? (
-                  <Empty>No finished mock interviews yet. Your readiness score, strengths and trend appear here after your first full attempt.</Empty>
+                  <EmptyState compact title="No finished mock interviews yet. Your readiness score, strengths and trend appear here after your first full attempt." />
                 ) : (
                   <p className="text-xs text-claim">Readiness is your overall score pulled toward your weakest round, because one failed stage ends a real process. It is practice feedback and never affects drive eligibility.</p>
                 )}
@@ -94,13 +98,13 @@ export default function AiMockDashboard() {
             <Card>
               <CardContent>
                 <h2 className="mb-2 font-sans text-sm font-semibold">Strongest skills</h2>
-                {d?.stats.strongest.length ? <ul className="space-y-1.5 text-sm">{d.stats.strongest.map((s) => <li key={s.name} className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-seal" aria-hidden />{s.name}<span className="ml-auto text-xs text-claim">{s.count === 1 ? "1 attempt" : `${s.count} attempts`}</span></li>)}</ul> : <Empty>Shown after a finished attempt.</Empty>}
+                {d?.stats.strongest.length ? <ul className="space-y-1.5 text-sm">{d.stats.strongest.map((s) => <li key={s.name} className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-seal" aria-hidden />{s.name}<span className="ml-auto text-xs text-claim">{s.count === 1 ? "1 attempt" : `${s.count} attempts`}</span></li>)}</ul> : <EmptyState compact title="Shown after a finished attempt." />}
               </CardContent>
             </Card>
             <Card>
               <CardContent>
                 <h2 className="mb-2 font-sans text-sm font-semibold">Areas requiring improvement</h2>
-                {d?.stats.weakest.length ? <ul className="space-y-1.5 text-sm">{d.stats.weakest.map((s) => <li key={s.name} className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-lapse" aria-hidden />{s.name}<span className="ml-auto text-xs text-claim">{s.count === 1 ? "1 attempt" : `${s.count} attempts`}</span></li>)}</ul> : <Empty>Shown after a finished attempt.</Empty>}
+                {d?.stats.weakest.length ? <ul className="space-y-1.5 text-sm">{d.stats.weakest.map((s) => <li key={s.name} className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-lapse" aria-hidden />{s.name}<span className="ml-auto text-xs text-claim">{s.count === 1 ? "1 attempt" : `${s.count} attempts`}</span></li>)}</ul> : <EmptyState compact title="Shown after a finished attempt." />}
               </CardContent>
             </Card>
           </section>
@@ -113,7 +117,7 @@ export default function AiMockDashboard() {
                   {!!d?.recent.length && <Link href="/student/practice/history" className="text-xs text-evid underline underline-offset-2">All attempts</Link>}
                 </div>
                 {!d?.recent.length ? (
-                  <Empty>No attempts yet. Start your first mock interview above.</Empty>
+                  <EmptyState compact title="No attempts yet. Start your first mock interview above." />
                 ) : (
                   <Table>
                     <thead><tr><Th>Date</Th><Th>Role</Th><Th>Round 1</Th><Th>Round 2</Th><Th>Round 3</Th><Th>Overall</Th><Th>Simulated outcome</Th><Th><span className="sr-only">Open</span></Th></tr></thead>
@@ -126,7 +130,7 @@ export default function AiMockDashboard() {
                           <Td>{pct(r.rounds?.coding)}</Td>
                           <Td>{pct(r.rounds?.interview)}</Td>
                           <Td className="font-medium">{pct(r.overall)}</Td>
-                          <Td>{r.qualification === "would_qualify" ? <Badge tone="green">Would qualify</Badge> : r.qualification === "would_not_qualify" ? <Badge tone="orange">Would not qualify</Badge> : <Badge>Incomplete</Badge>}</Td>
+                          <Td>{r.qualification === "would_qualify" ? <Badge variant="verified">Would qualify</Badge> : r.qualification === "would_not_qualify" ? <Badge variant="attention">Would not qualify</Badge> : <Badge>Incomplete</Badge>}</Td>
                           <Td><Link className="text-evid underline underline-offset-2" href={`/student/practice/${r.id}/report`}>Report</Link></Td>
                         </tr>
                       ))}
@@ -163,7 +167,7 @@ function ActiveCard({ s }: { s: SessionView }) {
             <p className="text-xs font-medium uppercase tracking-wide text-seal">Current assessment</p>
             <h2 className="font-sans text-lg font-semibold">{s.config.role} <span className="font-normal text-claim">· {s.config.difficulty} · {s.persona.name}</span></h2>
           </div>
-          <Button asChild variant="seal">
+          <Button asChild>
             <Link href={nextHref(s)}>{busy ? "Open" : (s.next?.label ?? "Open")}</Link>
           </Button>
         </div>

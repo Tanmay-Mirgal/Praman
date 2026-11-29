@@ -1,8 +1,11 @@
 "use client";
 import Link from "next/link";
+import { Map as MapIcon } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { Button, Empty, Loader } from "@/components/ui/primitives";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { Loader } from "@/components/shared/Loader";
 import { RoadmapMap, useRoadmap } from "@/components/RoadmapMap";
 import { fmtDate } from "@/components/wizard";
 
@@ -22,11 +25,13 @@ export default function RoadmapPage() {
     return (
       <div className="space-y-3">
         <h1 className="text-2xl font-semibold">My roadmap</h1>
-        <Empty>{r?.status === "failed" ? "Your last attempt to build a roadmap did not work. Your profile is saved." : "You do not have a roadmap yet."}</Empty>
-        {r?.error && <p className="rounded-lg bg-alarm-soft p-2 text-sm text-alarm">{r.error}</p>}
-        <Button variant="seal" onClick={() => regenerate.mutate()}>
-          {r ? "Try again" : "Build my roadmap"}
-        </Button>
+        <EmptyState
+          icon={MapIcon}
+          title={r?.status === "failed" ? "Your last roadmap attempt did not work" : "You do not have a roadmap yet"}
+          description={r?.status === "failed" ? "Your profile is saved. Try building it again." : "A step-by-step plan built from the skills, projects and achievements on your profile."}
+          action={{ label: r ? "Try again" : "Build my roadmap", onClick: () => regenerate.mutate() }}
+        />
+        {r?.error && <p className="rounded-lg bg-blocked-soft p-2 text-sm text-blocked-fg">{r.error}</p>}
       </div>
     );
   }
@@ -34,7 +39,7 @@ export default function RoadmapPage() {
   return (
     <div className="space-y-4">
       <div>
-        <Link href="/student" className="text-sm text-claim underline">
+        <Link href="/dashboard" className="text-sm text-claim underline">
           Back to dashboard
         </Link>
         <h1 className="mt-1 text-2xl font-semibold">Roadmap: {r.targetRole}</h1>

@@ -3,7 +3,11 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { API_URL, api } from "@/lib/api";
-import { Button, Card, CardContent, CardHeader, CardTitle, Input, Loading, PageHeader } from "@/components/ui/primitives";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Loading } from "@/components/shared/Loader";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { useToast } from "@/components/providers";
 
 interface Purpose {

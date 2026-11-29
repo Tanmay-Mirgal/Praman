@@ -2,7 +2,12 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { Badge, Button, Empty, Loading, PageHeader, Table, Td, Th } from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { Loading } from "@/components/shared/Loader";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { Table, Td, Th } from "@/components/ui/table";
 
 interface Row {
   id: string;
@@ -24,7 +29,7 @@ export default function OfficerStudents() {
     <>
       <PageHeader title="Students" hint="Only students at your college. Confirm academic records so eligibility checks can use them." />
       {q.isLoading && <Loading />}
-      {q.data && q.data.students.length === 0 && <Empty>No students have signed up yet.</Empty>}
+      {q.data && q.data.students.length === 0 && <EmptyState compact title="No students have signed up yet." />}
       {q.data && q.data.students.length > 0 && (
         <Table>
           <thead>
@@ -45,9 +50,9 @@ export default function OfficerStudents() {
                   <span className="block text-xs text-claim">{[s.branch, s.gradYear].filter(Boolean).join(" · ")}</span>
                 </Td>
                 <Td>{s.targetRole ?? "-"}</Td>
-                <Td>{s.onboardingDone ? `${s.skills} skills, ${s.projects} projects` : <Badge tone="orange">Onboarding incomplete</Badge>}</Td>
+                <Td>{s.onboardingDone ? `${s.skills} skills, ${s.projects} projects` : <Badge variant="attention">Onboarding incomplete</Badge>}</Td>
                 <Td>{s.roadmap ? `${s.roadmap.done}/${s.roadmap.total} tasks` : "-"}</Td>
-                <Td>{s.academics.confirmed ? <Badge tone="green">Confirmed</Badge> : s.academics.entered.cgpa != null ? <Badge tone="orange">Entered, unconfirmed</Badge> : <Badge>None</Badge>}</Td>
+                <Td>{s.academics.confirmed ? <Badge variant="verified">Confirmed</Badge> : s.academics.entered.cgpa != null ? <Badge variant="attention">Entered, unconfirmed</Badge> : <Badge>None</Badge>}</Td>
                 <Td>
                   <Button asChild variant="outline">
                     <Link href={`/officer/students/${s.id}`}>Open</Link>

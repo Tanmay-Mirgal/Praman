@@ -4,7 +4,9 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api } from "@/lib/api";
 import { errorText, type Meta, type MockConfig, type SessionView } from "@/lib/aimock";
-import { Button, Dialog, DialogClose, DialogContent, Select } from "@/components/ui/primitives";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { Select } from "@/components/ui/input";
 import { useToast } from "@/components/providers";
 import { Skeleton } from "./bits";
 
@@ -123,10 +125,8 @@ export function NewInterviewDialog({ open, onOpenChange, meta, hasActive }: { op
               </div>
             )}
             <div className="flex justify-end gap-2 pt-1">
-              <DialogClose asChild>
-                <Button type="button" variant="outline">Cancel</Button>
-              </DialogClose>
-              <Button type="submit" variant="seal" disabled={create.isPending || confirmAbandon}>{create.isPending ? "Creating..." : "Create interview"}</Button>
+              <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
+              <Button type="submit" disabled={create.isPending || confirmAbandon}>{create.isPending ? "Creating..." : "Create interview"}</Button>
             </div>
           </form>
         )}

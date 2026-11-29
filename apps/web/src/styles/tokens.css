@@ -1,0 +1,88 @@
+/* Praman design tokens (see design-system/MASTER.md). Values are HSL channels so Tailwind can add alpha: hsl(var(--primary) / 0.5). */
+:root {
+  --radius: 0.5rem;
+  --background: 240 11% 98%; /* #FAFAFB */
+  --foreground: 220 17% 7%; /* #0F1115 */
+  --card: 0 0% 100%; /* #FFFFFF */
+  --card-foreground: 220 17% 7%; /* #0F1115 */
+  --popover: 0 0% 100%; /* #FFFFFF */
+  --popover-foreground: 220 17% 7%; /* #0F1115 */
+  --primary: 243 75% 59%; /* #4F46E5 */
+  --primary-foreground: 0 0% 100%; /* #FFFFFF */
+  --primary-soft: 233 100% 97%; /* #EEF0FF */
+  --secondary: 220 14% 96%; /* #F3F4F6 */
+  --secondary-foreground: 220 17% 7%; /* #0F1115 */
+  --muted: 220 14% 96%; /* #F3F4F6 */
+  --muted-foreground: 220 10% 40%; /* #5B6270 */
+  --accent: 220 14% 96%; /* #F3F4F6 */
+  --accent-foreground: 220 17% 7%; /* #0F1115 */
+  --destructive: 4 63% 46%; /* #C0342B */
+  --destructive-foreground: 0 0% 100%; /* #FFFFFF */
+  --border: 220 13% 91%; /* #E5E7EB */
+  --input: 220 12% 85%; /* #D5D8DE */
+  --ring: 244 81% 79%; /* #A5A0F5 */
+  --sidebar: 220 17% 7%; /* #0F1115 */
+  --sidebar-foreground: 220 9% 93%; /* #ECEDEF */
+  --sidebar-muted: 220 10% 64%; /* #9AA0AC */
+  --sidebar-border: 222 13% 16%; /* #23262D */
+  --sidebar-accent: 222 15% 13%; /* #1C1F26 */
+  --verified: 159 78% 27%; /* #0F7B55 */
+  --verified-soft: 150 47% 93%; /* #E3F5EC */
+  --verified-fg: 159 81% 23%; /* #0B6B49 */
+  --progress: 210 90% 42%; /* #0B6BCB */
+  --progress-soft: 211 81% 94%; /* #E3EFFC */
+  --progress-fg: 210 89% 36%; /* #0A5CB0 */
+  --unverified: 221 10% 58%; /* #8A91A0 */
+  --unverified-soft: 216 17% 94%; /* #EEF0F3 */
+  --unverified-fg: 221 13% 33%; /* #4A5160 */
+  --attention: 31 94% 36%; /* #B45F06 */
+  --attention-soft: 37 89% 93%; /* #FDF0DB */
+  --attention-fg: 31 93% 28%; /* #8A4A05 */
+  --blocked: 4 63% 46%; /* #C0342B */
+  --blocked-soft: 5 85% 95%; /* #FDE8E6 */
+  --blocked-fg: 4 65% 38%; /* #A12B22 */
+}
+
+/* Dark theme: tokens only. No toggle ships yet; add class="dark" on <html> to try it. */
+.dark {
+  --background: 225 15% 5%; /* #0B0C0F */
+  --foreground: 220 9% 93%; /* #ECEDEF */
+  --card: 228 12% 8%; /* #121317 */
+  --card-foreground: 220 9% 93%; /* #ECEDEF */
+  --popover: 223 14% 10%; /* #16181D */
+  --popover-foreground: 220 9% 93%; /* #ECEDEF */
+  --primary: 244 81% 70%; /* #7C74F0 */
+  --primary-foreground: 225 15% 5%; /* #0B0C0F */
+  --primary-soft: 242 36% 18%; /* #1E1D3D */
+  --secondary: 223 12% 12%; /* #1A1C21 */
+  --secondary-foreground: 220 9% 93%; /* #ECEDEF */
+  --muted: 223 12% 12%; /* #1A1C21 */
+  --muted-foreground: 220 10% 64%; /* #9AA0AC */
+  --accent: 223 12% 12%; /* #1A1C21 */
+  --accent-foreground: 220 9% 93%; /* #ECEDEF */
+  --destructive: 4 82% 68%; /* #F0736B */
+  --destructive-foreground: 225 15% 5%; /* #0B0C0F */
+  --border: 225 10% 16%; /* #24262C */
+  --input: 222 9% 21%; /* #30333A */
+  --ring: 244 51% 56%; /* #5B54C8 */
+  --sidebar: 225 15% 5%; /* #0B0C0F */
+  --sidebar-foreground: 220 9% 93%; /* #ECEDEF */
+  --sidebar-muted: 220 10% 64%; /* #9AA0AC */
+  --sidebar-border: 222 13% 16%; /* #23262D */
+  --sidebar-accent: 222 15% 13%; /* #1C1F26 */
+  --verified: 156 64% 54%; /* #3DD598 */
+  --verified-soft: 160 47% 11%; /* #0F2A21 */
+  --verified-fg: 157 68% 63%; /* #5FE0AE */
+  --progress: 209 89% 66%; /* #5AA9F5 */
+  --progress-soft: 211 57% 15%; /* #10243A */
+  --progress-fg: 209 92% 76%; /* #8CC4FA */
+  --unverified: 221 10% 58%; /* #8A91A0 */
+  --unverified-soft: 220 14% 13%; /* #1C1F25 */
+  --unverified-fg: 220 12% 70%; /* #A9AFBB */
+  --attention: 31 85% 62%; /* #F0A04B */
+  --attention-soft: 36 48% 12%; /* #2E2210 */
+  --attention-fg: 32 87% 71%; /* #F5B974 */
+  --blocked: 4 82% 68%; /* #F0736B */
+  --blocked-soft: 6 44% 14%; /* #331714 */
+  --blocked-fg: 4 83% 77%; /* #F59A94 */
+}

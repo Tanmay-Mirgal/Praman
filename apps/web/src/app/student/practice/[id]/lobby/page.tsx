@@ -6,7 +6,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { API_URL, api } from "@/lib/api";
 import { errorText, useSession, type Persona } from "@/lib/aimock";
 import { MIC_CONSTRAINTS, browserSttSupported, mediaStore } from "@/lib/interview/audio";
-import { Button, Card, CardContent, Loader } from "@/components/ui/primitives";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Loader } from "@/components/shared/Loader";
 import { Avatar3D } from "@/components/aimock/Avatar3D";
 import { Notice, Skeleton } from "@/components/aimock/bits";
 import { cn } from "@/lib/utils";
@@ -244,7 +246,7 @@ function Lobby({ id, prep, resumed }: { id: string; prep: Prep; resumed: boolean
               </label>
               {err && <p className="text-alarm" role="alert">{errorText(err)}</p>}
               <div className="flex items-center gap-3 pt-1">
-                <Button variant="seal" className="px-6 py-2.5" disabled={!canStart || starting} onClick={start}>{starting ? "Entering..." : resumed ? "Rejoin interview" : "Start interview"}</Button>
+                <Button className="px-6 py-2.5" disabled={!canStart || starting} onClick={start}>{starting ? "Entering..." : resumed ? "Rejoin interview" : "Start interview"}</Button>
                 {!canStart && <span className="text-xs text-claim">{micState !== "ok" ? "Allow the microphone first." : !c1 || !c2 ? "Tick both consents to continue." : ""}</span>}
               </div>
             </CardContent>

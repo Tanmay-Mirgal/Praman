@@ -5,7 +5,14 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { API_URL, api, type ProfileView } from "@/lib/api";
 import { useToast } from "@/components/providers";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Empty, Input, Loading, PageHeader, SkillBadge } from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { Input } from "@/components/ui/input";
+import { Loading } from "@/components/shared/Loader";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { StatusBadge } from "@/components/shared/StatusBadge";
 
 type View = ProfileView & { roadmap: { done: number; total: number; targetRole: string } | null };
 
@@ -47,7 +54,7 @@ export default function StudentDetail() {
           <CardTitle>Academic record</CardTitle>
           <p className="text-sm text-claim">
             Student entered: CGPA {d.user.academics.entered.cgpa ?? "none"}, backlogs {d.user.academics.entered.backlogs ?? "none"}.{" "}
-            {d.user.academics.confirmed ? <Badge tone="green">Confirmed by an officer</Badge> : <Badge tone="orange">Not confirmed</Badge>}
+            {d.user.academics.confirmed ? <Badge variant="verified">Confirmed by an officer</Badge> : <Badge variant="attention">Not confirmed</Badge>}
           </p>
         </CardHeader>
         <CardContent className="flex flex-wrap items-end gap-2 text-sm">
@@ -59,7 +66,7 @@ export default function StudentDetail() {
             <span className="block text-xs text-claim">Active backlogs</span>
             <Input className="w-28" type="number" min={0} value={backlogs} onChange={(e) => setBacklogs(e.target.value)} />
           </label>
-          <Button variant="seal" disabled={cgpa === "" || backlogs === "" || confirmAcademics.isPending} onClick={() => confirmAcademics.mutate()}>
+          <Button disabled={cgpa === "" || backlogs === "" || confirmAcademics.isPending} onClick={() => confirmAcademics.mutate()}>
             Confirm record
           </Button>
         </CardContent>
@@ -72,14 +79,14 @@ export default function StudentDetail() {
         </CardHeader>
         <CardContent>
           {d.skills.length === 0 ? (
-            <Empty>No skills listed.</Empty>
+            <EmptyState compact title="No skills listed." />
           ) : (
             <ul className="space-y-2 text-sm">
               {d.skills.map((s) => (
                 <li key={s.name} className="rounded-lg border border-line bg-white p-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="flex items-center gap-2">
-                      <b>{s.name}</b> <SkillBadge status={s.status} />
+                      <b>{s.name}</b> <StatusBadge status={s.status} />
                     </span>
                     {s.support.some((x) => x.type === "officer") ? (
                       <Button variant="ghost" onClick={() => unconfirm.mutate(s.name)}>
@@ -124,7 +131,7 @@ export default function StudentDetail() {
               <span className="block text-claim">{p.contribution || p.description}</span>
             </p>
           ))}
-          {d.projects.length === 0 && <Empty>No projects.</Empty>}
+          {d.projects.length === 0 && <EmptyState compact title="No projects." />}
           {d.achievements.map((a) => (
             <p key={a.id}>
               <b>{a.title}</b> <Badge>{a.kind}</Badge> <span className="text-claim">{a.organization}</span>

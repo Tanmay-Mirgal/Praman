@@ -5,7 +5,13 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, type DriveCard, type Eligibility } from "@/lib/api";
 import { useToast } from "@/components/providers";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Empty, Loading, PageHeader, Table, Td, Th } from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { Loading } from "@/components/shared/Loader";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { Table, Td, Th } from "@/components/ui/table";
 import { fmtDate, fmtDay } from "@/components/wizard";
 
 interface AppRow {
@@ -31,7 +37,7 @@ interface SlotSuggestion {
 }
 
 const STAGE: Record<string, string> = { applied: "Applied", shortlisted: "Shortlisted", interview_scheduled: "Interview scheduled", rejected: "Rejected", withdrawn: "Withdrawn" };
-const VERDICT = { eligible: ["green", "Eligible"], needs_confirmation: ["orange", "Needs confirmation"], not_eligible: ["red", "Not eligible"] } as const;
+const VERDICT = { eligible: ["verified", "Eligible"], needs_confirmation: ["attention", "Needs confirmation"], not_eligible: ["blocked", "Not eligible"] } as const;
 
 const toLocalInput = (iso: string | null) => {
   if (!iso) return "";
@@ -110,7 +116,7 @@ export default function DriveDetail() {
           <Link href={`/officer/drives/${id}/edit`}>Edit drive</Link>
         </Button>
         {drive.status === "draft" ? (
-          <Button variant="seal" disabled={publish.isPending} onClick={() => publish.mutate()}>
+          <Button disabled={publish.isPending} onClick={() => publish.mutate()}>
             Publish drive
           </Button>
         ) : (
@@ -140,7 +146,7 @@ export default function DriveDetail() {
         </CardHeader>
         <CardContent>
           {applications.length === 0 ? (
-            <Empty>No applications yet.</Empty>
+            <EmptyState compact title="No applications yet." />
           ) : (
             <Table>
               <thead>
@@ -164,7 +170,7 @@ export default function DriveDetail() {
                         <span className="block text-xs text-claim">{[a.student.branch, a.student.gradYear].filter(Boolean).join(" · ")}</span>
                       </Td>
                       <Td>
-                        <Badge tone={tone}>{label}</Badge>
+                        <Badge variant={tone}>{label}</Badge>
                         <span className="mt-0.5 block max-w-xs text-xs text-claim">
                           Required: {a.eligibility.required.filter((r) => r.matched).length}/{a.eligibility.required.length}
                         </span>
@@ -174,9 +180,9 @@ export default function DriveDetail() {
                         {a.interview ? (
                           <>
                             {fmtDate(a.interview.start)}{" "}
-                            <button className="text-xs underline" onClick={() => cancel.mutate(a.interview!.id)}>
+                            <Button variant="link" size="sm" className="text-xs" onClick={() => cancel.mutate(a.interview!.id)}>
                               cancel
-                            </button>
+                            </Button>
                           </>
                         ) : (
                           "-"
@@ -210,7 +216,7 @@ export default function DriveDetail() {
           {proposal && (
             <>
               <p className="text-claim">Based on {proposal.sampleSize} application(s) still at the Applied stage.</p>
-              {proposal.proposed.length === 0 && <Empty>No applicant has every required skill verified yet. Open a student, review their evidence and confirm a skill, or wait for their assessments.</Empty>}
+              {proposal.proposed.length === 0 && <EmptyState compact title="No applicant has every required skill verified yet. Open a student, review their evidence and confirm a skill, or wait for their assessments." />}
               <ul className="space-y-2">
                 {proposal.proposed.map((p) => (
                   <li key={p.applicationId} className="rounded-lg border border-line bg-white p-3">
@@ -229,7 +235,7 @@ export default function DriveDetail() {
                         }
                       />
                       <span>
-                        <b>{p.name}</b> <Badge>{`score ${p.score}`}</Badge> {p.needsConfirmation && <Badge tone="orange">Records need confirmation</Badge>}
+                        <b>{p.name}</b> <Badge>{`score ${p.score}`}</Badge> {p.needsConfirmation && <Badge variant="attention">Records need confirmation</Badge>}
                         <ul className="mt-1 list-disc pl-5 text-claim">
                           {p.reasons.map((r, i) => (
                             <li key={i}>{r}</li>
@@ -253,7 +259,7 @@ export default function DriveDetail() {
                 </details>
               )}
               {proposal.proposed.length > 0 && (
-                <Button variant="seal" disabled={chosen.size === 0 || approve.isPending} onClick={() => approve.mutate()}>
+                <Button disabled={chosen.size === 0 || approve.isPending} onClick={() => approve.mutate()}>
                   Approve {chosen.size} for the shortlist
                 </Button>
               )}
@@ -269,7 +275,7 @@ export default function DriveDetail() {
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
           {shortlisted.length === 0 && !slots ? (
-            <Empty>Shortlisted students without an interview will appear here.</Empty>
+            <EmptyState compact title="Shortlisted students without an interview will appear here." />
           ) : (
             <Button variant="outline" disabled={suggest.isPending || shortlisted.length === 0} onClick={() => suggest.mutate()}>
               {suggest.isPending ? "Finding free times..." : `Suggest slots for ${shortlisted.length} shortlisted student(s)`}
@@ -304,7 +310,7 @@ export default function DriveDetail() {
                   );
                 })}
               </ul>
-              <Button variant="seal" disabled={confirm.isPending || !slots.some((s) => s.start)} onClick={() => confirm.mutate()}>
+              <Button disabled={confirm.isPending || !slots.some((s) => s.start)} onClick={() => confirm.mutate()}>
                 {confirm.isPending ? "Checking conflicts..." : "Confirm and publish to students"}
               </Button>
             </>

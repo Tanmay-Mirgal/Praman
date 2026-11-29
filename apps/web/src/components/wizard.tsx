@@ -2,9 +2,12 @@
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type ProfileView } from "@/lib/api";
-import { Badge, Button, Input, Loader } from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Loader } from "@/components/shared/Loader";
 
-export const useProfile = () => useQuery({ queryKey: ["profile"], queryFn: () => api<ProfileView>("/me/profile") });
+export { useProfile } from "@/features/profile/hooks";
 
 /** Resume suggestions. The API answers instantly and keeps improving them with AI in the background; poll until done. */
 export function useResumeSuggestions<T extends { pending?: boolean }>() {
@@ -78,7 +81,7 @@ export function StepFrame({
         )}
         <div className="flex items-center gap-2">
           {secondary}
-          <Button variant="seal" onClick={onContinue} disabled={busy || !canContinue}>
+          <Button onClick={onContinue} disabled={busy || !canContinue}>
             {busy ? "Saving..." : continueLabel}
           </Button>
         </div>
@@ -107,11 +110,11 @@ export function TagInput({ value, onChange, placeholder }: { value: string[]; on
     <div>
       <div className="mb-1 flex flex-wrap gap-1">
         {value.map((t) => (
-          <Badge key={t} tone="blue" className="gap-1">
+          <Badge key={t} variant="progress" className="gap-1">
             {t}
-            <button type="button" aria-label={`Remove ${t}`} className="ml-0.5 text-evid" onClick={() => onChange(value.filter((x) => x !== t))}>
+            <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${t}`} className="ml-0.5 size-4 rounded-full text-progress-fg" onClick={() => onChange(value.filter((x) => x !== t))}>
               ×
-            </button>
+            </Button>
           </Badge>
         ))}
       </div>

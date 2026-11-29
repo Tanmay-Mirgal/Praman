@@ -5,7 +5,14 @@ import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type SkillStatus } from "@/lib/api";
 import { BadgeMedal } from "@/components/BadgeMedal";
-import { Badge, Button, Card, Dialog, DialogContent, Empty, Loader, Loading, PageHeader, SkillBadge } from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { Loader, Loading } from "@/components/shared/Loader";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { StatusBadge } from "@/components/shared/StatusBadge";
 
 interface Row {
   name: string;
@@ -219,11 +226,11 @@ function Runner({ t, onResult, onEnded, onError }: { t: Started; onResult: (r: R
             Previous
           </Button>
           {last ? (
-            <Button variant="seal" disabled={submitting} onClick={() => void submit()}>
+            <Button disabled={submitting} onClick={() => void submit()}>
               {submitting ? "Submitting..." : unanswered ? `Submit (${unanswered} unanswered)` : "Submit test"}
             </Button>
           ) : (
-            <Button variant="seal" onClick={() => setI(i + 1)}>
+            <Button onClick={() => setI(i + 1)}>
               Next
             </Button>
           )}
@@ -248,7 +255,7 @@ function ResultView({ r, onRetest, onClose }: { r: Result; onRetest: () => void;
             <p className="font-medium">Badge earned: {r.skill}</p>
             <p className="max-w-md text-sm text-claim">{r.skill} is now Verified on your profile. You do not need a matching project.</p>
             <div className="flex flex-wrap justify-center gap-2">
-              <Button asChild variant="seal">
+              <Button asChild>
                 <Link href="/student/badges">See my badges</Link>
               </Button>
               <Button variant="outline" onClick={onClose}>
@@ -261,7 +268,7 @@ function ResultView({ r, onRetest, onClose }: { r: Result; onRetest: () => void;
             <p className="font-medium">Not passed this time.</p>
             <p className="max-w-md text-sm text-claim">Read the answers below, then retest. A retest always has new questions.</p>
             <div className="flex flex-wrap justify-center gap-2">
-              <Button variant="seal" onClick={onRetest}>
+              <Button onClick={onRetest}>
                 Retest with new questions
               </Button>
               <Button variant="outline" onClick={onClose}>
@@ -280,7 +287,7 @@ function ResultView({ r, onRetest, onClose }: { r: Result; onRetest: () => void;
               <li key={n}>
                 <Card className="p-4 text-sm">
                   <p className="whitespace-pre-wrap font-medium">
-                    {n + 1}. {q.text} <Badge tone={ok ? "green" : "red"}>{ok ? "Correct" : q.yourAnswer === null ? "Not answered" : "Wrong"}</Badge>
+                    {n + 1}. {q.text} <Badge variant={ok ? "verified" : "blocked"}>{ok ? "Correct" : q.yourAnswer === null ? "Not answered" : "Wrong"}</Badge>
                   </p>
                   {q.code && (
                     <div className="mt-2">
@@ -376,7 +383,7 @@ export default function SkillTestsPage() {
         </Card>
       ) : (
         <>
-          {o.skills.length === 0 && <Empty>Add skills to your profile first, or pick a skill below.</Empty>}
+          {o.skills.length === 0 && <EmptyState compact title="Add skills to your profile first, or pick a skill below." />}
           {GROUPS.map(([key, label]) => {
             const rows = o.skills.filter((s) => s.category === key);
             if (!rows.length) return null;
@@ -389,12 +396,12 @@ export default function SkillTestsPage() {
                       <Card className="flex h-full flex-col gap-2 p-4">
                         <div className="flex items-start justify-between gap-2">
                           <p className="font-semibold">{s.name}</p>
-                          {s.status ? <SkillBadge status={s.status} /> : <Badge>Not on profile</Badge>}
+                          {s.status ? <StatusBadge status={s.status} /> : <Badge>Not on profile</Badge>}
                         </div>
                         <p className="text-xs text-claim">
                           {s.passed ? `Badge earned · best ${s.bestPercent}%` : s.bestPercent !== null ? `Best so far ${s.bestPercent}%. Needs ${o.passPercent}%.` : "Not tested yet"}
                         </p>
-                        <Button className="mt-auto" variant={s.passed ? "outline" : "seal"} onClick={() => openIntro(s.name)}>
+                        <Button className="mt-auto" variant="outline" onClick={() => openIntro(s.name)}>
                           {s.passed ? "Take again" : s.attempts ? "Retest" : "Take test"}
                         </Button>
                       </Card>
@@ -440,7 +447,7 @@ export default function SkillTestsPage() {
             <Button variant="outline" onClick={() => setIntro(null)}>
               Not now
             </Button>
-            <Button variant="seal" onClick={() => intro && begin(intro)}>
+            <Button onClick={() => intro && begin(intro)}>
               Start in full screen
             </Button>
           </div>
@@ -480,7 +487,7 @@ export default function SkillTestsPage() {
               <Button variant="outline" onClick={finish}>
                 Back to skill tests
               </Button>
-              <Button variant="seal" onClick={() => begin(session.skill)}>
+              <Button onClick={() => begin(session.skill)}>
                 Retest with new questions
               </Button>
             </div>

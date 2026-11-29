@@ -3,13 +3,19 @@ import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type SkillMatch, type StudentDrive } from "@/lib/api";
 import { useToast } from "@/components/providers";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Empty, Loading, PageHeader, SkillBadge } from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { Loading } from "@/components/shared/Loader";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { StatusBadge } from "@/components/shared/StatusBadge";
 import { fmtDate, fmtDay } from "@/components/wizard";
 
 const VERDICT = {
-  eligible: { text: "You qualify", tone: "green" },
-  needs_confirmation: { text: "Needs confirmation", tone: "orange" },
-  not_eligible: { text: "Not eligible", tone: "red" },
+  eligible: { text: "You qualify", tone: "verified" },
+  needs_confirmation: { text: "Needs confirmation", tone: "attention" },
+  not_eligible: { text: "Not eligible", tone: "blocked" },
 } as const;
 const STAGE: Record<string, string> = {
   applied: "Applied. Waiting for the officer's shortlist",
@@ -30,7 +36,7 @@ function Matches({ title, items }: { title: string; items: SkillMatch[] }) {
             <span aria-hidden>{m.matched ? "✓" : "✗"}</span>
             <span className="sr-only">{m.matched ? "Matched:" : "Missing:"}</span>
             {m.skill}
-            {m.status && <SkillBadge status={m.status} />}
+            {m.status && <StatusBadge status={m.status} />}
           </li>
         ))}
       </ul>
@@ -100,7 +106,7 @@ function DriveItem({ d }: { d: StudentDrive }) {
             {!d.open && " (closed)"}
           </p>
         </div>
-        <Badge tone={v.tone}>{v.text}</Badge>
+        <Badge variant={v.tone}>{v.text}</Badge>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
         <p>{e.summary}</p>
@@ -129,9 +135,9 @@ function DriveItem({ d }: { d: StudentDrive }) {
 
         <div className="flex flex-wrap items-center gap-3">
           {d.application ? (
-            <Badge tone="blue">{STAGE[d.application.stage] ?? d.application.stage}</Badge>
+            <Badge variant="progress">{STAGE[d.application.stage] ?? d.application.stage}</Badge>
           ) : (
-            <Button variant="seal" disabled={blocked || apply.isPending} onClick={() => apply.mutate()}>
+            <Button disabled={blocked || apply.isPending} onClick={() => apply.mutate()}>
               {apply.isPending ? "Applying..." : e.verdict === "needs_confirmation" ? "Apply (officer will confirm records)" : "Apply"}
             </Button>
           )}
@@ -149,7 +155,7 @@ export default function DrivesPage() {
     <>
       <PageHeader title="Placement drives" hint="Upcoming drives at your college, which requirements you meet and why. Practice results never decide eligibility." />
       {q.isLoading && <Loading />}
-      {q.data && upcoming.length === 0 && <Empty>No upcoming drives right now. Your Placement Officer publishes them here.</Empty>}
+      {q.data && upcoming.length === 0 && <EmptyState compact title="No upcoming drives right now. Your Placement Officer publishes them here." />}
       {upcoming.map((d) => (
         <DriveItem key={d.id} d={d} />
       ))}

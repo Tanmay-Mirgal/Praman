@@ -13,6 +13,10 @@ const nextConfig = {
     config.resolve.alias["@"] = path.join(here, "src");
     return config;
   },
+  // The old student home moved to /dashboard; keep bookmarks and old links working.
+  async redirects() {
+    return [{ source: "/student", destination: "/dashboard", permanent: false }];
+  },
   // In production the browser calls /api on the Vercel domain and Vercel forwards it to Render.
   // That keeps the login cookie first-party (a cookie from onrender.com would be blocked as third-party).
   async rewrites() {

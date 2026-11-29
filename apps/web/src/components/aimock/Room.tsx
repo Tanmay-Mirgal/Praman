@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Dialog, DialogClose, DialogContent } from "@/components/ui/primitives";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { fmtClock, type Persona } from "@/lib/aimock";
 import { mediaStore } from "@/lib/interview/audio";
 import { useInterview, type Agent } from "@/lib/interview/useInterview";
@@ -95,7 +96,7 @@ export function InterviewRoom({ sessionId, persona }: { sessionId: string; perso
                 {connected ? "Connected" : iv.phase === "connecting" ? "Connecting" : iv.phase === "reconnecting" ? "Reconnecting" : iv.phase === "ended" ? "Ended" : "Disconnected"}
               </p>
             </div>
-            {!full && <button onClick={enterFull} className="rounded-lg bg-black/45 px-3 py-1.5 text-xs backdrop-blur hover:bg-black/60">Enter full screen</button>}
+            {!full && <Button onClick={enterFull} variant="secondary" size="sm" className="bg-black/45 text-white backdrop-blur hover:bg-black/60">Enter full screen</Button>}
           </div>
         </div>
 
@@ -137,7 +138,7 @@ export function InterviewRoom({ sessionId, persona }: { sessionId: string; perso
         <form className="flex gap-2 border-t border-white/10 bg-black/60 px-4 py-2" onSubmit={(e) => { e.preventDefault(); iv.sendTyped(typed); setTyped(""); }}>
           <label className="sr-only" htmlFor="typed">Type your answer</label>
           <input id="typed" value={typed} onChange={(e) => setTyped(e.target.value)} className="flex-1 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-sm placeholder:text-white/40" placeholder="Type your answer and press Enter" />
-          <Button type="submit" variant="seal" disabled={!typed.trim()}>Send</Button>
+          <Button type="submit" disabled={!typed.trim()}>Send</Button>
         </form>
       )}
 
@@ -175,7 +176,7 @@ export function InterviewRoom({ sessionId, persona }: { sessionId: string; perso
         <DialogContent title="End the interview now?">
           <p className="text-sm text-ink/80">The interview will close and your report will be prepared from what has been said so far. A very short conversation may not be enough to score fairly.</p>
           <div className="mt-4 flex justify-end gap-2">
-            <DialogClose asChild><Button variant="outline">Keep going</Button></DialogClose>
+            <DialogClose render={<Button variant="outline" />}>Keep going</DialogClose>
             <Button variant="destructive" onClick={() => { setConfirmEnd(false); void iv.end(); }}>End interview</Button>
           </div>
         </DialogContent>
@@ -198,7 +199,7 @@ function Chip({ tone, children, onClose }: { tone: "amber" | "red" | "gray"; chi
   return (
     <p className={cn("max-w-xl rounded-full px-4 py-1.5 text-center text-xs backdrop-blur", t)}>
       {children}
-      {onClose && <button className="ml-2 underline" onClick={onClose}>Dismiss</button>}
+      {onClose && <Button variant="link" size="sm" className="ml-2 h-auto p-0 text-inherit" onClick={onClose}>Dismiss</Button>}
     </p>
   );
 }

@@ -1,9 +1,14 @@
 "use client";
 import Link from "next/link";
+import { Award } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { BadgeMedal } from "@/components/BadgeMedal";
-import { Button, Card, Empty, Loading, PageHeader } from "@/components/ui/primitives";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { Loading } from "@/components/shared/Loader";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { fmtDay } from "@/components/wizard";
 
 interface Badges {
@@ -24,7 +29,7 @@ export default function BadgesPage() {
   return (
     <>
       <PageHeader title="Badges" hint={`Pass a skill test with ${overview.data.passPercent}% or more to earn that skill's badge. Each badge means the skill is Verified.`}>
-        <Button asChild variant="seal">
+        <Button asChild>
           <Link href="/student/skills">Take a skill test</Link>
         </Button>
       </PageHeader>
@@ -35,9 +40,7 @@ export default function BadgesPage() {
       </Card>
 
       {badges.data.total === 0 ? (
-        <Empty>
-          No badges yet. <Link className="underline" href="/student/skills">Take your first skill test</Link>
-        </Empty>
+        <EmptyState icon={Award} title="No badges yet" description="Complete your first skill test to earn a badge. Each badge marks that skill Verified." action={{ label: "Take a skill test", href: "/student/skills" }} />
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {badges.data.badges.map((b) => (

@@ -4,7 +4,9 @@ import { useParams, useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api } from "@/lib/api";
 import { errorText, useSession } from "@/lib/aimock";
-import { Button, Card, CardContent, Loader } from "@/components/ui/primitives";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Loader } from "@/components/shared/Loader";
 import { useToast } from "@/components/providers";
 import { Notice, Skeleton } from "@/components/aimock/bits";
 import { RoundSteps, nextHref } from "@/components/aimock/Steps";
@@ -50,7 +52,7 @@ export default function SessionHub() {
           {over && <Notice tone="gray" title={s.state === "EXPIRED" ? "This attempt expired" : "This attempt was abandoned"}>Start a new mock interview from the dashboard.</Notice>}
           <div className="flex flex-wrap gap-2">
             {!over && s.state !== "FAILED" && s.state !== "INTERRUPTED" && (
-              <Button asChild variant="seal"><Link href={nextHref(s)}>{s.next?.label ?? "Open"}</Link></Button>
+              <Button asChild><Link href={nextHref(s)}>{s.next?.label ?? "Open"}</Link></Button>
             )}
             {s.active && !["EVALUATING", "INTERVIEW_COMPLETED"].includes(s.state) && (
               <Button variant="outline" disabled={abandon.isPending} onClick={() => confirm("Abandon this attempt? It cannot be reopened.") && abandon.mutate()}>Abandon attempt</Button>

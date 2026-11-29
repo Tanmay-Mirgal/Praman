@@ -3,10 +3,11 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { API_URL, api, type Me } from "@/lib/api";
-import { SealMark } from "@/components/AppShell";
-import { Button, Input, Select } from "@/components/ui/primitives";
+import { SealMark } from "@/components/shared/SealMark";
+import { Button } from "@/components/ui/button";
+import { Input, Select } from "@/components/ui/input";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/providers";
-import { cn } from "@/lib/utils";
 
 type Who = "student" | "officer";
 
@@ -87,22 +88,22 @@ export default function LoginPage() {
         </section>
 
         <section className="rounded-xl border border-line bg-white p-5">
-          <div role="tablist" aria-label="I am a" className="mb-4 grid grid-cols-2 gap-1 rounded-lg bg-claim-soft p-1 text-sm">
-            {(["student", "officer"] as const).map((w) => (
-              <button
-                key={w}
-                role="tab"
-                aria-selected={who === w}
-                onClick={() => {
-                  setWho(w);
-                  setMode("signin");
-                }}
-                className={cn("rounded-md px-3 py-1.5", who === w ? "bg-white font-medium shadow-sm" : "text-claim")}
-              >
-                {w === "student" ? "Student" : "Placement Officer"}
-              </button>
-            ))}
-          </div>
+          <Tabs
+            value={who}
+            onValueChange={(w) => {
+              setWho(w as Who);
+              setMode("signin");
+            }}
+          >
+            <TabsList aria-label="I am a" className="mb-4 grid grid-cols-2 gap-1">
+              <TabsTrigger value="student" className="text-center">
+                Student
+              </TabsTrigger>
+              <TabsTrigger value="officer" className="text-center">
+                Placement Officer
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
 
           <form onSubmit={submit} className="space-y-2">
             {who === "student" && mode === "register" && (
@@ -140,9 +141,9 @@ export default function LoginPage() {
             <>
               <p className="mt-3 text-center text-sm text-claim">
                 {mode === "signin" ? "New here? " : "Already have an account? "}
-                <button className="underline" onClick={() => setMode(mode === "signin" ? "register" : "signin")}>
+                <Button variant="link" size="sm" className="h-auto" onClick={() => setMode(mode === "signin" ? "register" : "signin")}>
                   {mode === "signin" ? "Create a student account" : "Sign in"}
-                </button>
+                </Button>
               </p>
               <div className="my-3 flex items-center gap-2 text-xs text-claim">
                 <span className="h-px flex-1 bg-line" /> or <span className="h-px flex-1 bg-line" />
@@ -164,9 +165,11 @@ export default function LoginPage() {
                   ]
               ).map(([label, mail]) => (
                 <li key={mail}>
-                  <button
+                  <Button
                     type="button"
-                    className="text-left underline decoration-line underline-offset-2 hover:decoration-ink"
+                    variant="link"
+                    size="sm"
+                    className="h-auto text-left"
                     onClick={() => {
                       setMode("signin");
                       setEmail(mail);
@@ -174,7 +177,7 @@ export default function LoginPage() {
                     }}
                   >
                     {label}: {mail}
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>

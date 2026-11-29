@@ -2,7 +2,11 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type AchievementView, type ProfileView } from "@/lib/api";
-import { Badge, Button, Card, CardContent, Empty, Input, Select, Textarea } from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { Input, Select, Textarea } from "@/components/ui/input";
 import { Field, ReadingResume, StepFrame, TagInput, useResumeSuggestions, type StepProps } from "@/components/wizard";
 
 interface Draft {
@@ -59,7 +63,7 @@ export function AchievementsStep({ profile, next, back, editing }: StepProps) {
       }}
       continueLabel={editing ? "Save and return to review" : profile.achievements.length ? "Continue" : "Skip for now"}
     >
-      {profile.achievements.length === 0 && !draft && <Empty>No achievements added yet.</Empty>}
+      {profile.achievements.length === 0 && !draft && <EmptyState compact title="No achievements added yet." />}
       {profile.achievements.map((a) => (
         <div key={a.id} className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-line bg-white p-3 text-sm">
           <div>
@@ -114,7 +118,7 @@ export function AchievementsStep({ profile, next, back, editing }: StepProps) {
               <TagInput value={draft.skills} onChange={(skills) => setDraft({ ...draft, skills })} />
             </Field>
             <div className="flex gap-2">
-              <Button variant="seal" disabled={draft.title.trim().length < 2 || save.isPending} onClick={() => saveDraft().catch(() => undefined)}>
+              <Button disabled={draft.title.trim().length < 2 || save.isPending} onClick={() => saveDraft().catch(() => undefined)}>
                 Save achievement
               </Button>
               <Button variant="outline" onClick={() => setDraft(null)}>

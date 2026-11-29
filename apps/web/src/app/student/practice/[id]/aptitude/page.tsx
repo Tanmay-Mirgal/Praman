@@ -5,7 +5,11 @@ import { useParams, useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { errorText, fmtClock, pct, useSession, type SessionView } from "@/lib/aimock";
-import { Button, Card, CardContent, Dialog, DialogClose, DialogContent, Loader, Table, Td, Th } from "@/components/ui/primitives";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { Loader } from "@/components/shared/Loader";
+import { Table, Td, Th } from "@/components/ui/table";
 import { useToast } from "@/components/providers";
 import { Bar, Kbd, Notice, ScoreRing, Skeleton, toneFor } from "@/components/aimock/bits";
 import { cn } from "@/lib/utils";
@@ -43,7 +47,7 @@ export default function AptitudePage() {
               <li>One question at a time. You can move back and forth, mark questions for review and clear a response. Answers are saved as you go.</li>
               <li>There is no negative marking. Answers and explanations appear only after you submit.</li>
             </ul>
-            <Button variant="seal" disabled={start.isPending} onClick={() => start.mutate()}>{start.isPending ? "Starting..." : "Start assessment"}</Button>
+            <Button disabled={start.isPending} onClick={() => start.mutate()}>{start.isPending ? "Starting..." : "Start assessment"}</Button>
           </CardContent>
         </Card>
       )}
@@ -219,7 +223,7 @@ function Exam({ session, onDone }: { session: SessionView; onDone: () => void })
           <div className={cn("ml-auto rounded-lg border px-3 py-1.5 font-mono text-lg tabular-nums", low ? "border-alarm/40 bg-alarm-soft text-alarm" : "border-line bg-paper")} role="timer" aria-label={`Time remaining ${fmtClock(remaining)}`}>
             {fmtClock(remaining)}
           </div>
-          <Button variant="seal" onClick={() => { flush(); setConfirm(true); }} disabled={submitting}>Submit</Button>
+          <Button onClick={() => { flush(); setConfirm(true); }} disabled={submitting}>Submit</Button>
         </div>
       </header>
 
@@ -285,8 +289,8 @@ function Exam({ session, onDone }: { session: SessionView; onDone: () => void })
           <p className="text-sm text-ink/80">You have answered {stats.answered} of {qs.length} questions{stats.marked ? `, and ${stats.marked} are marked for review` : ""}. You cannot change answers after submitting.</p>
           {stats.unanswered > 0 && <p className="mt-2 text-sm text-lapse">{stats.unanswered} {stats.unanswered === 1 ? "question is" : "questions are"} unanswered.</p>}
           <div className="mt-4 flex justify-end gap-2">
-            <DialogClose asChild><Button variant="outline">Keep working</Button></DialogClose>
-            <Button variant="seal" disabled={submitting} onClick={() => { setConfirm(false); void submit(false); }}>{submitting ? "Submitting..." : "Submit now"}</Button>
+            <DialogClose render={<Button variant="outline" />}>Keep working</DialogClose>
+            <Button disabled={submitting} onClick={() => { setConfirm(false); void submit(false); }}>{submitting ? "Submitting..." : "Submit now"}</Button>
           </div>
         </DialogContent>
       </Dialog>
@@ -377,7 +381,7 @@ function ResultView({ session }: { session: SessionView }) {
             </CardContent>
           </Card>
           <div className="flex gap-2 pb-6">
-            {canNext && <Button variant="seal" onClick={() => router.push(`/student/practice/${session.id}/coding`)}>Continue to Round 2</Button>}
+            {canNext && <Button onClick={() => router.push(`/student/practice/${session.id}/coding`)}>Continue to Round 2</Button>}
             {!canNext && <Button asChild variant="outline"><Link href={`/student/practice/${session.id}`}>Back to overview</Link></Button>}
           </div>
         </>

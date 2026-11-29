@@ -3,7 +3,11 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { API_URL, api, type ProfileView, type ProjectView } from "@/lib/api";
 import { useToast } from "@/components/providers";
-import { Badge, Button, Card, CardContent, Empty, Input, Select, Textarea } from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { Input, Select, Textarea } from "@/components/ui/input";
 import { Field, ReadingResume, StepFrame, TagInput, useResumeSuggestions, type StepProps } from "@/components/wizard";
 
 interface Suggestions {
@@ -84,7 +88,7 @@ export function ProjectsStep({ profile, next, back, editing }: StepProps) {
     >
       <section aria-label="Your projects" className="space-y-2">
         <h2 className="text-lg font-semibold">Your projects ({profile.projects.length})</h2>
-        {profile.projects.length === 0 && <Empty>No projects yet. Add your first project below.</Empty>}
+        {profile.projects.length === 0 && <EmptyState compact title="No projects yet. Add your first project below." />}
         {profile.projects.map((p) => (
           <ProjectCard key={p.id} p={p} onEdit={() => setDraft({ id: p.id, title: p.title, description: p.description, contribution: p.contribution, skills: p.skills, link: p.link })} onRemove={() => remove(p.id)} onAddSkill={(s) => save.mutate(list.map((x) => (x.id === p.id ? { ...x, skills: [...new Set([...x.skills, s])] } : x)))} onRepoRemoved={refresh} />
         ))}
@@ -110,7 +114,7 @@ export function ProjectsStep({ profile, next, back, editing }: StepProps) {
               <Input value={draft.link} onChange={(e) => setDraft({ ...draft, link: e.target.value })} placeholder="https://" />
             </Field>
             <div className="flex gap-2">
-              <Button variant="seal" disabled={draft.title.trim().length < 2 || save.isPending} onClick={() => saveDraft().catch(() => undefined)}>
+              <Button disabled={draft.title.trim().length < 2 || save.isPending} onClick={() => saveDraft().catch(() => undefined)}>
                 {save.isPending ? "Saving..." : "Save project"}
               </Button>
               <Button variant="outline" onClick={() => setDraft(null)}>
@@ -158,12 +162,12 @@ function ProjectCard({ p, onEdit, onRemove, onAddSkill, onRepoRemoved }: { p: Pr
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="font-medium">
-            {p.title} {p.repo && <Badge tone="gray">GitHub: {p.repo.fullName}</Badge>}
+            {p.title} {p.repo && <Badge variant="unverified">GitHub: {p.repo.fullName}</Badge>}
           </p>
           {p.contribution ? <p className="text-claim">{p.contribution}</p> : p.description ? <p className="text-claim">{p.description}</p> : <p className="text-lapse">Add what you personally did on this project.</p>}
           <div className="mt-1 flex flex-wrap gap-1">
             {p.skills.map((s) => (
-              <Badge key={s} tone="blue">
+              <Badge key={s} variant="progress">
                 {s}
               </Badge>
             ))}
@@ -193,9 +197,9 @@ function ProjectCard({ p, onEdit, onRemove, onAddSkill, onRepoRemoved }: { p: Pr
         <p className="mt-2 text-xs text-claim">
           Detected in the repository, not yet counted as evidence:{" "}
           {suggested.map((s) => (
-            <button key={s} className="mr-1 rounded-full border border-line px-2 py-0.5 hover:bg-paper" onClick={() => onAddSkill(s)} aria-label={`Add ${s} to this project`}>
+            <Button key={s} variant="outline" size="sm" className="mr-1 h-6 rounded-full px-2 text-xs" onClick={() => onAddSkill(s)} aria-label={`Add ${s} to this project`}>
               + {s}
-            </button>
+            </Button>
           ))}
         </p>
       )}
@@ -302,9 +306,9 @@ function GithubPicker({ profile, toast, onChanged }: { profile: ProfileView; toa
           {error && (
             <p className="rounded-lg bg-lapse-soft p-2 text-sm text-lapse">
               {error} You can keep going without GitHub.{" "}
-              <button className="underline" onClick={() => load(Math.max(1, page))}>
+              <Button variant="link" size="sm" className="h-auto" onClick={() => load(Math.max(1, page))}>
                 Try again
-              </button>
+              </Button>
             </p>
           )}
           <ul className="max-h-80 divide-y divide-line overflow-y-auto rounded-lg border border-line">
@@ -340,7 +344,7 @@ function GithubPicker({ profile, toast, onChanged }: { profile: ProfileView; toa
                 {loading ? "Loading..." : "Load older repositories"}
               </Button>
             )}
-            <Button variant="seal" disabled={Object.keys(picked).length === 0 || importSel.isPending} onClick={() => importSel.mutate()}>
+            <Button disabled={Object.keys(picked).length === 0 || importSel.isPending} onClick={() => importSel.mutate()}>
               {importSel.isPending ? "Adding..." : `Add ${Object.keys(picked).length || ""} selected`.replace("  ", " ")}
             </Button>
           </div>

@@ -2,7 +2,10 @@
 import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { Badge, Card, Empty, Loading } from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { Loading } from "@/components/shared/Loader";
 
 interface Proof {
   name: string;
@@ -22,7 +25,7 @@ export default function PublicProof() {
   return (
     <main className="mx-auto max-w-2xl space-y-4 p-6">
       {q.isLoading && <Loading />}
-      {q.isError && <Empty>This proof link is invalid or has expired. Ask the student for a new one.</Empty>}
+      {q.isError && <EmptyState compact title="This proof link is invalid or has expired. Ask the student for a new one." />}
       {q.data && (
         <>
           <header>
@@ -53,7 +56,7 @@ export default function PublicProof() {
                 {q.data.verifiedSkills.map((s) => (
                   <li key={s.name} className="rounded-lg border border-line p-3">
                     <p className="font-medium">
-                      {s.name} <Badge tone="green">Verified</Badge>
+                      {s.name} <Badge variant="verified">Verified</Badge>
                     </p>
                     <ul className="mt-1 list-disc pl-5 text-xs text-claim">
                       {s.proof.map((x, i) => (

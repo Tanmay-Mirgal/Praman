@@ -2,7 +2,12 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { api, type DriveCard } from "@/lib/api";
-import { Badge, Button, Empty, Loading, PageHeader, Table, Td, Th } from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { Loading } from "@/components/shared/Loader";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { Table, Td, Th } from "@/components/ui/table";
 import { fmtDay } from "@/components/wizard";
 
 export default function OfficerDrives() {
@@ -10,12 +15,12 @@ export default function OfficerDrives() {
   return (
     <>
       <PageHeader title="Drives" hint="Paste a job description, review the suggested requirements, publish.">
-        <Button asChild variant="seal">
+        <Button asChild>
           <Link href="/officer/drives/new">Create a drive</Link>
         </Button>
       </PageHeader>
       {q.isLoading && <Loading />}
-      {q.data && q.data.drives.length === 0 && <Empty>No drives yet. Create your first drive.</Empty>}
+      {q.data && q.data.drives.length === 0 && <EmptyState compact title="No drives yet. Create your first drive." />}
       {q.data && q.data.drives.length > 0 && (
         <Table>
           <thead>
@@ -35,7 +40,7 @@ export default function OfficerDrives() {
                 <Td>{d.roleTitle}</Td>
                 <Td>{fmtDay(d.deadline)}</Td>
                 <Td>
-                  <Badge tone={d.status === "published" ? "green" : "gray"}>{d.status === "published" ? "Published" : "Draft"}</Badge>
+                  <Badge variant={d.status === "published" ? "verified" : "unverified"}>{d.status === "published" ? "Published" : "Draft"}</Badge>
                 </Td>
                 <Td>
                   {d.applications} ({d.shortlisted} shortlisted)

@@ -2,7 +2,9 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Milestone, type RoadmapView } from "@/lib/api";
-import { Badge, Button, Loader } from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Loader } from "@/components/shared/Loader";
 
 export const useRoadmap = () =>
   useQuery({
@@ -12,10 +14,10 @@ export const useRoadmap = () =>
     refetchInterval: (q) => (q.state.data?.roadmap?.resourcesStatus === "pending" ? 3000 : false),
   });
 
-const EVIDENCE: Record<Milestone["evidenceState"], { text: string; tone: "gray" | "orange" | "blue" }> = {
-  no_evidence_yet: { text: "No evidence yet", tone: "gray" },
-  self_declared: { text: "Unverified", tone: "orange" },
-  has_evidence: { text: "In Progress (evidence on profile)", tone: "blue" },
+const EVIDENCE: Record<Milestone["evidenceState"], { text: string; tone: "unverified" | "attention" | "progress" }> = {
+  no_evidence_yet: { text: "No evidence yet", tone: "unverified" },
+  self_declared: { text: "Unverified", tone: "attention" },
+  has_evidence: { text: "In Progress (evidence on profile)", tone: "progress" },
 };
 
 const KIND_LABEL: Record<Milestone["resources"][number]["kind"], string> = {
@@ -111,8 +113,8 @@ export function RoadmapMap({ r }: { r: RoadmapView }) {
               </span>
               {!m.done && (
                 <span className="mt-1.5 flex flex-wrap gap-1.5">
-                  <Badge tone={EVIDENCE[m.evidenceState].tone}>{EVIDENCE[m.evidenceState].text}</Badge>
-                  {current && <Badge tone="green">You are here</Badge>}
+                  <Badge variant={EVIDENCE[m.evidenceState].tone}>{EVIDENCE[m.evidenceState].text}</Badge>
+                  {current && <Badge variant="verified">You are here</Badge>}
                 </span>
               )}
             </button>
@@ -139,8 +141,8 @@ export function RoadmapMap({ r }: { r: RoadmapView }) {
                 <p className="text-xs text-claim">Step {open.index} of {r.milestones.length}</p>
                 <h2 className="text-xl font-semibold">{open.skill}</h2>
                 <p className="mt-1 flex flex-wrap gap-1.5">
-                  <Badge tone={EVIDENCE[open.evidenceState].tone}>{EVIDENCE[open.evidenceState].text}</Badge>
-                  {open.done && <Badge tone="green">Done</Badge>}
+                  <Badge variant={EVIDENCE[open.evidenceState].tone}>{EVIDENCE[open.evidenceState].text}</Badge>
+                  {open.done && <Badge variant="verified">Done</Badge>}
                 </p>
               </div>
               <Button variant="outline" onClick={() => setOpenId(null)}>Close</Button>
@@ -188,8 +190,8 @@ export function RoadmapMap({ r }: { r: RoadmapView }) {
                   <li key={`${x.url}-${i}`}>
                     <a href={x.url} target="_blank" rel="noopener noreferrer" className="block rounded-lg border border-line p-2.5 hover:border-ink/40">
                       <span className="flex flex-wrap items-center gap-1.5">
-                        <Badge tone="gray">{KIND_LABEL[x.kind]}</Badge>
-                        {!x.verified && <Badge tone="orange">Opens a search</Badge>}
+                        <Badge variant="unverified">{KIND_LABEL[x.kind]}</Badge>
+                        {!x.verified && <Badge variant="attention">Opens a search</Badge>}
                       </span>
                       <span className="mt-1 block font-medium">{x.title}</span>
                       {x.provider && <span className="block text-xs text-claim">{x.provider}</span>}
@@ -207,7 +209,7 @@ export function RoadmapMap({ r }: { r: RoadmapView }) {
               <p className="mt-1 text-claim"><b>You are done when:</b> {open.completionCheck}</p>
             </section>
 
-            <Button className="mt-5 w-full" variant={open.done ? "outline" : "seal"} disabled={step.isPending} onClick={() => step.mutate({ id: open.id, done: !open.done })}>
+            <Button className="mt-5 w-full" variant={open.done ? "outline" : "default"} disabled={step.isPending} onClick={() => step.mutate({ id: open.id, done: !open.done })}>
               {open.done ? "Mark as not done" : "Mark this step done"}
             </Button>
           </aside>

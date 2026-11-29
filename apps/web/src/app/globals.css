@@ -1,21 +1,26 @@
+@import "../styles/tokens.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-body {
-  @apply bg-paper font-sans text-ink antialiased;
+@layer base {
+  body {
+    @apply bg-background font-sans text-sm text-foreground antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-sans font-semibold tracking-tight;
+  }
+  /* Visible keyboard focus everywhere. */
+  :focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
 }
 
-h1,
-h2,
-h3 {
-  @apply font-display;
-}
-
-/* Visible keyboard focus everywhere. */
-:focus-visible {
-  outline: 2px solid #2457c5;
-  outline-offset: 2px;
+/* Metrics, skill counts and badges: monospace with fixed-width digits. */
+.metric {
+  @apply font-mono tabular-nums;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -4,7 +4,11 @@ import { useParams, useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api } from "@/lib/api";
 import { errorText, fmtClock, pct, ROUND_TITLES, useSession } from "@/lib/aimock";
-import { Badge, Button, Card, CardContent, Loader, Table, Td, Th } from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Loader } from "@/components/shared/Loader";
+import { Table, Td, Th } from "@/components/ui/table";
 import { useToast } from "@/components/providers";
 import { Bar, Notice, ScoreRing, Skeleton, toneFor } from "@/components/aimock/bits";
 import { cn } from "@/lib/utils";
@@ -68,7 +72,7 @@ export default function ReportPage() {
             </div>
             <div className="min-w-[16rem] flex-1 space-y-3">
               <div className="flex items-center gap-2">
-                <Badge tone={q.status === "would_qualify" ? "green" : q.status === "would_not_qualify" ? "orange" : "gray"}>{q.status === "would_qualify" ? "Would have qualified" : q.status === "would_not_qualify" ? "Would not have qualified" : "Incomplete"}</Badge>
+                <Badge variant={q.status === "would_qualify" ? "verified" : q.status === "would_not_qualify" ? "attention" : "unverified"}>{q.status === "would_qualify" ? "Would have qualified" : q.status === "would_not_qualify" ? "Would not have qualified" : "Incomplete"}</Badge>
                 <span className="text-xs text-claim">Simulated outcome</span>
               </div>
               <p className="text-sm text-ink/80">{q.note}</p>
@@ -173,7 +177,7 @@ export default function ReportPage() {
                   <ul className="space-y-3">
                     {ev.questions.map((x: any, i: number) => (
                       <li key={i} className="rounded-lg border border-line p-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2"><b>{x.question}</b><Badge tone={x.verdict === "strong" ? "green" : x.verdict === "adequate" ? "blue" : x.verdict === "weak" ? "orange" : "gray"}>{x.verdict}{x.score !== null ? ` · ${x.score}/10` : ""}</Badge></div>
+                        <div className="flex flex-wrap items-center justify-between gap-2"><b>{x.question}</b><Badge variant={x.verdict === "strong" ? "verified" : x.verdict === "adequate" ? "progress" : x.verdict === "weak" ? "attention" : "unverified"}>{x.verdict}{x.score !== null ? ` · ${x.score}/10` : ""}</Badge></div>
                         <p className="mt-1"><span className="text-claim">You said: </span>{x.answerSummary}</p>
                         <p className="mt-1">{x.feedback}</p>
                         {x.improvedAnswer && <p className="mt-2 rounded-md bg-seal-soft p-2 text-xs"><b>A stronger answer: </b>{x.improvedAnswer}</p>}
@@ -204,7 +208,7 @@ export default function ReportPage() {
 
       <p className="text-xs text-claim">{r.notice}</p>
       <div className="flex flex-wrap gap-2 pb-8">
-        <Button variant="seal" onClick={() => router.push("/student/practice")}>Back to dashboard</Button>
+        <Button onClick={() => router.push("/student/practice")}>Back to dashboard</Button>
         <Button asChild variant="outline"><Link href="/student/roadmap">Open my roadmap</Link></Button>
       </div>
     </div>
@@ -258,7 +262,7 @@ function Improvement({ imp, id }: { imp: R; id: string }) {
         )}
         <div className={cn("flex flex-wrap items-center justify-between gap-3 rounded-lg bg-seal-soft p-3 text-sm")}>
           <span>{imp.nextMockNote} <span className="text-claim">These items were also added to your roadmap without changing your progress there.</span></span>
-          <Button asChild variant="seal"><Link href="/student/practice" onClick={() => void id}>Start next mock interview</Link></Button>
+          <Button asChild><Link href="/student/practice" onClick={() => void id}>Start next mock interview</Link></Button>
         </div>
       </CardContent>
     </Card>

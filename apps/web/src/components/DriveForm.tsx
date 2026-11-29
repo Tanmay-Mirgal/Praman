@@ -4,7 +4,10 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type DriveCard } from "@/lib/api";
 import { useToast } from "@/components/providers";
-import { Button, Card, CardContent, Input, PageHeader, Textarea } from "@/components/ui/primitives";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input, Textarea } from "@/components/ui/input";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { Field, TagInput } from "@/components/wizard";
 
 interface Suggest {
@@ -153,7 +156,7 @@ export function DriveForm({ initial, applications = 0 }: { initial?: DriveCard; 
               Add another window
             </Button>
           </fieldset>
-          <Button variant={editing ? "outline" : "seal"} disabled={!basicsOk || analyze.isPending} onClick={() => analyze.mutate()}>
+          <Button variant={editing ? "outline" : "default"} disabled={!basicsOk || analyze.isPending} onClick={() => analyze.mutate()}>
             {analyze.isPending ? "Reading the job description..." : editing ? "Re-suggest skills from the job description" : reviewed ? "Suggest requirements again" : "Suggest required and preferred skills"}
           </Button>
         </CardContent>
@@ -186,7 +189,7 @@ export function DriveForm({ initial, applications = 0 }: { initial?: DriveCard; 
             <div className="flex flex-wrap gap-2">
               {editing ? (
                 <>
-                  <Button variant="seal" disabled={busy || !basicsOk} onClick={() => save.mutate(false)}>
+                  <Button disabled={busy || !basicsOk} onClick={() => save.mutate(false)}>
                     {save.isPending ? "Saving..." : "Save changes"}
                   </Button>
                   {initial!.status === "draft" && (
@@ -200,7 +203,7 @@ export function DriveForm({ initial, applications = 0 }: { initial?: DriveCard; 
                 </>
               ) : (
                 <>
-                  <Button variant="seal" disabled={busy} onClick={() => create.mutate(true)}>
+                  <Button disabled={busy} onClick={() => create.mutate(true)}>
                     {create.isPending ? "Saving..." : "3. Confirm and publish"}
                   </Button>
                   <Button variant="outline" disabled={busy} onClick={() => create.mutate(false)}>

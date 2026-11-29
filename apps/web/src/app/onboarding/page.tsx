@@ -3,14 +3,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { API_URL, api, uploadPdf, type Me, type SkillView } from "@/lib/api";
-import { SealMark } from "@/components/AppShell";
+import { SealMark } from "@/components/shared/SealMark";
+import { TARGET_ROLES } from "@/features/profile/hooks";
 import { useToast } from "@/components/providers";
-import { Badge, Button, Input, Loader, Loading, Select, SkillBadge } from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input, Select } from "@/components/ui/input";
+import { Loader, Loading } from "@/components/shared/Loader";
+import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Field, ReadingResume, StepFrame, useProfile, useResumeSuggestions, type StepProps } from "@/components/wizard";
 import { ProjectsStep } from "@/components/ProjectsStep";
 import { AchievementsStep } from "@/components/AchievementsStep";
 
-const ROLES = ["Backend Developer", "Frontend Developer", "Full-Stack Developer", "Software Engineer", "Data Analyst", "Data Scientist"];
+const ROLES = TARGET_ROLES;
 const CATEGORIES: Array<[SkillView["category"], string]> = [
   ["language", "Languages"],
   ["framework", "Frameworks"],
@@ -39,7 +44,7 @@ export default function OnboardingPage() {
     if (wanted >= 1 && wanted <= 7) {
       setStep(wanted);
       setEditing(q.get("edit") === "1");
-    } else if (profile.data.onboarding.done) router.replace("/student");
+    } else if (profile.data.onboarding.done) router.replace("/dashboard");
     else setStep(profile.data.onboarding.step);
   }, [profile.data, step, router]);
 
@@ -75,7 +80,7 @@ export default function OnboardingPage() {
           <span className="font-display text-xl font-semibold">Praman</span>
         </span>
         {p.onboarding.done && (
-          <Button variant="ghost" onClick={() => router.push("/student")}>
+          <Button variant="ghost" onClick={() => router.push("/dashboard")}>
             Back to dashboard
           </Button>
         )}
@@ -85,7 +90,7 @@ export default function OnboardingPage() {
       {step === 3 && <StepSkills {...props} />}
       {step === 4 && <ProjectsStep {...props} />}
       {step === 5 && <AchievementsStep {...props} />}
-      {step === 6 && <StepReview {...props} onEdit={editFrom} onContinue={() => (p.onboarding.done ? router.push("/student") : go(7))} onBackTo={() => go(5, false)} />}
+      {step === 6 && <StepReview {...props} onEdit={editFrom} onContinue={() => (p.onboarding.done ? router.push("/dashboard") : go(7))} onBackTo={() => go(5, false)} />}
       {step === 7 && <StepRoadmap {...props} onBackTo={() => go(6, false)} />}
     </div>
   );
@@ -161,15 +166,17 @@ function StepAbout({ profile, next, back, editing }: StepProps) {
         <legend className="mb-1 text-sm font-medium">Target role</legend>
         <div className="flex flex-wrap gap-2">
           {[...ROLES, "custom"].map((r) => (
-            <button
+            <Button
               key={r}
               type="button"
+              size="sm"
+              variant={roleChoice === r ? "default" : "outline"}
               aria-pressed={roleChoice === r}
               onClick={() => setRoleChoice(r)}
-              className={`rounded-full border px-3 py-1.5 text-sm ${roleChoice === r ? "border-ink bg-ink text-white" : "border-line bg-white hover:bg-paper"}`}
+              className="rounded-full"
             >
               {r === "custom" ? "Something else" : r}
-            </button>
+            </Button>
           ))}
         </div>
         {roleChoice === "custom" && <Input className="mt-2" value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="Type your target role" aria-label="Custom target role" />}
@@ -190,11 +197,11 @@ function StepAbout({ profile, next, back, editing }: StepProps) {
         </div>
         <p className="mt-2 text-xs">
           {u.academics.confirmed ? (
-            <Badge tone="green">
+            <Badge variant="verified">
               Officer-confirmed: CGPA {u.academics.confirmed.cgpa}, backlogs {u.academics.confirmed.backlogs}
             </Badge>
           ) : (
-            <Badge tone="orange">Not yet confirmed by your Placement Officer</Badge>
+            <Badge variant="attention">Not yet confirmed by your Placement Officer</Badge>
           )}
         </p>
       </div>
@@ -251,7 +258,7 @@ function StepResume({ profile, next, back, editing }: StepProps) {
       {!r ? (
         <div className="rounded-xl border-2 border-dashed border-line bg-white p-8 text-center">
           <p className="text-sm text-claim">PDF only, up to 5 MB.</p>
-          <Button className="mt-3" variant="seal" disabled={upload.isPending} onClick={() => fileRef.current?.click()}>
+          <Button className="mt-3" disabled={upload.isPending} onClick={() => fileRef.current?.click()}>
             {upload.isPending ? "Uploading..." : "Choose a PDF"}
           </Button>
         </div>
@@ -365,9 +372,9 @@ function StepSkills({ profile, next, back, editing }: StepProps) {
                     >
                       {c.name}
                     </button>
-                    <button type="button" aria-label={`Remove ${c.name}`} className="text-claim hover:text-alarm" onClick={() => setChips(chips.filter((_, k) => k !== i))}>
+                    <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${c.name}`} className="size-5 rounded-full" onClick={() => setChips(chips.filter((_, k) => k !== i))}>
                       ×
-                    </button>
+                    </Button>
                   </span>
                 ),
               )}
@@ -463,7 +470,7 @@ function StepReview({ profile, back, onEdit, onContinue }: StepProps & { onEdit:
           <ul className="flex flex-wrap gap-2">
             {profile.skills.map((s) => (
               <li key={s.name} className="flex items-center gap-1 rounded-full border border-line px-2.5 py-1">
-                {s.name} <SkillBadge status={s.status} />
+                {s.name} <StatusBadge status={s.status} />
               </li>
             ))}
           </ul>
@@ -511,14 +518,14 @@ function StepRoadmap({ back, onBackTo }: StepProps & { onBackTo: () => void }) {
     mutationFn: () => api("/me/roadmap/generate", { body: {} }),
     onSuccess: async () => {
       await qc.invalidateQueries();
-      router.replace("/student");
+      router.replace("/dashboard");
     },
   });
   const finish = useMutation({
     mutationFn: () => api("/me/onboarding/finish", { body: {} }),
     onSuccess: async () => {
       await qc.invalidateQueries();
-      router.replace("/student");
+      router.replace("/dashboard");
     },
   });
   useEffect(() => {
