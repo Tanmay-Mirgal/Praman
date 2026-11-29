@@ -16,3 +16,5 @@ export * from "./reportView";
 export * from "./skillTiers";
 export * from "./bundles";
 export * from "./matching";
+export * from "./academics";
+export * from "./jd";
