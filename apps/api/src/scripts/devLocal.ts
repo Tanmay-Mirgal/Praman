@@ -1,7 +1,7 @@
 /**
  * Runs the whole API against a throw-away in-memory MongoDB, seeded with the demo colleges. Nothing touches Atlas.
  *   npm run dev:local -w @praman/api       (reads NVIDIA_API_KEY etc. from the repo-root .env)
- * Add PISTON_URL=http://localhost:2000 to enable Round 2. Sign in with a seeded student (see the printed credentials).
+ * Set PISTON_URL (and PISTON_API_KEY) in .env to enable Round 2. Sign in with a seeded student (see the printed credentials).
  */
 import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
@@ -12,7 +12,6 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const cache = path.resolve(here, "../../../../.cache");
 process.env.MONGOMS_DOWNLOAD_DIR ??= path.join(cache, "mongodb-binaries");
 process.env.MONGOMS_MD5_CHECK ??= "false";
-process.env.PISTON_URL ??= "http://localhost:2000"; // the local Piston container, if running
 
 // Keep the throw-away database next to the repo instead of the system temp folder, which can be a nearly full system drive.
 const dbPath = path.join(cache, "mongo-dev-data");
