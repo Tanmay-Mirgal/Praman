@@ -20,7 +20,8 @@ export const avatarConfig = {
     return (process.env.LIVEAVATAR_SANDBOX ?? "false").toLowerCase() === "true";
   },
   get maxSessionSec() {
-    return Number(process.env.LIVEAVATAR_MAX_SESSION_SEC ?? 1800);
+    const n = Number(process.env.LIVEAVATAR_MAX_SESSION_SEC ?? 1800);
+    return this.sandbox ? Math.min(n, 60) : n; // sandbox sessions are capped at 60 s by the service
   },
   /** LIVEAVATAR_AVATARS = {"senior-swe":"<uuid>", ...}; LIVEAVATAR_AVATAR_ID is the default for any persona without one. */
   idFor(personaId: string): string {
