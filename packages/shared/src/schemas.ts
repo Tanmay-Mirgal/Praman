@@ -58,6 +58,12 @@ export const achievementInputSchema = z.object({
 });
 export const achievementsSchema = z.object({ achievements: z.array(achievementInputSchema).max(30) });
 
+/** A meeting link is rendered as an href, so only https is accepted (never javascript: or data:). Empty clears it. */
+export const meetingUrlSchema = z.union([z.literal(""), z.string().trim().max(300).url().refine((u) => /^https:\/\//i.test(u), "The meeting link must start with https://")]);
+
+export const OFFER_STATUSES = ["offered", "accepted", "declined"] as const;
+export const offerBodySchema = z.object({ ctcLpa: z.coerce.number().min(0).max(500), status: z.enum(OFFER_STATUSES).default("offered") });
+
 export const driveInputSchema = z.object({
   company: z.string().trim().min(1).max(120),
   roleTitle: z.string().trim().min(1).max(120),
@@ -75,4 +81,5 @@ export const driveInputSchema = z.object({
   maxBacklogs: z.coerce.number().int().min(0).max(50).nullish(),
   ctcLpa: z.coerce.number().min(0).max(500).nullish(),
   allowedBranches: z.array(z.string().trim().min(1).max(60)).max(15).default([]),
+  meetingUrl: meetingUrlSchema.optional(),
 });

@@ -7,6 +7,7 @@ export interface SentMail {
   html: string;
   messageId?: string;
   replyTo?: string;
+  icalEvent?: { method?: string; content?: string };
 }
 
 /**
@@ -30,7 +31,7 @@ export function fakeTransport(opts: { delayMs?: number } = {}) {
         if (opts.delayMs) await new Promise((r) => setTimeout(r, opts.delayMs));
         const next = failures.get(to)?.shift();
         if (next) throw Object.assign(new Error(String(next.response ?? next.message ?? "smtp error")), next);
-        sent.push({ to, subject: String(msg.subject), text: String(msg.text), html: String(msg.html), messageId: msg.messageId as string | undefined, replyTo: msg.replyTo as string | undefined });
+        sent.push({ to, subject: String(msg.subject), text: String(msg.text), html: String(msg.html), messageId: msg.messageId as string | undefined, replyTo: msg.replyTo as string | undefined, icalEvent: msg.icalEvent as SentMail["icalEvent"] });
         return { messageId: String(msg.messageId ?? "fake") };
       } finally {
         inFlight--;

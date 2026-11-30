@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { fmtDate } from "@/components/wizard";
 import { BUCKET_LABEL, type ApplicantRow, type Bucket } from "../schemas/types";
 import { ApplicantProofDrawer } from "./ApplicantProofDrawer";
+import { RecordOfferDialog } from "./RecordOfferDialog";
 import { ShortlistApprovalDialog } from "./ShortlistApprovalDialog";
 
 const ORDER: Bucket[] = ["auto_shortlisted", "borderline", "below_threshold"];
@@ -18,11 +19,12 @@ const STAGE: Record<string, string> = { applied: "Applied", shortlisted: "Shortl
  * Applicants grouped into Auto-shortlisted, Borderline and Below threshold, best match first. Selecting people and
  * approving opens the review dialog; nothing is emailed from here directly.
  */
-export function ApplicantsBoard({ driveId, applications, onReject, onCancelInterview }: { driveId: string; applications: ApplicantRow[]; onReject: (id: string) => void; onCancelInterview: (slotId: string) => void }) {
+export function ApplicantsBoard({ driveId, applications, defaultCtc = null, onReject, onCancelInterview }: { driveId: string; applications: ApplicantRow[]; defaultCtc?: number | null; onReject: (id: string) => void; onCancelInterview: (slotId: string) => void }) {
   const open = useMemo(() => applications.filter((a) => a.stage === "applied"), [applications]);
   const [selected, setSelected] = useState<Set<string>>(() => new Set(open.filter((a) => a.match.bucket === "auto_shortlisted").map((a) => a.id)));
   const [proof, setProof] = useState<string | null>(null);
   const [review, setReview] = useState<string[] | null>(null);
+  const [offerFor, setOfferFor] = useState<ApplicantRow | null>(null);
   const [topN, setTopN] = useState("5");
   const groups = ORDER.map((b) => ({ bucket: b, rows: applications.filter((a) => a.match.bucket === b) }));
   const toggle = (id: string, on: boolean) => setSelected((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
@@ -67,7 +69,11 @@ export function ApplicantsBoard({ driveId, applications, onReject, onCancelInter
                         </button>
                         {a.match.academics === "needs_confirmation" && <Badge variant="attention">Academics unconfirmed</Badge>}
                         <span className="metric w-14 text-right font-medium">{Math.round(a.match.score)}%</span>
-                        <Badge variant="neutral">{STAGE[a.stage] ?? a.stage}</Badge>
+                        <Badge variant={a.offer?.status === "accepted" ? "verified" : a.offer?.status === "declined" ? "blocked" : "neutral"}>{STAGE[a.stage] ?? a.stage}</Badge>
+                        {a.offer && <span className="metric text-xs text-muted-foreground">{a.offer.ctcLpa} LPA · {a.offer.status}</span>}
+                        {["interview_scheduled", "offered"].includes(a.stage) && (
+                          <Button variant="outline" size="sm" onClick={() => setOfferFor(a)}>{a.offer ? "Update offer" : "Record offer"}</Button>
+                        )}
                         {a.interview && (
                           <span className="text-xs text-muted-foreground">
                             {fmtDate(a.interview.start)} <Button variant="link" size="sm" className="text-xs" onClick={() => onCancelInterview(a.interview!.id)}>cancel</Button>
@@ -86,6 +92,7 @@ export function ApplicantsBoard({ driveId, applications, onReject, onCancelInter
       </CardContent>
       <ApplicantProofDrawer driveId={driveId} appId={proof} onClose={() => setProof(null)} />
       <ShortlistApprovalDialog driveId={driveId} ids={review} onClose={() => setReview(null)} />
+      <RecordOfferDialog driveId={driveId} row={offerFor} defaultCtc={defaultCtc} onClose={() => setOfferFor(null)} />
     </Card>
   );
 }

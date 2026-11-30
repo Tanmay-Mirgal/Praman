@@ -43,6 +43,25 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   return parse<T>(res);
 }
 
+/** Downloads a file from the API (CSV, calendar). `api()` only reads JSON, so this reads the body as a blob. */
+export async function downloadFile(path: string, filename: string, init: { method?: string; body?: unknown } = {}): Promise<void> {
+  const res = await fetch(`${API_URL}${path}`, {
+    method: init.method ?? (init.body === undefined ? "GET" : "POST"),
+    credentials: "include",
+    headers: init.body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+  });
+  if (!res.ok) await parse<never>(res);
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 /** Resume upload: the raw PDF bytes, not multipart. */
 export async function uploadPdf<T>(path: string, file: File): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, {
@@ -200,13 +219,14 @@ export interface DriveCard {
   ctcLpa?: number | null;
   interviewMinutes: number;
   interviewer: string;
+  meetingUrl?: string;
   availability: Array<{ start: string; end: string }>;
 }
 export interface StudentDrive extends DriveCard {
   open: boolean;
   eligibility: Eligibility;
   application: { id: string; stage: string } | null;
-  interviews: Array<{ id: string; start: string; end: string; interviewer: string }>;
+  interviews: Array<{ id: string; start: string; end: string; interviewer: string; meetingUrl?: string }>;
 }
 
 export interface BadgesView {
@@ -216,6 +236,10 @@ export interface BadgesView {
 export interface UpcomingInterview {
   id: string;
   start: string;
+  end: string;
+  interviewer: string;
+  meetingUrl: string;
   company: string;
   roleTitle: string;
+  driveId: string;
 }

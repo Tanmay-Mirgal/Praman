@@ -25,6 +25,7 @@ const schema = new Schema(
     suggestedBy: { type: String, enum: ["ai", "fixture", "officer"], default: "officer" },
     publishedAt: Date,
     publishedBy: { type: Schema.Types.ObjectId, ref: "User" },
+    meetingUrl: { type: String, default: "" }, // default join link for this drive's interviews (https only, validated at the API)
     isSynthetic: { type: Boolean, default: false }, // demo seed data, replaced on the next seed
   },
   { timestamps: true },

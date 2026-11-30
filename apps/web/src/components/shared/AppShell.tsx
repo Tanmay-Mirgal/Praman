@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Award, BadgeCheck, BarChart3, Briefcase, TrendingUp, Target, LayoutDashboard, LogOut, Map, Menu, Mic, ShieldCheck, User, Users, type LucideIcon } from "lucide-react";
+import { Award, BadgeCheck, CalendarDays, FileText, BarChart3, Briefcase, TrendingUp, Target, LayoutDashboard, LogOut, Map, Menu, Mic, ShieldCheck, User, Users, type LucideIcon } from "lucide-react";
 import { api, type Me } from "@/lib/api";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,7 @@ const NAV: Record<Role, Array<{ href: string; label: string; icon: LucideIcon }>
     { href: "/student/roadmap", label: "Roadmap", icon: Map },
     { href: "/student/targets", label: "Target companies", icon: Target },
     { href: "/student/drives", label: "Placement drives", icon: Briefcase },
+    { href: "/student/interviews", label: "Calendar", icon: CalendarDays },
     { href: "/student/practice", label: "AI Mock Interview", icon: Mic },
     { href: "/student/badges", label: "Badges", icon: Award },
   ],
@@ -36,6 +37,7 @@ const NAV: Record<Role, Array<{ href: string; label: string; icon: LucideIcon }>
     { href: "/officer/drives", label: "Drives", icon: Briefcase },
     { href: "/officer/students", label: "Students", icon: Users },
     { href: "/officer/analytics", label: "Analytics", icon: TrendingUp },
+    { href: "/officer/reports", label: "Reports", icon: FileText },
     { href: "/officer/cohort", label: "Cohort skills", icon: BarChart3 },
     { href: "/officer/signoffs", label: "Sign-offs", icon: BadgeCheck },
   ],

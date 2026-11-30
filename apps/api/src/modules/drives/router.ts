@@ -2,6 +2,9 @@ import { Router } from "express";
 import { z } from "zod";
 import { Types } from "mongoose";
 import {
+  buildIcs,
+  meetingUrlSchema,
+  offerBodySchema,
   canonicalLabel,
   appealableRules,
   canAppeal,
@@ -29,7 +32,9 @@ import { append } from "../audit/audit";
 import { loadStudentContext, loadStudentContexts, matchFor, matchInputFrom, type StudentContext } from "./matching";
 import { assertEmailConfigured, emailConfigured, mailFrom } from "../email/mailer";
 import { enqueueBatch, type Recipient } from "../email/queue";
-import { cleanSubject, defaultShortlistSubject, renderShortlistEmail, SHORTLIST_TEMPLATE } from "../email/templates";
+import { cleanSubject, defaultShortlistSubject, INTERVIEW_TEMPLATE, renderShortlistEmail, SHORTLIST_TEMPLATE } from "../email/templates";
+import { csvCell } from "../../util/csv";
+import { slotEvent } from "./interviewCalendar";
 
 export const drivesRouter = Router();
 drivesRouter.use(requireAuth);
@@ -53,6 +58,7 @@ const driveCard = (d: DriveDoc) => ({
   ctcLpa: d.ctcLpa ?? null,
   interviewMinutes: d.interviewMinutes,
   interviewer: d.interviewer,
+  meetingUrl: d.meetingUrl ?? "",
   availability: d.availability,
 });
 
@@ -116,7 +122,7 @@ drivesRouter.get("/me/drives", requireRole("student"), async (req, res) => {
         appeal: appeal ? { id: String(appeal._id), status: appeal.status, ruleId: appeal.ruleId, decisionNote: appeal.decisionNote ?? null } : null,
         appealable: !appeal && !app && canAppeal({ status: drive.status, deadline: dl }, new Date()) ? appealableRules(result) : [],
         application: app ? { id: app._id, stage: app.stage } : null,
-        interviews: slots.filter((s) => String(s.driveId) === String(drive._id)).map((s) => ({ id: s._id, start: s.start, end: s.end, interviewer: s.interviewer })),
+        interviews: slots.filter((s) => String(s.driveId) === String(drive._id)).map((s) => ({ id: s._id, start: s.start, end: s.end, interviewer: s.interviewer, meetingUrl: s.meetingUrl ?? "" })),
       };
     }),
   });
@@ -279,6 +285,7 @@ drivesRouter.patch("/drives/:id", officer, async (req, res) => {
     ["maxBacklogs", drive.maxBacklogs ?? null, body.maxBacklogs ?? null],
     ["allowedBranches", drive.allowedBranches ?? [], body.allowedBranches],
     ["ctcLpa", drive.ctcLpa ?? null, body.ctcLpa ?? null],
+    ["meetingUrl", drive.meetingUrl ?? "", body.meetingUrl === undefined ? (drive.meetingUrl ?? "") : body.meetingUrl],
     ["availability", drive.availability.map((w) => [w.start?.toISOString(), w.end?.toISOString()]), body.availability.map((w) => [w.start.toISOString(), w.end.toISOString()])],
   ]
     .filter(([, a, b]) => !same(a, b))
@@ -298,6 +305,7 @@ drivesRouter.patch("/drives/:id", officer, async (req, res) => {
     maxBacklogs: body.maxBacklogs ?? null,
     allowedBranches: body.allowedBranches,
     ctcLpa: body.ctcLpa ?? null,
+    meetingUrl: body.meetingUrl === undefined ? drive.meetingUrl : body.meetingUrl,
   });
   await drive.save();
   if (changed.length) await append(req.user!.id, "drive.edited", { driveId: String(drive._id), fields: changed });
@@ -360,6 +368,7 @@ drivesRouter.get("/drives/:id/applications", officer, async (req, res) => {
       match: matchView(dm),
       matchAtApply: app.match ? { score: app.match.score, bucket: app.match.bucket } : null,
       interview: slots.filter((s) => String(s.applicationId) === String(app._id)).map((s) => ({ id: s._id, start: s.start, end: s.end })).at(0) ?? null,
+      offer: app.offer?.ctc != null ? { ctcLpa: app.offer.ctc, status: app.offer.status ?? "offered" } : null,
     })),
   });
 });
@@ -525,12 +534,6 @@ drivesRouter.post("/drives/:id/shortlist/confirm", officer, async (req, res) => 
   res.status(202).json({ shortlisted, ...batch, skipped });
 });
 
-const csvCell = (v: unknown): string => {
-  let t = String(v ?? "");
-  if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`; // a spreadsheet must not treat a cell as a formula
-  return `"${t.replace(/"/g, '""')}"`;
-};
-
 drivesRouter.post("/drives/:id/shortlist/export", officer, async (req, res) => {
   const { applicationIds } = z.object({ applicationIds: z.array(z.string()).min(1).max(EMAIL_QUEUE.maxRecipients) }).parse(req.body);
   const drive = await Drive.findById(parseObjectId(req.params.id, "Drive"));
@@ -605,7 +608,7 @@ drivesRouter.post("/drives/:id/slots/suggest", officer, async (req, res) => {
 // Conflicts are rechecked here, at save time, not trusted from the earlier suggestion.
 drivesRouter.post("/drives/:id/slots", officer, async (req, res) => {
   const { slots } = z
-    .object({ slots: z.array(z.object({ applicationId: z.string(), start: z.coerce.date(), end: z.coerce.date() })).min(1).max(100) })
+    .object({ slots: z.array(z.object({ applicationId: z.string(), start: z.coerce.date(), end: z.coerce.date(), meetingUrl: meetingUrlSchema.optional() })).min(1).max(100) })
     .parse(req.body);
   const drive = await Drive.findById(parseObjectId(req.params.id, "Drive"));
   if (!drive) throw notFound("Drive");
@@ -634,10 +637,13 @@ drivesRouter.post("/drives/:id/slots", officer, async (req, res) => {
   }
   if (problems.length) throw new AppError(409, "slot_conflict", "Some slots clash and nothing was saved", problems);
 
+  const created: Array<{ slot: InstanceType<typeof InterviewSlot>; app: InstanceType<typeof Application> }> = [];
   for (const s of accepted) {
     const app = apps.get(s.applicationId)!;
+    const earlier = await InterviewSlot.countDocuments({ applicationId: app._id }); // a reschedule has a higher sequence, so calendars update the old event
     await InterviewSlot.updateMany({ applicationId: app._id, status: "confirmed" }, { $set: { status: "cancelled" } });
-    await InterviewSlot.create({ driveId: drive._id, applicationId: app._id, userId: app.userId, interviewer: drive.interviewer, start: s.start, end: s.end, createdBy: new Types.ObjectId(req.user!.id) });
+    const slot = await InterviewSlot.create({ driveId: drive._id, applicationId: app._id, userId: app.userId, interviewer: drive.interviewer, meetingUrl: s.meetingUrl || drive.meetingUrl || "", sequence: earlier, start: s.start, end: s.end, createdBy: new Types.ObjectId(req.user!.id) });
+    created.push({ slot, app });
     if (app.stage !== "interview_scheduled") {
       app.stage = "interview_scheduled";
       app.stageHistory.push({ stage: "interview_scheduled", at: new Date(), by: req.user!.id, note: s.start.toISOString() });
@@ -645,7 +651,34 @@ drivesRouter.post("/drives/:id/slots", officer, async (req, res) => {
     }
     await append(req.user!.id, "interview.scheduled", { applicationId: String(app._id), start: s.start.toISOString() });
   }
-  res.status(201).json({ scheduled: accepted.length });
+  // Each student gets an email with a calendar invite. Best effort: without SMTP the interviews are still saved and
+  // the response says nobody was emailed (they still see the interview in their Calendar on Praman).
+  let emailed = 0;
+  const mailOn = emailConfigured();
+  if (mailOn && created.length) {
+    const users = await User.find({ _id: { $in: created.map((c) => c.app.userId) } }).lean();
+    const recipients: Recipient[] = [];
+    for (const c of created) {
+      const to = emailOf(users.find((u) => String(u._id) === String(c.app.userId)));
+      if (to) recipients.push({ studentId: c.app.userId, applicationId: c.app._id, slotId: c.slot._id, templateType: `${INTERVIEW_TEMPLATE}:${c.slot._id}`, to });
+    }
+    if (recipients.length) emailed = (await enqueueBatch({ driveId: drive._id, createdBy: req.user!.id, templateType: INTERVIEW_TEMPLATE, subject: cleanSubject(`Interview scheduled: ${drive.roleTitle} at ${drive.company}`), note: "", recipients })).queued;
+  }
+  res.status(201).json({ scheduled: accepted.length, emailed, emailConfigured: mailOn });
+});
+
+// Record or update an offer. A student counts as Placed once an officer marks the offer accepted.
+drivesRouter.post("/applications/:id/offer", officer, async (req, res) => {
+  const body = offerBodySchema.parse(req.body);
+  const app = await Application.findById(parseObjectId(req.params.id, "Application"));
+  if (!app) throw notFound("Application");
+  if (!["interview_scheduled", "offered"].includes(app.stage)) throw new AppError(409, "invalid_stage", "An offer can be recorded once an interview is scheduled");
+  app.stage = "offered";
+  app.set("offer", { ctc: body.ctcLpa, status: body.status });
+  app.stageHistory.push({ stage: "offered", at: new Date(), by: req.user!.id, note: `${body.status}: ${body.ctcLpa} LPA` });
+  await app.save();
+  await append(req.user!.id, "offer.recorded", { applicationId: String(app._id), ctcLpa: body.ctcLpa, status: body.status });
+  res.json({ ok: true, offer: { ctcLpa: body.ctcLpa, status: body.status } });
 });
 
 drivesRouter.delete("/slots/:id", officer, async (req, res) => {
@@ -664,8 +697,24 @@ drivesRouter.get("/me/interviews", requireRole("student"), async (req, res) => {
   const drives = await Drive.find({ _id: { $in: slots.map((s) => s.driveId) } }).lean();
   const d = new Map(drives.map((x) => [String(x._id), x]));
   res.json({
-    interviews: slots.map((s) => ({ id: s._id, start: s.start, end: s.end, interviewer: s.interviewer, company: d.get(String(s.driveId))?.company, roleTitle: d.get(String(s.driveId))?.roleTitle, driveId: s.driveId })),
+    interviews: slots.map((s) => ({ id: s._id, start: s.start, end: s.end, interviewer: s.interviewer, meetingUrl: s.meetingUrl ?? "", company: d.get(String(s.driveId))?.company, roleTitle: d.get(String(s.driveId))?.roleTitle, driveId: s.driveId })),
   });
 });
+
+/** The student's own confirmed slots as a calendar file. `id` limits it to one interview; otherwise all upcoming ones. */
+async function myCalendar(userId: string, slotId?: string) {
+  const uid = new Types.ObjectId(userId);
+  const slots = await InterviewSlot.find({ userId: uid, status: "confirmed", ...(slotId ? { _id: parseObjectId(slotId, "Interview") } : { end: { $gt: new Date() } }) }).sort({ start: 1 }).lean();
+  if (slotId && !slots.length) throw notFound("Interview");
+  const drives = await Drive.find({ _id: { $in: slots.map((s) => s.driveId) } }).lean();
+  const d = new Map(drives.map((x) => [String(x._id), x]));
+  return buildIcs(slots.flatMap((s) => (d.get(String(s.driveId)) ? [slotEvent(s, d.get(String(s.driveId))!)] : [])));
+}
+const sendIcs = (res: import("express").Response, body: string, name: string) => {
+  res.type("text/calendar; charset=utf-8").setHeader("Content-Disposition", `attachment; filename="${name}"`).setHeader("Cache-Control", "private, no-store");
+  res.send(body);
+};
+drivesRouter.get("/me/interviews.ics", requireRole("student"), async (req, res) => sendIcs(res, await myCalendar(req.user!.id), "praman-interviews.ics"));
+drivesRouter.get("/me/interviews/:id/ics", requireRole("student"), async (req, res) => sendIcs(res, await myCalendar(req.user!.id, req.params.id), "praman-interview.ics"));
 
 export type { EligibilityResult };

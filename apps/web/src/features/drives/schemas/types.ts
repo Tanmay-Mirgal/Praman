@@ -41,6 +41,7 @@ export interface ApplicantRow {
   match: MatchView;
   matchAtApply: { score: number; bucket: Bucket } | null;
   interview: { id: string; start: string; end: string } | null;
+  offer: { ctcLpa: number; status: "offered" | "accepted" | "declined" } | null;
 }
 export interface ProofEvidence {
   name: string;

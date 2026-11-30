@@ -28,3 +28,5 @@ export * from "./matching";
 export * from "./academics";
 export * from "./jd";
 export * from "./emailQueue";
+export * from "./calendar";
+export * from "./placement";

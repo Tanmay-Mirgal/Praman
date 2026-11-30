@@ -53,6 +53,7 @@ export function DriveForm({ initial, applications = 0 }: { initial?: DriveCard; 
   const [deadline, setDeadline] = useState(toDate(initial?.deadline ?? null));
   const [minutes, setMinutes] = useState(String(initial?.interviewMinutes ?? 30));
   const [interviewer, setInterviewer] = useState(initial?.interviewer ?? "");
+  const [meetingUrl, setMeetingUrl] = useState(initial?.meetingUrl ?? "");
   const [windows, setWindows] = useState<Window[]>(initial?.availability.length ? initial.availability.map((w) => ({ start: toLocalInput(w.start), end: toLocalInput(w.end) })) : [{ start: "", end: "" }]);
   const [reviewed, setReviewed] = useState<Suggest | null>(initial ? { required: initial.requiredSkills, preferred: initial.preferredSkills, source: "officer" } : null);
   const [required, setRequired] = useState<string[]>(initial?.requiredSkills ?? []);
@@ -100,6 +101,7 @@ export function DriveForm({ initial, applications = 0 }: { initial?: DriveCard; 
     deadline: new Date(`${deadline}T23:59:00`).toISOString(),
     interviewMinutes: Number(minutes),
     interviewer,
+    meetingUrl: meetingUrl.trim(),
     availability: windows.filter((w) => w.start && w.end).map((w) => ({ start: new Date(w.start).toISOString(), end: new Date(w.end).toISOString() })),
     requiredSkills: required,
     preferredSkills: preferred,
@@ -173,6 +175,10 @@ export function DriveForm({ initial, applications = 0 }: { initial?: DriveCard; 
               <Input value={interviewer} onChange={(e) => setInterviewer(e.target.value)} placeholder="e.g. Ms. Kapoor" />
             </Field>
           </div>
+          <Field label="Interview meeting link (Google Meet, Zoom or Teams)">
+            <Input type="url" value={meetingUrl} onChange={(e) => setMeetingUrl(e.target.value)} placeholder="https://meet.google.com/abc-defg-hij" />
+            <p className="mt-1 text-xs text-muted-foreground">Students see a Join button for this link on their calendar. Must start with https://. You can change it for one batch when you schedule.</p>
+          </Field>
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">Interview availability</legend>
             {windows.map((w, i) => (

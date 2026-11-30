@@ -7,6 +7,9 @@ export interface Recipient {
   studentId: Types.ObjectId;
   applicationId?: Types.ObjectId;
   appealId?: Types.ObjectId;
+  slotId?: Types.ObjectId;
+  /** Overrides the batch template for this one job (interview emails are one per slot, so a reschedule is not "already queued"). */
+  templateType?: string;
   to: string;
 }
 
@@ -20,11 +23,12 @@ export async function enqueueBatch(p: { driveId: Types.ObjectId; createdBy: stri
   let queued = 0;
   let alreadyQueued = 0;
   for (const r of p.recipients) {
-    const key = emailJobKey({ tenantId, driveId: String(p.driveId), studentId: String(r.studentId), templateType: p.templateType });
+    const tt = r.templateType ?? p.templateType;
+    const key = emailJobKey({ tenantId, driveId: String(p.driveId), studentId: String(r.studentId), templateType: tt });
     try {
       const res = await EmailJob.updateOne(
-        { driveId: p.driveId, studentId: r.studentId, templateType: p.templateType },
-        { $setOnInsert: { batchId: batch._id, ...(r.applicationId ? { applicationId: r.applicationId } : {}), ...(r.appealId ? { appealId: r.appealId } : {}), key, to: r.to, status: "queued", attempts: 0, availableAt: new Date() } },
+        { driveId: p.driveId, studentId: r.studentId, templateType: tt },
+        { $setOnInsert: { batchId: batch._id, ...(r.applicationId ? { applicationId: r.applicationId } : {}), ...(r.appealId ? { appealId: r.appealId } : {}), ...(r.slotId ? { slotId: r.slotId } : {}), key, to: r.to, status: "queued", attempts: 0, availableAt: new Date() } },
         { upsert: true },
       );
       if (res.upsertedCount) queued++;

@@ -58,3 +58,8 @@ export async function ensureGithubStub(userId: string, githubId: number): Promis
   await accounts().insertOne({ userId: oid(userId), providerId: "github", accountId: String(githubId), createdAt: now, updatedAt: now });
   return true;
 }
+
+/** Removes every sign-in row (credential, GitHub) of the given users. Used when demo seed data is replaced. */
+export async function removeAccounts(userIds: string[]): Promise<void> {
+  if (userIds.length) await accounts().deleteMany({ userId: { $in: userIds.map(oid) } });
+}

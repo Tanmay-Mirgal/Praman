@@ -109,10 +109,12 @@ export async function seedDatabase(opts: SeedOptions = {}) {
         ]);
       }
 
-      // Synthetic classmates so the officer dashboard has something to show. They cannot sign in.
+      // Synthetic classmates so the officer dashboard has something to show. They cannot sign in, except the few demo students given a login by the demo seed.
       let n = 0;
-      if (opts.demo) await seedDemoTenant({ suffix: t.suffix, students: opts.demoStudents ?? 120, officers: team, log });
-      else for (const s of SYNTH.slice(0, perTenant)) {
+      if (opts.demo) {
+        const { logins } = await seedDemoTenant({ suffix: t.suffix, students: opts.demoStudents ?? 120, officers: team, passwordHash, log });
+        for (const l of logins) credentials.push({ tenant: t.name, role: "student", email: l.email, password: PASSWORD });
+      } else for (const s of SYNTH.slice(0, perTenant)) {
         const email = `${s.name.toLowerCase().replace(/\s+/g, ".")}.${t.suffix}@synthetic.test`;
         if (await User.findOne({ email })) continue;
         n++;

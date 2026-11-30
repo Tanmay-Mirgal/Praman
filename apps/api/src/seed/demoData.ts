@@ -19,6 +19,7 @@ import {
   Profile, Roadmap, SignoffRequest, SkillTest, User,
 } from "../db/models";
 import { append } from "../modules/audit/audit";
+import { removeAccounts, setCredential } from "../modules/auth/identity";
 import { SHORTLIST_TEMPLATE } from "../modules/email/templates";
 import { loadStudentContexts, matchFor, type StudentContext } from "../modules/drives/matching";
 import { buildRoadmapContext } from "../modules/roadmap/router";
@@ -128,7 +129,14 @@ export interface DemoOptions {
   suffix: string;
   students: number;
   officers: DemoOfficer[];
+  /** bcrypt hash of the demo password, given to the few students who can sign in (so the student calendar can be shown). */
+  passwordHash: string;
   log: (m: string) => void;
+}
+
+export interface DemoLogin {
+  name: string;
+  email: string;
 }
 
 /** Removes what an earlier demo seed created in this college (synthetic students and everything hanging off them). */
@@ -137,6 +145,7 @@ async function clearSynthetic(): Promise<void> {
   const ids = old.map((u) => u._id);
   const drives = await Drive.find({ $or: [{ isSynthetic: true }, { company: /\((A|B)\)$/ }] }).select("_id").lean();
   const dIds = drives.map((d) => d._id);
+  await removeAccounts(ids.map(String)); // sign-in rows of the few demo students that could log in
   await Promise.all([
     Profile.deleteMany({ userId: { $in: ids } }),
     Roadmap.deleteMany({ userId: { $in: ids } }),
@@ -159,7 +168,7 @@ const pick = <T>(r: () => number, xs: T[]): T => xs[Math.floor(r() * xs.length)]
 const between = (r: () => number, lo: number, hi: number) => lo + r() * (hi - lo);
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
-export async function seedDemoTenant(opts: DemoOptions): Promise<Record<string, number>> {
+export async function seedDemoTenant(opts: DemoOptions): Promise<{ stats: Record<string, number>; logins: DemoLogin[] }> {
   const { suffix, officers, log } = opts;
   const tenantId = getTenantId()!;
   const r = rng(suffix.charCodeAt(0) * 7919);
@@ -246,11 +255,13 @@ export async function seedDemoTenant(opts: DemoOptions): Promise<Record<string, 
   const driveDocs = await Drive.create(
     DRIVES.map((d, idx) => {
       const base = new Date(now + d.deadlineInDays * DAY);
-      const winStart = (day: number) => { const t = new Date(now + (d.plan === "closed" ? d.deadlineInDays + 6 + day : d.deadlineInDays + 4 + idx % 3 + day) * DAY); t.setHours(9, 30, 0, 0); return t; };
+      // Interview days: closed drives are in the past; the three "mid" drives interview from today onwards (so the student calendar has today and tomorrow filled).
+      const winStart = (day: number) => { const t = new Date(now + (d.plan === "closed" ? d.deadlineInDays + 6 + day : d.plan === "mid" ? idx % 3 + day : d.deadlineInDays + 4 + idx % 3 + day) * DAY); t.setHours(9, 30, 0, 0); return t; };
       return {
         company: d.company, roleTitle: d.roleTitle, jdText: d.jd, deadline: base, status: d.plan === "draft" ? "draft" : "published",
         requiredSkills: d.required, preferredSkills: d.preferred, minCgpa: d.minCgpa, maxBacklogs: d.maxBacklogs, allowedBranches: d.branches ?? [],
         ctcLpa: d.ctc, interviewMinutes: d.minutes, interviewer: d.interviewer,
+        meetingUrl: `https://meet.jit.si/Praman-${d.company.replace(/\W+/g, "")}-${d.roleTitle.replace(/\W+/g, "")}`, // a real, free Jitsi room, so Join works in a demo
         availability: [0, 1].map((day) => ({ start: winStart(day), end: new Date(winStart(day).getTime() + 8 * HOUR) })),
         suggestedBy: "officer", isSynthetic: true,
         ...(d.plan === "draft" ? {} : { publishedAt: new Date(now - d.publishedDaysAgo * DAY), publishedBy: officers[0]._id }),
@@ -285,7 +296,7 @@ export async function seedDemoTenant(opts: DemoOptions): Promise<Record<string, 
   const userById = new Map(students.map((s) => [String(s._id), s]));
   const appDocs: Array<Record<string, unknown>> = [];
   const decisionDocs: unknown[] = [];
-  const slotDocs: unknown[] = [];
+  const slotDocs: Array<Record<string, unknown>> = [];
   const batchDocs: unknown[] = [];
   const jobDocs: unknown[] = [];
   const appealCandidates: Array<{ student: Stu; drive: (typeof published)[number]; ruleId: string; message: string }> = [];
@@ -408,6 +419,25 @@ export async function seedDemoTenant(opts: DemoOptions): Promise<Record<string, 
   }
   await bulk(Decision, decisionDocs);
   await bulk(Application, appDocs);
+  // A few students with interviews still ahead can sign in (demo1234), so the student calendar can be shown.
+  // The first one's interview starts in about 12 minutes, so the Join button is about to open (re-run the seed just before a demo).
+  const picks: Stu[] = [];
+  for (const sd of slotDocs.filter((x) => (x.start as Date).getTime() > now).sort((a, b) => (a.start as Date).getTime() - (b.start as Date).getTime())) {
+    const st = userById.get(String(sd.userId));
+    if (st && !picks.includes(st)) picks.push(st);
+    if (picks.length === 3) break;
+  }
+  const soon = slotDocs.find((x) => picks[0] && String(x.userId) === String(picks[0]._id));
+  if (soon) {
+    const mins = (soon.end as Date).getTime() - (soon.start as Date).getTime();
+    soon.start = new Date(now + 12 * 60_000);
+    soon.end = new Date(now + 12 * 60_000 + mins);
+  }
+  const logins: DemoLogin[] = [];
+  for (const p of picks) {
+    await setCredential(String(p._id), opts.passwordHash);
+    logins.push({ name: p.name, email: p.email });
+  }
   await bulk(InterviewSlot, slotDocs);
   await bulk(EmailBatch, batchDocs);
   await bulk(EmailJob, jobDocs);
@@ -517,5 +547,5 @@ export async function seedDemoTenant(opts: DemoOptions): Promise<Record<string, 
   for (const job of auditJobs) await job();
   await append("system", "seed.demo_completed", stats);
   log(`  ${suffix.toUpperCase()}: ${Object.entries(stats).map(([k, v]) => `${v} ${k}`).join(", ")}`);
-  return stats;
+  return { stats, logins };
 }

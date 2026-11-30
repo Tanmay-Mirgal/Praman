@@ -9,6 +9,8 @@ const schema = new Schema(
     interviewer: { type: String, default: "" },
     start: { type: Date, required: true },
     end: { type: Date, required: true },
+    meetingUrl: { type: String, default: "" }, // https join link shown to the student
+    sequence: { type: Number, default: 0 }, // how many earlier slots this application had (calendar update counter)
     status: { type: String, enum: ["confirmed", "cancelled"], default: "confirmed" },
     createdBy: { type: Schema.Types.ObjectId, ref: "User" },
   },

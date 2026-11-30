@@ -46,26 +46,29 @@ export function OfficerDriveDetailScreen() {
 
   // interviews
   const [slots, setSlots] = useState<SlotSuggestion[] | null>(null);
+  const [batchLink, setBatchLink] = useState("");
   const [problems, setProblems] = useState<Array<{ applicationId: string; problems: string[] }>>([]);
   const suggest = useMutation({
     mutationFn: () => api<{ suggestions: SlotSuggestion[] }>(`/drives/${id}/slots/suggest`, { body: {} }),
     onSuccess: (r) => {
       setSlots(r.suggestions);
+      setBatchLink(list.data?.drive.meetingUrl ?? "");
       setProblems([]);
     },
   });
   const confirm = useMutation({
     mutationFn: () => {
-      const body = (slots ?? []).filter((s) => s.start && s.end).map((s) => ({ applicationId: s.applicationId, start: new Date(s.start!).toISOString(), end: new Date(s.end!).toISOString() }));
-      return api(`/drives/${id}/slots`, { body: { slots: body } });
+      const body = (slots ?? []).filter((s) => s.start && s.end).map((s) => ({ applicationId: s.applicationId, start: new Date(s.start!).toISOString(), end: new Date(s.end!).toISOString(), ...(batchLink.trim() ? { meetingUrl: batchLink.trim() } : {}) }));
+      return api<{ scheduled: number; emailed: number; emailConfigured: boolean }>(`/drives/${id}/slots`, { body: { slots: body } });
     },
-    onSuccess: () => {
-      toast("Interview slots published to students", "success");
+    onSuccess: (r) => {
+      toast(r.emailed > 0 ? `Interviews published. ${r.emailed} student(s) were emailed a calendar invite.` : r.emailConfigured ? "Interviews published to students' calendars." : "Interviews published to students' calendars. Email is not set up on this server, so no invites were emailed.", "success");
       setSlots(null);
       refresh();
     },
     onError: (e) => {
-      if (e instanceof ApiError && Array.isArray(e.details)) setProblems(e.details as typeof problems);
+      if (e instanceof ApiError && Array.isArray(e.details) && e.code === "slot_conflict") setProblems(e.details as typeof problems);
+      else toast(e instanceof Error ? e.message : "Could not publish the interviews");
     },
   });
   const cancel = useMutation({ mutationFn: (slotId: string) => api(`/slots/${slotId}`, { method: "DELETE" }), onSuccess: refresh });
@@ -106,7 +109,7 @@ export function OfficerDriveDetailScreen() {
         </CardContent>
       </Card>
 
-      <ApplicantsBoard driveId={id} applications={applications} onReject={(appId) => reject.mutate(appId)} onCancelInterview={(slotId) => cancel.mutate(slotId)} />
+      <ApplicantsBoard driveId={id} defaultCtc={drive.ctcLpa ?? null} applications={applications} onReject={(appId) => reject.mutate(appId)} onCancelInterview={(slotId) => cancel.mutate(slotId)} />
       <AppealsPanel driveId={id} />
       <DeliveryPanel driveId={id} />
 
@@ -125,6 +128,11 @@ export function OfficerDriveDetailScreen() {
           )}
           {slots && (
             <>
+              <label className="block max-w-xl text-sm">
+                <span className="mb-1 block text-muted-foreground">Meeting link students will use to join (https only)</span>
+                <input type="url" className="w-full rounded-lg border border-line px-3 py-1.5" value={batchLink} onChange={(e) => setBatchLink(e.target.value)} placeholder="https://meet.google.com/abc-defg-hij" aria-label="Meeting link for these interviews" />
+                {!batchLink.trim() && <span className="mt-1 block text-xs text-muted-foreground">No link yet: students will see the interview time and a note that the link will follow.</span>}
+              </label>
               <ul className="space-y-2">
                 {slots.map((s, i) => {
                   const bad = problems.find((p) => p.applicationId === s.applicationId);

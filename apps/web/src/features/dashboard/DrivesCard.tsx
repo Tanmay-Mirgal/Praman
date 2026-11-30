@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { Briefcase } from "lucide-react";
+import { Briefcase, CalendarDays } from "lucide-react";
 import type { StudentDrive, UpcomingInterview } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { fmtDay } from "@/components/wizard";
+import { fmtDate, fmtDay } from "@/components/wizard";
 
 export function DrivesCard({ drives, interview }: { drives: StudentDrive[] | undefined; interview: UpcomingInterview | null }) {
   const open = drives?.filter((d) => d.open) ?? [];
@@ -23,9 +23,13 @@ export function DrivesCard({ drives, interview }: { drives: StudentDrive[] | und
       </CardHeader>
       <CardContent className="space-y-3">
         {interview && (
-          <p className="rounded-lg bg-progress-soft p-2.5 text-sm text-progress-fg">
-            Interview with <b>{interview.company}</b> ({interview.roleTitle}) on {fmtDay(interview.start)}.
-          </p>
+          <Link href="/student/interviews" className="flex items-start gap-2.5 rounded-lg bg-progress-soft p-2.5 text-sm text-progress-fg transition-colors hover:bg-progress-soft/70">
+            <CalendarDays className="mt-0.5 size-4 shrink-0" />
+            <span>
+              Interview with <b>{interview.company}</b> ({interview.roleTitle}) on {fmtDate(interview.start)}.
+              <span className="mt-0.5 block text-xs underline-offset-2">Open your calendar to join</span>
+            </span>
+          </Link>
         )}
         {!drives ? (
           <Skeleton className="h-16" />

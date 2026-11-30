@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { Application, Appeal, Drive, EmailJob, Roadmap, SignoffRequest, User } from "../../db/models";
+import { applicationPlacement } from "@praman/shared";
 import { loadStudentContexts } from "../drives/matching";
 
 /** Placement analytics for the officer's own college (the tenant plugin scopes every query). All numbers are counted from stored records. */
@@ -41,7 +42,7 @@ analyticsRouter.get("/analytics", async (_req, res) => {
     { key: "shortlisted", label: "Shortlisted", count: stageCount(SHORTLISTED) },
     { key: "interview", label: "Interview scheduled", count: stageCount(INTERVIEWED) },
     { key: "offered", label: "Offered", count: stageCount(PLACED) },
-    { key: "accepted", label: "Offer accepted", count: own.filter((a) => a.stage === "joined" || (PLACED.includes(a.stage) && a.offer?.status === "accepted")).length },
+    { key: "accepted", label: "Offer accepted", count: own.filter((a) => applicationPlacement(a) === "placed").length },
   ];
 
   const perDrive = published.map((d) => {
@@ -61,7 +62,7 @@ analyticsRouter.get("/analytics", async (_req, res) => {
 
   // Student-level outcomes and skill tiers (one batch load, not one per student).
   const ctxs = await loadStudentContexts(students.map((s) => s._id), { createMissing: false });
-  const placedStudents = new Set(own.filter((a) => PLACED.includes(a.stage)).map((a) => String(a.userId)));
+  const placedStudents = new Set(own.filter((a) => applicationPlacement(a) === "placed").map((a) => String(a.userId))); // only an accepted offer counts as placed
   const appliedStudents = new Set(own.map((a) => String(a.userId)));
   const tiers = { verified: 0, project_backed: 0, claimed: 0, expired: 0 };
   const verifiedPerStudent = new Map<string, number>();
@@ -110,7 +111,7 @@ analyticsRouter.get("/analytics", async (_req, res) => {
     };
   });
 
-  const accepted = own.filter((a) => PLACED.includes(a.stage) && a.offer?.status === "accepted" && typeof a.offer.ctc === "number").map((a) => a.offer!.ctc as number);
+  const accepted = own.filter((a) => applicationPlacement(a) === "placed" && typeof a.offer?.ctc === "number").map((a) => a.offer!.ctc as number);
   const onboarded = students.filter((s) => s.onboardingDone).length;
   const roadmapPercents = roadmaps.filter((r) => studentIds.has(String(r.userId))).map((r) => (r.milestones.length ? (r.milestones.filter((m) => m.done).length / r.milestones.length) * 100 : 0));
 

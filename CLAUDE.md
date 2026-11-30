@@ -53,5 +53,6 @@ API tests use `mongodb-memory-server` (downloads `mongod` into `.cache/` on firs
 ## Gotchas
 
 - Seed demo logins (password `demo1234`): `officer.a@demo.test`, `officer.b@demo.test` (two colleges, for isolation checks), `student.a@demo.test`.
+- `npm run seed` fills each college with a demo cohort (120 synthetic students, 5 officers `officer.a@` / `officer.a2@`..`a5@` and `officer.b@`..`b5@`, drives, applications, interviews, sign-offs, offers); `-- --basic` seeds the small legacy set (tests use that). Three students per college with interviews ahead can sign in with `demo1234` (printed at the end of the seed); the first has an interview starting ~12 minutes after seeding, so re-run the seed just before a demo to show the Join button live.
 - Missing credentials must surface as explicit states (`503 ai_not_configured` / `executor_not_configured`, labelled offline roadmap), never fake output.
 - `.claude/launch.json` defines `api-local` and `web` preview servers for the Claude desktop app.

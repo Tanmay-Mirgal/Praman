@@ -40,6 +40,8 @@ export const config = {
     ratePerSec: Number(process.env.SMTP_RATE_PER_SEC ?? 5),
     workerIntervalMs: Number(process.env.EMAIL_WORKER_INTERVAL_MS ?? 5000),
   },
+  // Time zone used when an email states a time in words (the calendar invite itself is always in UTC).
+  displayTimeZone: process.env.DISPLAY_TIMEZONE ?? "Asia/Kolkata",
   webOrigin: process.env.WEB_ORIGIN ?? "http://localhost:3000",
   port: Number(process.env.API_PORT ?? 4000),
   aiCacheOnly: (process.env.AI_CACHE_ONLY ?? "false").toLowerCase() === "true",
