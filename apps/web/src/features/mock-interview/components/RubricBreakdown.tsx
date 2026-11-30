@@ -7,13 +7,13 @@ export function RubricBreakdown({ rows }: { rows: RubricRowView[] }) {
   return (
     <ul className="grid gap-3 sm:grid-cols-2" aria-label="Interview rubric">
       {rows.map((r) => (
-        <li key={r.key} className="rounded-lg border border-line p-3">
+        <li key={r.key} className="rounded-lg border bg-card p-3">
           <div className="flex items-baseline justify-between gap-2">
             <p className="text-sm font-medium">{r.label}</p>
-            <p className="font-mono text-sm tabular-nums">{r.score === null ? "No score" : `${Math.round(r.score)}%`}</p>
+            <p className="metric text-sm">{r.score === null ? "No score" : `${Math.round(r.score)}%`}</p>
           </div>
           {r.score !== null && <Bar value={r.score} tone={toneFor(r.score)} className="mt-1.5" />}
-          <p className="mt-1.5 text-xs text-claim">{r.summary}</p>
+          <p className="mt-1.5 text-xs text-muted-foreground">{r.summary}</p>
         </li>
       ))}
     </ul>

@@ -12,6 +12,7 @@ import { ApplicantProofDrawer } from "./ApplicantProofDrawer";
 import { RecordOfferDialog } from "./RecordOfferDialog";
 import { ShortlistApprovalDialog } from "./ShortlistApprovalDialog";
 
+const BUCKET_DOT: Record<Bucket, string> = { auto_shortlisted: "bg-verified", borderline: "bg-progress", below_threshold: "bg-unverified" };
 const ORDER: Bucket[] = ["auto_shortlisted", "borderline", "below_threshold"];
 const STAGE: Record<string, string> = { applied: "Applied", shortlisted: "Shortlisted", interview_scheduled: "Interview scheduled", rejected: "Rejected", withdrawn: "Withdrawn", interviewed: "Interviewed", offered: "Offered", joined: "Joined" };
 
@@ -51,14 +52,15 @@ export function ApplicantsBoard({ driveId, applications, defaultCtc = null, onRe
             {groups.map(({ bucket, rows }) => (
               <section key={bucket} aria-label={BUCKET_LABEL[bucket]}>
                 <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
+                  <i aria-hidden className={`size-2 rounded-full ${BUCKET_DOT[bucket]}`} />
                   {BUCKET_LABEL[bucket]} <span className="metric text-muted-foreground">{rows.length}</span>
                 </h3>
                 {rows.length === 0 ? (
                   <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">No applicants in this group.</p>
                 ) : (
-                  <ul className="divide-y rounded-lg border">
+                  <ul className="divide-y rounded-lg border bg-card">
                     {rows.map((a) => (
-                      <li key={a.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5 text-sm">
+                      <li key={a.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5 text-sm transition-colors hover:bg-surface/60">
                         <input type="checkbox" aria-label={`Select ${a.student.name}`} disabled={a.stage !== "applied"} checked={selected.has(a.id)} onChange={(e) => toggle(a.id, e.target.checked)} />
                         <button type="button" onClick={() => setProof(a.id)} className="min-w-0 flex-1 text-left">
                           <span className="block truncate font-medium underline-offset-2 hover:underline">{a.student.name}</span>

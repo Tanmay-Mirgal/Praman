@@ -1,7 +1,7 @@
 "use client";
 import { Fragment, useState } from "react";
 import Link from "next/link";
-import { History as HistoryIcon } from "lucide-react";
+import { Gauge, History as HistoryIcon, Target, Trophy } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { errorText, pct } from "@/features/mock-interview/format";
@@ -57,9 +57,9 @@ export function HistoryScreen() {
       ) : (
         <>
           <section className="grid gap-3 sm:grid-cols-3" aria-label="Summary">
-            <StatCard label="Interviews finished" value={stats?.completed ?? 0} hint={`${rows.length} started in total`} />
-            <StatCard label="Average overall score" value={pct(stats?.averageOverall)} hint="Across your finished interviews" />
-            <StatCard label="Latest readiness" value={pct(stats?.readiness)} hint="Overall, pulled toward your weakest round" />
+            <StatCard icon={Trophy} tone="verified" label="Interviews finished" value={stats?.completed ?? 0} hint={`${rows.length} started in total`} />
+            <StatCard icon={Gauge} tone="progress" label="Average overall score" value={pct(stats?.averageOverall)} hint="Across your finished interviews" />
+            <StatCard icon={Target} tone="attention" label="Latest readiness" value={pct(stats?.readiness)} hint="Overall, pulled toward your weakest round" />
           </section>
 
           <Card>
@@ -83,13 +83,13 @@ export function HistoryScreen() {
                           <Td>{fmtDate(s.createdAt)}</Td>
                           <Td>{s.config.role}</Td>
                           <Td className="capitalize">{s.config.difficulty}</Td>
-                          <Td className="tabular-nums">{overall === undefined ? "-" : pct(overall)}</Td>
+                          <Td className="metric">{overall === undefined ? "-" : pct(overall)}</Td>
                           <Td><Badge variant={tone}>{label}</Badge></Td>
                           <Td className="whitespace-nowrap text-right">
-                            {s.state === "COMPLETED" ? <Link className="text-evid underline underline-offset-2" href={`/student/practice/${s.id}/report`}>Open report</Link> : s.active ? <Link className="text-evid underline underline-offset-2" href={nextHref(s)}>Continue</Link> : null}
+                            {s.state === "COMPLETED" ? <Link className="text-primary underline underline-offset-2" href={`/student/practice/${s.id}/report`}>Open report</Link> : s.active ? <Link className="text-primary underline underline-offset-2" href={nextHref(s)}>Continue</Link> : null}
                             {s.hasRecording && <Button variant="link" size="sm" className="ml-3" aria-expanded={replay === s.id} onClick={() => setReplay(replay === s.id ? null : s.id)}>{replay === s.id ? "Hide recording" : "Replay"}</Button>}
                             {!s.active || s.state === "FAILED" ? (
-                              <Button variant="link" size="sm" className="ml-3 text-blocked" disabled={del.isPending} onClick={() => confirm("Delete this attempt and everything stored for it, including any recording? This cannot be undone.") && del.mutate(s.id)}>Delete</Button>
+                              <Button variant="link" size="sm" className="ml-3 text-blocked-fg" disabled={del.isPending} onClick={() => confirm("Delete this attempt and everything stored for it, including any recording? This cannot be undone.") && del.mutate(s.id)}>Delete</Button>
                             ) : null}
                           </Td>
                         </tr>

@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/input";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -27,11 +28,15 @@ export function SignoffQueue() {
   return (
     <div className="space-y-6">
       <PageHeader title="Sign-off requests" hint="Students ask you to review the evidence behind a skill. Approving marks it Verified." />
-      <div role="tablist" aria-label="Request status" className="flex flex-wrap gap-1">
-        {TABS.map(([s, label]) => (
-          <Button key={s} role="tab" aria-selected={tab === s} size="sm" variant={tab === s ? "default" : "outline"} onClick={() => setTab(s)}>{label}</Button>
-        ))}
-      </div>
+      <Tabs value={tab} onValueChange={(v) => setTab(v as SignoffStatus)}>
+        <TabsList aria-label="Request status">
+          {TABS.map(([s, label]) => (
+            <TabsTrigger key={s} value={s}>
+              {label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
       {q.isLoading ? (
         <Loading />
       ) : rows.length === 0 ? (
