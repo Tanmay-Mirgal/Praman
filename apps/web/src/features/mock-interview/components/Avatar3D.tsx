@@ -1,21 +1,21 @@
 "use client";
 import { Component, Suspense, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import * as THREE from "three";
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
-import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { Canvas, useFrame } from "@react-three/fiber";
+import { useGLTF } from "@react-three/drei";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import type { Persona } from "@/features/mock-interview/schemas/types";
 import type { Agent } from "@/features/mock-interview/hooks/useInterview";
+import { OfficeBackdrop, OfficeChair, StudioLights } from "./AvatarParts";
 
 /**
- * The interviewer: a rigged 3D head with the 52 ARKit blendshapes (facecap.glb from the three.js examples, MIT),
- * dressed and placed in a procedural room per persona. Everything that moves is driven by state:
- *  - lip-sync: real-time analysis of the audio that is actually playing (loudness + formant bands -> visemes)
+ * The interviewer: a rigged, clothed Ready Player Me style character seated in an office chair in front of a softly blurred
+ * office. Everything that moves is driven by state:
+ *  - speaking: real-time analysis of the audio that is actually playing drives the mouth (morph targets when the model has
+ *    them, otherwise a soft mouth shape plus head and jaw-line motion) and gentle gestures
  *  - blinking, breathing, head and eye movement: procedural
- *  - listening / thinking / speaking: different posture, gaze and brow behaviour
- * It is a synthetic character, not a real person. The same head is used for every persona; they differ in attire,
- * room, name and voice.
+ *  - listening / thinking / speaking: different posture, gaze and nods
+ * It is a synthetic character, not a real person.
  */
 
 export interface AvatarProps {
@@ -26,6 +26,9 @@ export interface AvatarProps {
   onStatus?: (s: "loading" | "ready" | "failed") => void;
   compact?: boolean;
 }
+
+const MODEL = "/ready_player_me_male_avatar__vrchatgame.glb";
+if (typeof window !== "undefined") useGLTF.preload(MODEL, false);
 
 export function webglAvailable(): boolean {
   try {
@@ -68,12 +71,18 @@ export function Avatar3D(props: AvatarProps) {
     if (!webglAvailable()) {
       setOk(false);
       props.onStatus?.("failed");
-    }
+    } else props.onStatus?.("loading");
   }, []);
   if (!ok) return null;
   return (
-    <Boundary onError={() => { setOk(false); props.onStatus?.("failed"); }}>
-      <Canvas dpr={[1, 1.5]} frameloop={visible ? "always" : "never"} onCreated={({ gl }) => { gl.toneMappingExposure = 1.05; }} camera={{ fov: props.compact ? 17 : 15, position: [0, -0.045, 1.5], near: 0.05, far: 20 }} gl={{ antialias: true, powerPreference: "high-performance", toneMapping: THREE.ACESFilmicToneMapping }} shadows={false} aria-label="Virtual interviewer" style={{ background: "#0d1220" }}>
+    <Boundary
+      onError={() => {
+        setOk(false);
+        props.onStatus?.("failed");
+      }}
+    >
+      {/* Webcam framing: eye level, chest-up. */}
+      <Canvas dpr={[1, 1.5]} frameloop={visible ? "always" : "never"} onCreated={({ gl }) => { gl.toneMappingExposure = 1.0; }} camera={{ fov: props.compact ? 17 : 15, position: [0, -0.07, 1.85], near: 0.05, far: 20 }} gl={{ antialias: true, powerPreference: "high-performance", toneMapping: THREE.ACESFilmicToneMapping }} shadows={false} aria-label="Virtual interviewer" style={{ background: "#8d806f" }}>
         <Suspense fallback={null}>
           <Scene {...props} />
         </Suspense>
@@ -82,108 +91,204 @@ export function Avatar3D(props: AvatarProps) {
   );
 }
 
-const ARKIT = {
-  blink: ["eyeBlink_L", "eyeBlink_R"],
-  smile: ["mouthSmile_L", "mouthSmile_R"],
-  stretch: ["mouthStretch_L", "mouthStretch_R"],
-  press: ["mouthPress_L", "mouthPress_R"],
-  lowerDown: ["mouthLowerDown_L", "mouthLowerDown_R"],
-  upperUp: ["mouthUpperUp_L", "mouthUpperUp_R"],
-  cheek: ["cheekSquint_L", "cheekSquint_R"],
-  browDown: ["browDown_L", "browDown_R"],
-  browOuter: ["browOuterUp_L", "browOuterUp_R"],
-  squint: ["eyeSquint_L", "eyeSquint_R"],
+/* ------------------------------------------------------------------ rig */
+
+/** Bone names differ between exporters ("Spine_02", "mixamorig:Spine", "Armature_Spine"): reduce them to the canonical rig name. */
+const canon = (n: string) => n.replace(/^.*?mixamorig:?/i, "").replace(/^Armature_?/i, "").replace(/_\d+$/, "");
+
+type Euler3 = [number, number, number];
+
+/**
+ * Seated interview pose, as rotations added to each bone's rest (T-pose) rotation, in radians.
+ * Upper arms come down about 70 degrees, forearms bend forward as if resting on the armrests, thighs go forward 90
+ * degrees and knees bend back 90 degrees. Values are tuned by eye against the model's bone axes.
+ */
+const SEATED: Record<string, Euler3> = {
+  LeftShoulder: [0, 0, 0.08],
+  RightShoulder: [0, 0, -0.08],
+  LeftArm: [0.1, 0.05, 1.2],
+  RightArm: [0.1, -0.05, -1.2],
+  LeftForeArm: [0.0, 0.0, 0.35],
+  RightForeArm: [0.0, 0.0, -0.35],
+  Spine: [0.03, 0, 0],
+  Spine1: [0.02, 0, 0],
+  LeftUpLeg: [-1.55, 0, 0],
+  RightUpLeg: [-1.55, 0, 0],
+  LeftLeg: [1.55, 0, 0],
+  RightLeg: [1.55, 0, 0],
 };
 
 interface Rig {
-  root: THREE.Group;
-  head: THREE.Mesh & { morphTargetDictionary: Record<string, number>; morphTargetInfluences: number[] };
-  eyeL?: THREE.Object3D;
-  eyeR?: THREE.Object3D;
-  neckY: number;
-  headTop: number;
+  root: THREE.Object3D;
+  bones: Record<string, THREE.Bone>;
+  base: Record<string, THREE.Quaternion>;
+  morphMeshes: Array<THREE.Mesh & { morphTargetDictionary: Record<string, number>; morphTargetInfluences: number[] }>;
+  hasJawMorph: boolean;
+  hasBlinkMorph: boolean;
+  mouth: THREE.Mesh | null;
+  lids: THREE.Mesh[];
+  offset: THREE.Vector3;
+  dispose: () => void;
 }
 
-function useRig(onStatus?: AvatarProps["onStatus"]): Rig | null {
-  const gl = useThree((s) => s.gl);
-  const [rig, setRig] = useState<Rig | null>(null);
-  useEffect(() => {
-    let dead = false;
-    let loaded: THREE.Object3D | null = null;
-    onStatus?.("loading");
-    const ktx2 = new KTX2Loader().setTranscoderPath("/basis/").detectSupport(gl);
-    const loader = new GLTFLoader().setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
-    loader.load(
-      "/avatars/facecap.glb",
-      (gltf) => {
-        loaded = gltf.scene;
-        if (dead) return;
-        let head: Rig["head"] | null = null;
-        gltf.scene.traverse((o) => {
-          const m = o as THREE.Mesh;
-          if (m.isMesh && m.morphTargetDictionary && Object.keys(m.morphTargetDictionary).length > 40) head = m as Rig["head"];
-        });
-        if (!head) {
-          onStatus?.("failed");
-          return;
-        }
-        // The scanned texture is nearly grey; a warm multiply tint gives natural skin tone.
-        const hm = (head as THREE.Mesh).material as THREE.MeshStandardMaterial;
-        if (hm.color) hm.color.set('#f6cdb4');
-        const root = new THREE.Group();
-        root.add(gltf.scene);
-        // Normalise: centre the model and scale it so the head is about 0.26 units tall.
-        gltf.scene.updateMatrixWorld(true);
-        const box = new THREE.Box3().setFromObject(gltf.scene);
-        const size = box.getSize(new THREE.Vector3());
-        const scale = 0.27 / size.y;
-        gltf.scene.scale.multiplyScalar(scale);
-        gltf.scene.updateMatrixWorld(true);
-        const b2 = new THREE.Box3().setFromObject(gltf.scene);
-        const c = b2.getCenter(new THREE.Vector3());
-        gltf.scene.position.sub(new THREE.Vector3(c.x, c.y, c.z));
-        gltf.scene.updateMatrixWorld(true);
-        const b3 = new THREE.Box3().setFromObject(gltf.scene);
-        const find = (n: string) => gltf.scene.getObjectByName(n) ?? undefined;
-        setRig({ root, head, eyeL: find("grp_eyeLeft") ?? find("eyeLeft"), eyeR: find("grp_eyeRight") ?? find("eyeRight"), neckY: b3.min.y, headTop: b3.max.y });
-        onStatus?.("ready");
-      },
-      undefined,
-      (e) => { console.error('[avatar] load failed', e); onStatus?.("failed"); },
-    );
-    return () => {
-      dead = true;
-      ktx2.dispose();
-      // Free the GPU memory of the head when the room closes.
-      loaded?.traverse((o) => {
-        const m = o as THREE.Mesh;
-        m.geometry?.dispose();
-        for (const mat of Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) mat.dispose();
-      });
-    };
-  }, [gl]);
-  return rig;
+function softDisc(inner: string, outer: string) {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d")!;
+  const rg = g.createRadialGradient(32, 32, 2, 32, 32, 31);
+  rg.addColorStop(0, inner);
+  rg.addColorStop(0.7, inner);
+  rg.addColorStop(1, outer);
+  g.fillStyle = rg;
+  g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
+
+function buildRig(source: THREE.Object3D): Rig {
+  const root = cloneSkinned(source);
+  const bones: Record<string, THREE.Bone> = {};
+  const morphMeshes: Rig["morphMeshes"] = [];
+  root.traverse((o) => {
+    const b = o as THREE.Bone;
+    if (b.isBone) bones[canon(b.name)] = b;
+    const m = o as THREE.SkinnedMesh;
+    if (m.isMesh) {
+      m.frustumCulled = false; // posed bones move the mesh well outside its rest bounding box
+      if (m.morphTargetDictionary && m.morphTargetInfluences?.length) morphMeshes.push(m as Rig["morphMeshes"][number]);
+    }
+  });
+
+  // The model is authored in centimetres (its armature is scaled 100x): measure head-to-foot in the T-pose and scale to a 1.62 m seated-eye-height person.
+  root.updateMatrixWorld(true);
+  const hp = bones.Head?.getWorldPosition(new THREE.Vector3());
+  const fp = bones.LeftFoot?.getWorldPosition(new THREE.Vector3());
+  if (hp && fp && hp.y - fp.y > 0) root.scale.setScalar(1.55 / (hp.y - fp.y));
+  root.updateMatrixWorld(true);
+
+  // Pose out of the T-pose, remembering the posed rotation as the base for all animation.
+  const base: Record<string, THREE.Quaternion> = {};
+  const e = new THREE.Euler();
+  for (const [name, b] of Object.entries(bones)) {
+    const q = b.quaternion.clone();
+    const add = SEATED[name];
+    if (add) q.multiply(new THREE.Quaternion().setFromEuler(e.set(add[0], add[1], add[2])));
+    b.quaternion.copy(q);
+    base[name] = q;
+  }
+
+  const has = (names: string[]) => morphMeshes.some((m) => names.some((n) => n in m.morphTargetDictionary));
+  const hasJawMorph = has(["jawOpen", "mouthOpen", "viseme_aa"]);
+  const hasBlinkMorph = has(["eyeBlinkLeft", "eyeBlink_L"]);
+
+  // No morph targets on this model: a soft dark mouth shape and eyelid patches stand in for them.
+  const disposables: Array<{ dispose: () => void }> = [];
+  let mouth: THREE.Mesh | null = null;
+  const lids: THREE.Mesh[] = [];
+  if (!hasJawMorph && bones.Head) {
+    const tex = softDisc("rgba(48,18,20,1)", "rgba(48,18,20,0)");
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false });
+    const geo = new THREE.PlaneGeometry(0.046, 0.026);
+    mouth = new THREE.Mesh(geo, mat);
+    mouth.name = "mouthOverlay";
+    mouth.position.set(0, 0.04, 0.097);
+    bones.Head.add(mouth);
+    disposables.push(tex, mat, geo);
+  }
+  if (!hasBlinkMorph) {
+    const tex = softDisc("rgba(226,178,152,1)", "rgba(226,178,152,0)");
+    const geo = new THREE.PlaneGeometry(0.03, 0.017);
+    disposables.push(tex, geo);
+    for (const key of ["LeftEye", "RightEye"]) {
+      const eye = bones[key];
+      if (!eye) continue;
+      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false });
+      const lid = new THREE.Mesh(geo, mat);
+      lid.name = "lid";
+      lid.position.set(0, 0, 0.013);
+      eye.add(lid);
+      lids.push(lid);
+      disposables.push(mat);
+    }
+  }
+
+  return {
+    root,
+    bones,
+    base,
+    morphMeshes,
+    hasJawMorph,
+    hasBlinkMorph,
+    mouth,
+    lids,
+    offset: new THREE.Vector3(),
+    dispose: () => {
+      disposables.forEach((d) => d.dispose());
+      root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        m.geometry?.dispose();
+        for (const mat of Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) {
+          for (const v of Object.values(mat)) if (v && (v as THREE.Texture).isTexture) (v as THREE.Texture).dispose();
+          mat.dispose();
+        }
+      });
+    },
+  };
+}
+
+const MORPHS = {
+  jaw: ["jawOpen", "mouthOpen", "viseme_aa"],
+  funnel: ["mouthFunnel", "viseme_O"],
+  pucker: ["mouthPucker", "viseme_U"],
+  stretch: ["mouthStretch_L", "mouthStretch_R", "viseme_E"],
+  smile: ["mouthSmile_L", "mouthSmile_R", "mouthSmileLeft", "mouthSmileRight"],
+  press: ["mouthPress_L", "mouthPress_R", "mouthPressLeft", "mouthPressRight"],
+  close: ["mouthClose"],
+  browInner: ["browInnerUp"],
+  browOuter: ["browOuterUp_L", "browOuterUp_R", "browOuterUpLeft", "browOuterUpRight"],
+  blink: ["eyeBlink_L", "eyeBlink_R", "eyeBlinkLeft", "eyeBlinkRight"],
+};
 
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
-function Scene({ persona, agent, analyser, fallbackEnergy, onStatus }: AvatarProps) {
-  const rig = useRig(onStatus);
-  const body = useRef<THREE.Group>(null);
-  const headGroup = useRef<THREE.Group>(null);
+function Scene({ agent, analyser, fallbackEnergy, onStatus }: AvatarProps) {
+  const gltf = useGLTF(MODEL, false);
+  const rig = useMemo(() => buildRig(gltf.scene), [gltf.scene]);
+  const anchor = useRef<THREE.Group>(null);
   const cur = useRef<Record<string, number>>({});
-  const st = useRef({ nextBlink: 1.2, blinkT: -1, doubleBlink: false, nextSaccade: 0.5, gaze: new THREE.Vector2(), gazeTarget: new THREE.Vector2(), nodT: -1, nextNod: 3, energy: 0, lastSpeakAt: 0, jaw: 0, funnel: 0, wide: 0, fric: 0 });
+  const st = useRef({ nextBlink: 1.4, blinkT: -1, doubleBlink: false, nextSaccade: 0.5, gaze: new THREE.Vector2(), gazeTarget: new THREE.Vector2(), nodT: -1, nextNod: 3, energy: 0, jaw: 0, funnel: 0, wide: 0, fric: 0, placed: false });
   const freq = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const time = useRef<Float32Array<ArrayBuffer> | null>(null);
+  const tmp = useMemo(() => ({ q: new THREE.Quaternion(), e: new THREE.Euler() }), []);
+
+  // Centre the head on the origin so the camera framing is independent of the model's size and origin.
+  useEffect(() => {
+    const head = rig.bones.Head;
+    if (!head || !anchor.current) return;
+    anchor.current.position.set(0, 0, 0);
+    anchor.current.updateMatrixWorld(true);
+    const p = head.getWorldPosition(new THREE.Vector3());
+    anchor.current.position.set(-p.x, -p.y - 0.09, -p.z);
+    onStatus?.("ready");
+  }, [rig, onStatus]);
+  // Free GPU memory when the room closes, and drop the shared cache so a re-entry loads cleanly.
+  useEffect(
+    () => () => {
+      rig.dispose();
+      useGLTF.clear(MODEL);
+    },
+    [rig],
+  );
 
   useFrame((state, dt) => {
-    if (!rig) return;
     const t = state.clock.elapsedTime;
     const s = st.current;
     const targets: Record<string, number> = {};
-    const set = (names: string | string[], v: number) => {
-      for (const n of Array.isArray(names) ? names : [names]) targets[n] = Math.max(targets[n] ?? 0, clamp01(v));
+    const set = (names: string[], v: number) => {
+      for (const n of names) targets[n] = Math.max(targets[n] ?? 0, clamp01(v));
     };
     const speaking = agent === "speaking";
     const thinking = agent === "thinking";
@@ -223,40 +328,27 @@ function Scene({ persona, agent, analyser, fallbackEnergy, onStatus }: AvatarPro
     s.energy = lerp(s.energy, energy, energy > s.energy ? 0.6 : 0.28);
     const open = clamp01((s.energy - 0.008) * 11);
     const total = f1 + f2 + fr + 1e-4;
-    const rounded = clamp01((f1 / total - 0.45) * 3.2) * open; // strong low formant, weak upper: o / u
-    const spread = clamp01((f2 / total - 0.36) * 3.6) * open; // strong upper formant: e / i
-    const fric = clamp01((fr / total - 0.2) * 4.5) * open; // hiss: s / sh / f
+    const rounded = clamp01((f1 / total - 0.45) * 3.2) * open;
+    const spread = clamp01((f2 / total - 0.36) * 3.6) * open;
+    const fric = clamp01((fr / total - 0.2) * 4.5) * open;
     s.jaw = lerp(s.jaw, open * (1 - 0.35 * spread - 0.25 * fric) * 0.62, 0.5);
     s.funnel = lerp(s.funnel, rounded * 0.75, 0.45);
     s.wide = lerp(s.wide, spread * 0.6, 0.45);
     s.fric = lerp(s.fric, fric, 0.45);
-    set("jawOpen", s.jaw);
-    set(ARKIT.lowerDown, s.jaw * 0.7);
-    set(ARKIT.upperUp, s.jaw * 0.25 + s.wide * 0.2);
-    set("mouthFunnel", s.funnel);
-    set("mouthPucker", s.funnel * 0.35);
-    set(ARKIT.stretch, s.wide * 0.55);
-    set(ARKIT.press, s.fric * 0.4);
-    set("mouthClose", speaking && open < 0.06 ? 0.3 : 0);
-    if (speaking) s.lastSpeakAt = t;
+    set(MORPHS.jaw, s.jaw);
+    set(MORPHS.funnel, s.funnel);
+    set(MORPHS.pucker, s.funnel * 0.35);
+    set(MORPHS.stretch, s.wide * 0.55);
+    set(MORPHS.press, s.fric * 0.4);
+    set(MORPHS.close, speaking && open < 0.06 ? 0.3 : 0);
 
     // ---- expression
     const smileBase = speaking ? 0.12 : listening ? 0.22 : thinking ? 0.0 : 0.1;
-    set(ARKIT.smile, smileBase + s.wide * 0.25);
-    set(ARKIT.cheek, smileBase * 0.5);
-    if (thinking) {
-      set("browInnerUp", 0.3);
-      set(ARKIT.browDown, 0.12);
-      set(ARKIT.press, 0.12);
-    } else if (listening) {
-      set("browInnerUp", 0.14 + 0.05 * Math.sin(t * 0.8));
-      set(ARKIT.browOuter, 0.1);
-    } else if (speaking) {
-      set("browInnerUp", 0.08 + s.energy * 1.2);
-      set(ARKIT.browOuter, s.energy * 0.9);
-    } else set("browInnerUp", 0.05);
+    set(MORPHS.smile, smileBase + s.wide * 0.25);
+    set(MORPHS.browInner, thinking ? 0.3 : listening ? 0.14 : speaking ? 0.08 + s.energy * 1.2 : 0.05);
+    set(MORPHS.browOuter, thinking ? 0 : listening ? 0.1 : speaking ? s.energy * 0.9 : 0);
 
-    // ---- blinking
+    // ---- blinking every 3 to 5 seconds, sometimes twice
     if (t > s.nextBlink && s.blinkT < 0) {
       s.blinkT = 0;
       s.doubleBlink = Math.random() < 0.18;
@@ -264,16 +356,35 @@ function Scene({ persona, agent, analyser, fallbackEnergy, onStatus }: AvatarPro
     let blink = 0;
     if (s.blinkT >= 0) {
       s.blinkT += dt;
-      const d = 0.075 + 0.11;
       blink = s.blinkT < 0.075 ? s.blinkT / 0.075 : Math.max(0, 1 - (s.blinkT - 0.075) / 0.11);
-      if (s.blinkT > d) {
+      if (s.blinkT > 0.185) {
         s.blinkT = -1;
-        s.nextBlink = t + (s.doubleBlink ? 0.18 : 2.2 + Math.random() * 3.6);
+        s.nextBlink = t + (s.doubleBlink ? 0.18 : 3 + Math.random() * 2);
         s.doubleBlink = false;
       }
     }
-    set(ARKIT.blink, blink);
-    set(ARKIT.squint, thinking ? 0.18 : 0);
+    set(MORPHS.blink, blink);
+    for (const lid of rig.lids) (lid.material as THREE.MeshBasicMaterial).opacity = blink;
+
+    // ---- morph targets, smoothed (only meshes that have them)
+    if (rig.morphMeshes.length) {
+      const all = new Set([...Object.keys(cur.current), ...Object.keys(targets)]);
+      for (const name of all) {
+        const target = targets[name] ?? 0;
+        const k = name.startsWith("eyeBlink") ? 1 - Math.exp(-dt * 40) : name.startsWith("mouth") || name === "jawOpen" || name.startsWith("viseme") ? 1 - Math.exp(-dt * 30) : 1 - Math.exp(-dt * 9);
+        cur.current[name] = lerp(cur.current[name] ?? 0, target, k);
+        for (const m of rig.morphMeshes) {
+          const idx = m.morphTargetDictionary[name];
+          if (idx !== undefined) m.morphTargetInfluences[idx] = cur.current[name];
+        }
+      }
+    }
+    // ---- no mouth morphs: the soft mouth shape opens with the audio, and the jaw bone drops if the rig has one
+    if (rig.mouth) {
+      const mat = rig.mouth.material as THREE.MeshBasicMaterial;
+      mat.opacity = lerp(mat.opacity, clamp01(s.jaw * 1.6), 0.5);
+      rig.mouth.scale.set(1 + s.funnel * -0.3 + s.wide * 0.5, 0.25 + s.jaw * 2.2, 1);
+    }
 
     // ---- eye gaze: small saccades around the camera, up and to the side while thinking
     if (t > s.nextSaccade) {
@@ -283,220 +394,52 @@ function Scene({ persona, agent, analyser, fallbackEnergy, onStatus }: AvatarPro
       else s.gazeTarget.set((Math.random() - 0.5) * 0.1, (Math.random() - 0.5) * 0.06);
     }
     s.gaze.lerp(s.gazeTarget, 1 - Math.exp(-dt * 14));
-    if (rig.eyeL) rig.eyeL.rotation.set(-s.gaze.y, s.gaze.x, 0);
-    if (rig.eyeR) rig.eyeR.rotation.set(-s.gaze.y, s.gaze.x, 0);
 
-    // ---- morph targets, smoothed
-    const dict = rig.head.morphTargetDictionary;
-    const infl = rig.head.morphTargetInfluences;
-    const all = new Set([...Object.keys(cur.current), ...Object.keys(targets)]);
-    for (const name of all) {
-      const idx = dict[name];
-      if (idx === undefined) continue;
-      const target = targets[name] ?? 0;
-      const k = name.startsWith("eyeBlink") ? 1 - Math.exp(-dt * 40) : name === "jawOpen" || name.startsWith("mouth") ? 1 - Math.exp(-dt * 30) : 1 - Math.exp(-dt * 9);
-      cur.current[name] = lerp(cur.current[name] ?? 0, target, k);
-      infl[idx] = cur.current[name];
-    }
-
-    // ---- head and body: breathing, sway, nods
-    const g = headGroup.current;
-    if (g) {
-      if (listening && t > s.nextNod && s.nodT < 0) s.nodT = 0;
-      let nod = 0;
-      if (s.nodT >= 0) {
-        s.nodT += dt;
-        nod = Math.sin((s.nodT / 0.7) * Math.PI) * 0.055;
-        if (s.nodT > 0.7) {
-          s.nodT = -1;
-          s.nextNod = t + 3.5 + Math.random() * 4;
-        }
+    // ---- bones: breathing, sway, nods, gestures (always relative to the seated base pose)
+    const rot = (name: string, x: number, y: number, z: number) => {
+      const b = rig.bones[name];
+      const base = rig.base[name];
+      if (!b || !base) return;
+      b.quaternion.copy(base).multiply(tmp.q.setFromEuler(tmp.e.set(x, y, z)));
+    };
+    if (listening && t > s.nextNod && s.nodT < 0) s.nodT = 0;
+    let nod = 0;
+    if (s.nodT >= 0) {
+      s.nodT += dt;
+      nod = Math.sin((s.nodT / 0.7) * Math.PI) * 0.07;
+      if (s.nodT > 0.7) {
+        s.nodT = -1;
+        s.nextNod = t + 3.5 + Math.random() * 4;
       }
-      const baseX = thinking ? -0.07 : listening ? 0.015 : 0;
-      const baseZ = thinking ? 0.035 : 0;
-      g.rotation.x = lerp(g.rotation.x, baseX + Math.sin(t * 0.55) * 0.012 + nod + s.energy * 0.35, 0.08);
-      g.rotation.y = lerp(g.rotation.y, Math.sin(t * 0.33) * 0.045 + Math.sin(t * 0.91) * 0.012 + (thinking ? 0.06 : 0) + (speaking ? Math.sin(t * 1.7) * s.energy * 0.5 : 0), 0.06);
-      g.rotation.z = lerp(g.rotation.z, baseZ + Math.sin(t * 0.41) * 0.01, 0.06);
-      g.position.y = Math.sin(t * 1.35) * 0.0016;
     }
-    if (body.current) {
-      const br = Math.sin(t * 1.35);
-      body.current.scale.set(1 + br * 0.006, 1 + br * 0.011, 1 + br * 0.006);
-      body.current.position.y = rig.neckY + 0.035 + br * 0.0015;
-    }
+    const br = Math.sin(t * 1.35);
+    rot("Spine", 0.03 + br * 0.008, 0, 0);
+    rot("Spine1", 0.02 + br * 0.01, Math.sin(t * 0.3) * 0.01, 0);
+    rot("Spine2", br * 0.008, 0, 0);
+    const talk = s.energy * 0.35;
+    const headX = (thinking ? -0.07 : listening ? 0.015 : 0) + Math.sin(t * 0.55) * 0.012 + nod + talk * (rig.hasJawMorph ? 0.5 : 1.4);
+    const headY = Math.sin(t * 0.33) * 0.045 + Math.sin(t * 0.91) * 0.012 + (thinking ? 0.06 : 0) + (speaking ? Math.sin(t * 1.7) * s.energy * 0.5 : 0);
+    const headZ = (thinking ? 0.035 : 0) + Math.sin(t * 0.41) * 0.01;
+    rot("Neck", headX * 0.4, headY * 0.4, headZ * 0.4);
+    rot("Head", headX * 0.6, headY * 0.6, headZ * 0.6);
+    // forearms rest on the armrests and lift a little while speaking
+    const lift = speaking ? s.energy * 0.6 + Math.sin(t * 2.2) * 0.02 : 0;
+    const sp = SEATED.LeftForeArm;
+    rot("LeftForeArm", sp[0] - lift, sp[1], sp[2]);
+    const sr = SEATED.RightForeArm;
+    rot("RightForeArm", sr[0] - lift * 0.8, sr[1], sr[2]);
+    for (const [key, side] of [["LeftEye", 1], ["RightEye", 1]] as const) rot(key, -s.gaze.y * side, s.gaze.x * side, 0);
   });
 
-  const a = persona.attire;
   return (
     <>
-      <color attach="background" args={["#0d1220"]} />
-      <fog attach="fog" args={["#0d1220", 2.2, 5]} />
-      <Room kind={persona.room} />
-      <ambientLight intensity={0.55} />
-      <directionalLight position={[0.9, 0.9, 1.4]} intensity={2.1} color="#ffe9d2" />
-      <directionalLight position={[-1.2, 0.4, 0.2]} intensity={1.15} color="#8fb4ff" />
-      <pointLight position={[0, 0.5, 0.9]} intensity={0.6} color="#fff3e6" />
-      {/* a faint cool rim from behind lifts the head off the room and reads as a studio setup */}
-      <directionalLight position={[0, 1.2, -1.2]} intensity={0.8} color="#b8c9ff" />
-      {rig && (
-        <group>
-          <group ref={headGroup}>
-            <primitive object={rig.root} />
-            <Hair rig={rig} seed={persona.attire.jacket} />
-          </group>
-          <group ref={body} position={[0, rig.neckY + 0.035, -0.01]}>
-            <Torso jacket={a.jacket} shirt={a.shirt} tie={a.tie} />
-          </group>
-        </group>
-      )}
+      <color attach="background" args={["#8d806f"]} />
+      <OfficeBackdrop kind="office" />
+      <StudioLights />
+      <group ref={anchor}>
+        <primitive object={rig.root} />
+      </group>
+      <OfficeChair position={[0, -0.18, -0.2]} />
     </>
-  );
-}
-
-function Torso({ jacket, shirt, tie }: { jacket: string; shirt: string; tie: string | null }) {
-  const jm = useMemo(() => new THREE.MeshStandardMaterial({ color: jacket, roughness: 0.78, metalness: 0.03 }), [jacket]);
-  const jm2 = useMemo(() => new THREE.MeshStandardMaterial({ color: new THREE.Color(jacket).multiplyScalar(1.25), roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide }), [jacket]);
-  const sm = useMemo(() => new THREE.MeshStandardMaterial({ color: shirt, roughness: 0.65, side: THREE.DoubleSide }), [shirt]);
-  const tm = useMemo(() => new THREE.MeshStandardMaterial({ color: tie ?? shirt, roughness: 0.45, metalness: 0.1 }), [tie, shirt]);
-  const neckMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#a47b63', roughness: 0.8 }), []);
-  const tri = (pts: Array<[number, number]>) => {
-    const sh = new THREE.Shape();
-    sh.moveTo(pts[0][0], pts[0][1]);
-    for (const [x, y] of pts.slice(1)) sh.lineTo(x, y);
-    sh.closePath();
-    return new THREE.ShapeGeometry(sh);
-  };
-  const shirtV = useMemo(() => tri([[-0.034, 0.0], [0.034, 0.0], [0.0, -0.17]]), []);
-  const lapelL = useMemo(() => tri([[-0.034, 0.002], [-0.1, -0.01], [-0.078, -0.07], [-0.09, -0.095], [-0.004, -0.185]]), []);
-  const lapelR = useMemo(() => tri([[0.034, 0.002], [0.1, -0.01], [0.078, -0.07], [0.09, -0.095], [0.004, -0.185]]), []);
-  const front = 0.092; // chest surface in front of the neck, tuned by eye
-  return (
-    <group position={[0, -0.02, 0]}>
-      {/* neck, in the face's skin tone, running from under the jaw into the collar */}
-      <mesh position={[0, 0.05, -0.002]} material={neckMat}><cylinderGeometry args={[0.037, 0.044, 0.13, 28]} /></mesh>
-      {/* shoulders (sloped) and torso */}
-      <mesh position={[0, -0.105, -0.02]} scale={[1.55, 0.52, 0.6]} material={jm}><sphereGeometry args={[0.2, 48, 28]} /></mesh>
-      <mesh position={[0, -0.33, -0.03]} scale={[1.5, 1, 0.6]} material={jm}><cylinderGeometry args={[0.2, 0.21, 0.42, 40]} /></mesh>
-      {/* shirt under the jacket opening, with a collar that stands around the neck */}
-      <mesh geometry={shirtV} position={[0, 0.0, front - 0.004]} rotation={[-0.32, 0, 0]} material={sm} />
-      <mesh position={[-0.026, 0.012, 0.04]} rotation={[0.2, 0.6, 0.25]} material={sm}><boxGeometry args={[0.032, 0.014, 0.006]} /></mesh>
-      <mesh position={[0.026, 0.012, 0.04]} rotation={[0.2, -0.6, -0.25]} material={sm}><boxGeometry args={[0.032, 0.014, 0.006]} /></mesh>
-      {tie && (
-        <>
-          <mesh position={[0, -0.012, front + 0.008]} rotation={[-0.32, 0, 0]} material={tm}><boxGeometry args={[0.022, 0.02, 0.012]} /></mesh>
-          <mesh position={[0, -0.09, front + 0.012]} rotation={[-0.32, 0, 0]} material={tm}><boxGeometry args={[0.026, 0.14, 0.006]} /></mesh>
-        </>
-      )}
-      {/* lapels */}
-      <mesh geometry={lapelL} position={[0, 0.0, front + 0.002]} rotation={[-0.32, 0, 0]} material={jm2} />
-      <mesh geometry={lapelR} position={[0, 0.0, front + 0.002]} rotation={[-0.32, 0, 0]} material={jm2} />
-    </group>
-  );
-}
-
-/** A simple, calm room behind the interviewer. Different per persona, always out of focus and dark enough not to distract. */
-function Room({ kind }: { kind: "office" | "library" | "studio" }) {
-  const wall = useMemo(() => {
-    const c = document.createElement("canvas");
-    c.width = 256;
-    c.height = 256;
-    const g = c.getContext("2d")!;
-    const grad = g.createRadialGradient(128, 120, 10, 128, 128, 200);
-    const [inner, outer] = kind === "office" ? ["#2c3a56", "#0f1626"] : kind === "library" ? ["#3a2f2a", "#14100e"] : ["#2b2f4a", "#10121f"];
-    grad.addColorStop(0, inner);
-    grad.addColorStop(1, outer);
-    g.fillStyle = grad;
-    g.fillRect(0, 0, 256, 256);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
-  }, [kind]);
-  const books = useMemo(() => Array.from({ length: 26 }, (_, i) => ({ x: -1.15 + i * 0.09, h: 0.12 + ((i * 37) % 7) * 0.012, c: ["#3a2222", "#223540", "#3a3422", "#223d2e", "#2e2240", "#40372c"][i % 6] })), []);
-  return (
-    <group position={[0, 0, -1.3]}>
-      <mesh><planeGeometry args={[6, 4]} /><meshBasicMaterial map={wall} /></mesh>
-      {kind === "office" && (
-        <group position={[0.75, 0.15, 0.02]}>
-          <mesh><planeGeometry args={[0.8, 0.9]} /><meshBasicMaterial color="#8fb7e8" transparent opacity={0.28} /></mesh>
-          <mesh position={[0, 0, 0.005]}><planeGeometry args={[0.02, 0.9]} /><meshBasicMaterial color="#0b1020" /></mesh>
-          <mesh position={[0, 0, 0.005]}><planeGeometry args={[0.8, 0.02]} /><meshBasicMaterial color="#0b1020" /></mesh>
-        </group>
-      )}
-      {(kind === "library" || kind === "office") && (
-        <group position={[kind === "library" ? 0 : -0.55, kind === "library" ? -0.1 : -0.3, 0.03]}>
-          {[0.3, 0, -0.3].map((y) => (
-            <group key={y} position={[kind === "library" ? 0 : 0.1, y, 0]}>
-              <mesh position={[0, -0.075, 0]}><boxGeometry args={[kind === "library" ? 2.5 : 1.0, 0.012, 0.1]} /><meshBasicMaterial color="#1a1512" /></mesh>
-              {books.slice(0, kind === "library" ? 26 : 10).map((b, i) => (
-                <mesh key={i} position={[kind === "library" ? b.x : -0.4 + i * 0.09, b.h / 2 - 0.07, 0.02]}><boxGeometry args={[0.065, b.h, 0.07]} /><meshBasicMaterial color={b.c} /></mesh>
-              ))}
-            </group>
-          ))}
-        </group>
-      )}
-      {kind === "studio" && (
-        <>
-          <mesh position={[-0.9, 0.1, 0.03]}><planeGeometry args={[0.02, 1.4]} /><meshBasicMaterial color="#6ea8ff" /></mesh>
-          <mesh position={[0.9, 0.1, 0.03]}><planeGeometry args={[0.02, 1.4]} /><meshBasicMaterial color="#c58bff" /></mesh>
-        </>
-      )}
-    </group>
-  );
-}
-
-const HAIR_COLOURS = ["#1b1411", "#2a1d16", "#3a281c", "#15110f", "#4a3626"];
-
-/** Procedural hair and eyebrows. The scanned head is bald, so a real-looking interviewer needs both. */
-function Hair({ rig, seed }: { rig: Rig; seed: string }) {
-  const colour = useMemo(() => HAIR_COLOURS[[...seed].reduce((n, c) => n + c.charCodeAt(0), 0) % HAIR_COLOURS.length], [seed]);
-  const mat = useMemo(() => {
-    const c = document.createElement("canvas");
-    c.width = c.height = 256;
-    const g = c.getContext("2d")!;
-    g.fillStyle = "#808080";
-    g.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 2600; i++) {
-      const v = 90 + Math.random() * 120;
-      g.strokeStyle = `rgb(${v},${v},${v})`;
-      g.lineWidth = 0.6 + Math.random() * 1.1;
-      const x = Math.random() * 256;
-      g.beginPath();
-      g.moveTo(x, 0);
-      g.lineTo(x + (Math.random() - 0.5) * 14, 256);
-      g.stroke();
-    }
-    const tex = new THREE.CanvasTexture(c);
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(3, 2);
-    return new THREE.MeshStandardMaterial({ color: colour, roughness: 0.55, metalness: 0.1, bumpMap: tex, bumpScale: 1.6, map: tex });
-  }, [colour]);
-  const brow = useMemo(() => new THREE.MeshStandardMaterial({ color: colour, roughness: 0.8 }), [colour]);
-  const eye = useMemo(() => {
-    const l = new THREE.Vector3();
-    const r = new THREE.Vector3();
-    rig.eyeL?.getWorldPosition(l);
-    rig.eyeR?.getWorldPosition(r);
-    rig.root.worldToLocal(l);
-    rig.root.worldToLocal(r);
-    return { l, r };
-  }, [rig]);
-  const crown = eye.l.y + 0.098;
-  return (
-    <group>
-      {/* skull cap: sits just outside the scalp, open at the front so the forehead stays visible */}
-      <mesh material={mat} position={[0, crown - 0.082, -0.03]} scale={[0.082, 0.082, 0.094]}>
-        <sphereGeometry args={[1, 48, 32, 0, Math.PI * 2, 0, Math.PI * 0.62]} />
-      </mesh>
-      {/* fringe: a short swept band along the hairline */}
-      <mesh material={mat} position={[0.004, crown - 0.026, 0.036]} rotation={[0.5, 0, -0.08]} scale={[0.06, 0.01, 0.03]}>
-        <sphereGeometry args={[1, 32, 16]} />
-      </mesh>
-      {/* eyebrows */}
-      {[eye.l, eye.r].map((e, i) => (
-        <mesh key={i} material={brow} position={[e.x, e.y + 0.02, e.z + 0.022]} rotation={[-0.12, 0, (i === 0 ? -1 : 1) * 0.1]} scale={[0.026, 0.0038, 0.006]}>
-          <sphereGeometry args={[1, 16, 12]} />
-        </mesh>
-      ))}
-    </group>
   );
 }
