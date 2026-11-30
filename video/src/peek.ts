@@ -1,0 +1,13 @@
+import { chromium } from "playwright";
+import { readFileSync } from "node:fs";
+const st = JSON.parse(readFileSync(".cache/demo-state.json", "utf8"));
+const url = process.argv[2];
+const b = await chromium.launch({ headless: false, args: ["--use-gl=angle", "--enable-webgl", "--ignore-gpu-blocklist", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
+const c = await b.newContext({ viewport: { width: 1920, height: 1080 }, storageState: st.studentStorage });
+const p = await c.newPage();
+p.on("console", (m) => m.type() === "error" && console.log("console:", m.text().slice(0, 150)));
+await p.goto("http://localhost:3000" + url.replace("{{id}}", st.sessionId), { waitUntil: "load" });
+await p.waitForTimeout(4000);
+await p.screenshot({ path: ".cache/peek.png" });
+console.log((await p.locator("button").allInnerTexts()).join(" | "));
+await b.close();

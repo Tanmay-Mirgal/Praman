@@ -1,0 +1,778 @@
+{
+  "voice": "en-IN-PrabhatNeural",
+  "scenes": [
+    {
+      "id": "s01",
+      "kind": "card",
+      "role": "none",
+      "narration": "Hello there! We are Team Coding Gurus, and this is Praman.",
+      "lowerThird": {
+        "title": "Team Coding Gurus",
+        "label": "PRESENTING PRAMAN"
+      },
+      "actions": [],
+      "cards": [
+        "Hello there!",
+        "We are Team Coding Gurus",
+        "Presenting Praman"
+      ]
+    },
+    {
+      "id": "s02",
+      "kind": "card",
+      "role": "none",
+      "narration": "Campus placements are broken: unverified resumes, manual shortlisting, unprepared students.",
+      "lowerThird": {
+        "title": "Problem statement",
+        "label": "THE PROBLEM"
+      },
+      "actions": [],
+      "cards": [
+        "Unverified resume claims",
+        "Manual shortlisting",
+        "Unprepared students",
+        "Problem"
+      ]
+    },
+    {
+      "id": "s03",
+      "kind": "card",
+      "role": "none",
+      "narration": "Our solution: Praman. Verified skills for students, reviewed automation for officers.",
+      "lowerThird": {
+        "title": "Praman",
+        "label": "THE SOLUTION"
+      },
+      "actions": [],
+      "cards": [
+        "Verified skills",
+        "Reviewed automation",
+        "Real practice",
+        "Solution"
+      ]
+    },
+    {
+      "id": "s04",
+      "kind": "browser",
+      "role": "none",
+      "narration": "One platform, two roles.",
+      "lowerThird": {
+        "title": "One platform, two roles",
+        "label": "PRAMAN"
+      },
+      "actions": [
+        {
+          "type": "goto",
+          "url": "/"
+        },
+        {
+          "type": "hold",
+          "ms": 1500
+        },
+        {
+          "type": "scroll",
+          "by": 300
+        },
+        {
+          "type": "hold",
+          "ms": 800
+        }
+      ],
+      "anon": true
+    },
+    {
+      "id": "s05",
+      "kind": "browser",
+      "role": "student",
+      "narration": "Students get a command centre: readiness, verified skills, drives and the next best action.",
+      "lowerThird": {
+        "title": "Student dashboard",
+        "label": "STUDENT PORTAL"
+      },
+      "actions": [
+        {
+          "type": "goto",
+          "url": "/dashboard"
+        },
+        {
+          "type": "hold",
+          "ms": 3000
+        },
+        {
+          "type": "scroll",
+          "by": 450
+        },
+        {
+          "type": "hold",
+          "ms": 2500
+        }
+      ]
+    },
+    {
+      "id": "s06",
+      "kind": "browser",
+      "role": "student",
+      "narration": "Every skill has a trust tier, and proofs expire yearly. Open any proof, or request an officer sign-off.",
+      "lowerThird": {
+        "title": "Verified skills",
+        "label": "STUDENT PORTAL \u00b7 TRUST TIERS"
+      },
+      "actions": [
+        {
+          "type": "goto",
+          "url": "/student/skills"
+        },
+        {
+          "type": "hold",
+          "ms": 2200
+        },
+        {
+          "type": "scroll",
+          "by": 700
+        },
+        {
+          "type": "hold",
+          "ms": 600
+        },
+        {
+          "type": "click",
+          "selector": "text={{verifiedSkill}} >> nth=-1"
+        },
+        {
+          "type": "hold",
+          "ms": 3000
+        },
+        {
+          "type": "key",
+          "key": "Escape"
+        },
+        {
+          "type": "click",
+          "selector": "text={{claimedSkill}} >> nth=-1"
+        },
+        {
+          "type": "hold",
+          "ms": 1200
+        },
+        {
+          "type": "click",
+          "text": "Request sign-off"
+        },
+        {
+          "type": "hold",
+          "ms": 1200
+        },
+        {
+          "type": "click",
+          "text": "Send request"
+        },
+        {
+          "type": "hold",
+          "ms": 1800
+        }
+      ]
+    },
+    {
+      "id": "s07",
+      "kind": "browser",
+      "role": "student",
+      "narration": "A roadmap of repo backed milestones, and a public proof link for recruiters.",
+      "lowerThird": {
+        "title": "Roadmap and proof link",
+        "label": "STUDENT PORTAL"
+      },
+      "actions": [
+        {
+          "type": "goto",
+          "url": "/student/roadmap"
+        },
+        {
+          "type": "hold",
+          "ms": 2200
+        },
+        {
+          "type": "scroll",
+          "by": 400
+        },
+        {
+          "type": "hold",
+          "ms": 600
+        },
+        {
+          "type": "goto",
+          "url": "{{proofLink}}"
+        },
+        {
+          "type": "hold",
+          "ms": 3000
+        }
+      ]
+    },
+    {
+      "id": "s08",
+      "kind": "browser",
+      "role": "student",
+      "narration": "Target companies show the exact skill gap.",
+      "lowerThird": {
+        "title": "Target companies",
+        "label": "STUDENT PORTAL"
+      },
+      "actions": [
+        {
+          "type": "goto",
+          "url": "/student/targets"
+        },
+        {
+          "type": "hold",
+          "ms": 2000
+        },
+        {
+          "type": "scroll",
+          "by": 350
+        },
+        {
+          "type": "hold",
+          "ms": 1500
+        }
+      ]
+    },
+    {
+      "id": "s09",
+      "kind": "browser",
+      "role": "student",
+      "narration": "Drives explain eligibility rule by rule, with a ten minute qualifier and academic appeals.",
+      "lowerThird": {
+        "title": "Drives and appeals",
+        "label": "STUDENT PORTAL"
+      },
+      "actions": [
+        {
+          "type": "goto",
+          "url": "/student/drives"
+        },
+        {
+          "type": "click",
+          "text": "Almost eligible"
+        },
+        {
+          "type": "hold",
+          "ms": 1500
+        },
+        {
+          "type": "click",
+          "text": "Qualifier"
+        },
+        {
+          "type": "hold",
+          "ms": 2000
+        },
+        {
+          "type": "click",
+          "text": "Not now"
+        },
+        {
+          "type": "click",
+          "text": "All drives"
+        },
+        {
+          "type": "hold",
+          "ms": 800
+        },
+        {
+          "type": "click",
+          "text": "Appeal to your placement officer"
+        },
+        {
+          "type": "hold",
+          "ms": 2500
+        },
+        {
+          "type": "key",
+          "key": "Escape"
+        }
+      ]
+    },
+    {
+      "id": "s10",
+      "kind": "browser",
+      "role": "student",
+      "narration": "Then the AI mock interview. Round one, aptitude, on a live timer;",
+      "lowerThird": {
+        "title": "AI mock interview",
+        "label": "ROUND 1 \u00b7 APTITUDE"
+      },
+      "actions": [
+        {
+          "type": "goto",
+          "url": "/student/practice/{{sessionId}}/aptitude"
+        },
+        {
+          "type": "hold",
+          "ms": 1800
+        },
+        {
+          "type": "key",
+          "key": "2"
+        },
+        {
+          "type": "hold",
+          "ms": 700
+        },
+        {
+          "type": "key",
+          "key": "ArrowRight"
+        },
+        {
+          "type": "key",
+          "key": "3"
+        },
+        {
+          "type": "hold",
+          "ms": 900
+        }
+      ]
+    },
+    {
+      "id": "s11",
+      "kind": "browser",
+      "role": "student",
+      "narration": "round two, machine coding, run in a secure sandbox;",
+      "lowerThird": {
+        "title": "Machine coding",
+        "label": "ROUND 2 \u00b7 CODE EXECUTION"
+      },
+      "actions": [
+        {
+          "type": "goto",
+          "url": "/student/practice/{{sessionId}}/coding"
+        },
+        {
+          "type": "hold",
+          "ms": 1200
+        },
+        {
+          "type": "editor",
+          "text": "{{solution}}"
+        },
+        {
+          "type": "hold",
+          "ms": 800
+        },
+        {
+          "type": "click",
+          "text": "Run"
+        },
+        {
+          "type": "hold",
+          "ms": 3200
+        },
+        {
+          "type": "click",
+          "text": "Test results"
+        },
+        {
+          "type": "hold",
+          "ms": 2200
+        }
+      ]
+    },
+    {
+      "id": "s12",
+      "kind": "browser",
+      "role": "student",
+      "narration": "round three, a live voice interview with a three D interviewer. Listen.",
+      "lowerThird": {
+        "title": "Live voice interview",
+        "label": "ROUND 3 \u00b7 3D AI INTERVIEWER"
+      },
+      "actions": [
+        {
+          "type": "goto",
+          "url": "/student/practice/{{sessionId}}/lobby"
+        },
+        {
+          "type": "hold",
+          "ms": 3000
+        },
+        {
+          "type": "click",
+          "text": "Allow microphone"
+        },
+        {
+          "type": "hold",
+          "ms": 800
+        },
+        {
+          "type": "click",
+          "text": "Play test tone"
+        },
+        {
+          "type": "hold",
+          "ms": 1000
+        },
+        {
+          "type": "click",
+          "text": "I heard it"
+        },
+        {
+          "type": "hold",
+          "ms": 600
+        },
+        {
+          "type": "scroll",
+          "by": 500
+        },
+        {
+          "type": "click",
+          "selector": "text=Microphone consent"
+        },
+        {
+          "type": "click",
+          "selector": "text=Transcript storage"
+        },
+        {
+          "type": "hold",
+          "ms": 800
+        },
+        {
+          "type": "click",
+          "text": "Start interview"
+        },
+        {
+          "type": "hold",
+          "ms": 6000
+        },
+        {
+          "type": "type",
+          "selector": "textarea[placeholder^='Type your answer']",
+          "text": "I built a hostel mess ordering app with React and Node, mainly the order flow."
+        },
+        {
+          "type": "key",
+          "key": "Enter"
+        },
+        {
+          "type": "hold",
+          "ms": 9000
+        }
+      ],
+      "headed": true,
+      "scaleHolds": false,
+      "recordSec": 100
+    },
+    {
+      "id": "s13",
+      "kind": "browser",
+      "role": "student",
+      "narration": "Hi, I'm Alex Morgan. Walk me through how you designed the backend for your latest project.",
+      "lowerThird": {
+        "title": "Alex Morgan",
+        "label": "AI INTERVIEWER"
+      },
+      "actions": [],
+      "headed": true,
+      "voice": "en-US-AndrewNeural",
+      "rate": "+0%",
+      "speaker": "interviewer",
+      "minSec": 5.5
+    },
+    {
+      "id": "s14",
+      "kind": "browser",
+      "role": "student",
+      "narration": "Then a rubric report and a score trend, built from real evidence.",
+      "lowerThird": {
+        "title": "Report and history",
+        "label": "PRACTICE \u00b7 RUBRIC REPORT"
+      },
+      "actions": [
+        {
+          "type": "goto",
+          "url": "/student/practice/{{sessionId}}/report"
+        },
+        {
+          "type": "hold",
+          "ms": 3500
+        },
+        {
+          "type": "scroll",
+          "by": 600
+        },
+        {
+          "type": "goto",
+          "url": "/student/practice/history"
+        },
+        {
+          "type": "hold",
+          "ms": 2500
+        }
+      ]
+    },
+    {
+      "id": "s15",
+      "kind": "browser",
+      "role": "officer",
+      "narration": "Now the officer. One overview shows live drives, applicants and what needs attention.",
+      "lowerThird": {
+        "title": "Officer overview",
+        "label": "OFFICER PORTAL"
+      },
+      "actions": [
+        {
+          "type": "goto",
+          "url": "/officer"
+        },
+        {
+          "type": "hold",
+          "ms": 3000
+        },
+        {
+          "type": "scroll",
+          "by": 450
+        },
+        {
+          "type": "hold",
+          "ms": 1500
+        }
+      ]
+    },
+    {
+      "id": "s16",
+      "kind": "browser",
+      "role": "officer",
+      "narration": "Paste a job description, and Praman builds the skill and academic rules itself.",
+      "lowerThird": {
+        "title": "Create drive from a JD",
+        "label": "OFFICER PORTAL \u00b7 AUTOMATION"
+      },
+      "actions": [
+        {
+          "type": "goto",
+          "url": "/officer/drives/new"
+        },
+        {
+          "type": "hold",
+          "ms": 600
+        },
+        {
+          "type": "type",
+          "selector": "input >> nth=0",
+          "text": "Northwind Labs"
+        },
+        {
+          "type": "type",
+          "selector": "input >> nth=1",
+          "text": "Backend Engineer"
+        },
+        {
+          "type": "paste",
+          "selector": "textarea >> nth=0",
+          "text": "Northwind Labs is hiring a Backend Engineer. You will build REST APIs in Node.js and TypeScript, design PostgreSQL schemas, and ship containerised services with Docker. Good to have: AWS, GraphQL, CI/CD. Minimum CGPA 7.0, no active backlogs."
+        },
+        {
+          "type": "paste",
+          "selector": "input[type=date]",
+          "text": "2027-03-15"
+        },
+        {
+          "type": "hold",
+          "ms": 900
+        },
+        {
+          "type": "click",
+          "text": "Read must-have"
+        },
+        {
+          "type": "wait",
+          "selector": "text=2. Review the criteria",
+          "timeoutMs": 25000
+        },
+        {
+          "type": "hold",
+          "ms": 1300
+        },
+        {
+          "type": "scroll",
+          "by": 520
+        },
+        {
+          "type": "hold",
+          "ms": 2800
+        }
+      ],
+      "minSec": 9.5
+    },
+    {
+      "id": "s17",
+      "kind": "browser",
+      "role": "officer",
+      "narration": "Applicants arrive pre sorted by verified skills and confirmed grades. Open any proof, review, approve in one click. Emails queue and send themselves, and appeals land right here.",
+      "lowerThird": {
+        "title": "Human-controlled shortlisting",
+        "label": "OFFICER PORTAL \u00b7 DRIVE DETAIL"
+      },
+      "actions": [
+        {
+          "type": "goto",
+          "url": "/officer/drives/{{driveId}}"
+        },
+        {
+          "type": "hold",
+          "ms": 1800
+        },
+        {
+          "type": "click",
+          "selector": "li button.text-left"
+        },
+        {
+          "type": "wait",
+          "selector": "[role=dialog] >> text=Academics",
+          "timeoutMs": 15000
+        },
+        {
+          "type": "hold",
+          "ms": 2600
+        },
+        {
+          "type": "key",
+          "key": "Escape"
+        },
+        {
+          "type": "click",
+          "text": "Approve top 5"
+        },
+        {
+          "type": "wait",
+          "selector": "text=Subject",
+          "timeoutMs": 15000
+        },
+        {
+          "type": "hold",
+          "ms": 2400
+        },
+        {
+          "type": "click",
+          "text": "Confirm Approval & Queue Emails"
+        },
+        {
+          "type": "hold",
+          "ms": 1500
+        },
+        {
+          "type": "key",
+          "key": "Escape"
+        },
+        {
+          "type": "scroll",
+          "by": 1500
+        },
+        {
+          "type": "hold",
+          "ms": 1200
+        },
+        {
+          "type": "goto",
+          "url": "/officer/drives/{{appealDriveId}}"
+        },
+        {
+          "type": "scroll",
+          "by": 700
+        },
+        {
+          "type": "hold",
+          "ms": 1500
+        }
+      ]
+    },
+    {
+      "id": "s18",
+      "kind": "browser",
+      "role": "officer",
+      "narration": "Sign offs verify skills with a name on record.",
+      "lowerThird": {
+        "title": "Sign-off queue",
+        "label": "OFFICER PORTAL"
+      },
+      "actions": [
+        {
+          "type": "goto",
+          "url": "/officer/signoffs"
+        },
+        {
+          "type": "hold",
+          "ms": 3000
+        },
+        {
+          "type": "click",
+          "text": "Review"
+        },
+        {
+          "type": "hold",
+          "ms": 4500
+        },
+        {
+          "type": "key",
+          "key": "Escape"
+        },
+        {
+          "type": "hold",
+          "ms": 2000
+        }
+      ]
+    },
+    {
+      "id": "s19",
+      "kind": "browser",
+      "role": "officer",
+      "narration": "The cohort heatmap shows skill gaps against industry demand, so interventions start before the season.",
+      "lowerThird": {
+        "title": "Cohort analytics",
+        "label": "OFFICER PORTAL"
+      },
+      "actions": [
+        {
+          "type": "goto",
+          "url": "/officer/cohort"
+        },
+        {
+          "type": "hold",
+          "ms": 3500
+        },
+        {
+          "type": "scroll",
+          "by": 600
+        },
+        {
+          "type": "hold",
+          "ms": 3000
+        },
+        {
+          "type": "scroll",
+          "by": 600
+        },
+        {
+          "type": "hold",
+          "ms": 3000
+        }
+      ]
+    },
+    {
+      "id": "s20",
+      "kind": "card",
+      "role": "none",
+      "narration": "Every college isolated, every decision audited. Praman: proof before placement. Thank you, Team Coding Gurus.",
+      "lowerThird": {
+        "title": "Praman",
+        "label": "PROOF BEFORE PLACEMENT"
+      },
+      "actions": [],
+      "cards": [
+        "Multi-college isolation",
+        "Tamper-evident audit trail",
+        "Praman"
+      ],
+      "minSec": 10.4
+    }
+  ],
+  "rate": "+12%"
+}

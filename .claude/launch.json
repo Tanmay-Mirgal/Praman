@@ -1,7 +1,38 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "api-local", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev:local", "-w", "@praman/api"], "port": 4000 },
-    { "name": "web", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "-w", "@praman/web"], "port": 3000 }
+    {
+      "name": "api-local",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev:local",
+        "-w",
+        "@praman/api"
+      ],
+      "port": 4000
+    },
+    {
+      "name": "web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "-w",
+        "@praman/web"
+      ],
+      "port": 3000
+    },
+    {
+      "name": "api-record",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "--prefix",
+        "video",
+        "tsx",
+        "video/src/start-api.ts"
+      ],
+      "port": 4000
+    }
   ]
 }
