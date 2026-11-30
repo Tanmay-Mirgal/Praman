@@ -201,13 +201,21 @@ function buildRig(source: THREE.Object3D): Rig {
   if (hp && fp && hp.y - fp.y > 0) root.scale.setScalar(1.55 / (hp.y - fp.y));
   root.updateMatrixWorld(true);
 
-  // Mouth anchor, measured on both models: 7 cm below the eye line and 3.5 cm in front of the eyes (lip surface), so it is
-  // placed from the eyes rather than from a fixed head offset (the head bones sit at different heights on the two models).
+  // Mouth anchor. The bones' own axes differ from the mesh's, so directions come from the skeleton itself: "up" runs
+  // from the head bone to the top of the head, "forward" points from the head bone to the eyes. Distances are in units of
+  // the eye spacing (measured on both models: about 1.05 below the eye line and 0.5 in front of it).
   let mouthLocal: THREE.Vector3 | null = null;
-  if (bones.Head && bones.LeftEye && bones.RightEye) {
-    const k = root.scale.x;
-    const eyeMid = bones.LeftEye.getWorldPosition(new THREE.Vector3()).add(bones.RightEye.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5);
-    mouthLocal = bones.Head.worldToLocal(eyeMid.add(new THREE.Vector3(0, -0.07 * k, 0.04 * k)));
+  const topBone = bones.HeadTop_End;
+  if (bones.Head && bones.LeftEye && bones.RightEye && topBone) {
+    const wp = (b: THREE.Object3D) => b.getWorldPosition(new THREE.Vector3());
+    const l = wp(bones.LeftEye);
+    const r = wp(bones.RightEye);
+    const eyeMid = l.clone().add(r).multiplyScalar(0.5);
+    const ipd = l.distanceTo(r);
+    const up = wp(topBone).sub(wp(bones.Head)).normalize();
+    const fwd = eyeMid.clone().sub(wp(bones.Head));
+    fwd.sub(up.clone().multiplyScalar(fwd.dot(up))).normalize();
+    mouthLocal = bones.Head.worldToLocal(eyeMid.addScaledVector(up, -1.05 * ipd).addScaledVector(fwd, 0.5 * ipd));
   }
 
   // Pose out of the T-pose, remembering the posed rotation as the base for all animation.
