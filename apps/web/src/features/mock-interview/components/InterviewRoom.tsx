@@ -10,7 +10,6 @@ import { cn } from "@/lib/utils";
 import { Avatar3D } from "./Avatar3D";
 import { ChatPanel } from "./ChatPanel";
 import { InterviewTimer } from "./InterviewTimer";
-import { StageBadge } from "./StageBadge";
 import { Captions, MessageSquare, Maximize, Mic, MicOff, Minimize, PhoneOff, Settings, Video, VideoOff } from "lucide-react";
 
 const AGENT_LABEL: Record<Agent, string> = { listening: "Listening", thinking: "Thinking", speaking: "Speaking", waiting: "Waiting for your response", reconnecting: "Reconnecting" };
@@ -69,7 +68,6 @@ export function InterviewRoom({ sessionId, persona }: { sessionId: string; perso
   const connected = iv.phase === "live";
 
   const speaking = iv.agent === "speaking";
-  const statusLine = connected ? AGENT_LABEL[iv.agent] : iv.phase === "connecting" ? "Connecting" : iv.phase === "reconnecting" ? "Reconnecting" : iv.phase === "ended" ? "Ended" : "Disconnected";
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#202124] text-white" role="application" aria-label="Interview room">
@@ -163,17 +161,8 @@ export function InterviewRoom({ sessionId, persona }: { sessionId: string; perso
 
       {/* control bar */}
       <div className="relative grid grid-cols-1 items-center gap-2 px-4 pb-3 pt-1 md:grid-cols-[1fr_auto_1fr]">
-        <div className="hidden min-w-0 items-center gap-3 md:flex">
+        <div className="hidden min-w-0 items-center md:flex">
           <InterviewTimer elapsed={iv.elapsed} planned={iv.planned} wrapping={iv.stage.stage === "WRAPPING_UP" || iv.stage.stage === "COMPLETED"} className="text-left" />
-          <span className="h-8 w-px bg-white/15" aria-hidden />
-          <div className="min-w-0">
-            <p className="truncate text-sm font-medium">Mock interview</p>
-            <div className="flex items-center gap-1.5">
-              <span className={cn("h-1.5 w-1.5 rounded-full", connected ? "bg-verified" : iv.phase === "reconnecting" || iv.phase === "connecting" ? "animate-pulse bg-attention" : "bg-blocked")} aria-hidden />
-              <span className="text-xs text-white/60">{statusLine}</span>
-              <StageBadge stage={iv.stage.stage} questionIndex={iv.stage.questionIndex} maxQuestions={iv.stage.maxQuestions} />
-            </div>
-          </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-2.5">
