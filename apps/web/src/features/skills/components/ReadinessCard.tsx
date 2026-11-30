@@ -10,7 +10,7 @@ function Ring({ percent }: { percent: number }) {
   const r = 34;
   const c = 2 * Math.PI * r;
   return (
-    <div className="relative size-24 shrink-0" role="img" aria-label={`${percent}% ready`}>
+    <div className="relative size-28 shrink-0" role="img" aria-label={`${percent}% ready`}>
       <svg viewBox="0 0 80 80" className="size-full -rotate-90">
         <circle cx="40" cy="40" r={r} fill="none" strokeWidth="7" className="stroke-secondary" />
         <circle cx="40" cy="40" r={r} fill="none" strokeWidth="7" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - percent / 100)} className="stroke-verified" />
@@ -26,7 +26,7 @@ export function ReadinessCard({ profile }: { profile: ProfileView }) {
   const pending = skills.filter((s) => s.status !== "verified").length;
   const verifyHref = readiness.next ? `/student/skills?skill=${encodeURIComponent(readiness.next)}` : "/student/skills";
   return (
-    <Card>
+    <Card className="h-full">
       <CardHeader>
         <CardTitle>{user.targetRole ?? "Role"} readiness</CardTitle>
       </CardHeader>

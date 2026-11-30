@@ -18,6 +18,14 @@
   }
 }
 
+/* Faint engineering-paper grid for hero and auth panels. Fades out toward the bottom edge. */
+.bg-grid-dark {
+  background-image: linear-gradient(hsl(0 0% 100% / 0.06) 1px, transparent 1px), linear-gradient(90deg, hsl(0 0% 100% / 0.06) 1px, transparent 1px);
+  background-size: 56px 56px;
+  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 0%, #000 35%, transparent 80%);
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 0%, #000 35%, transparent 80%);
+}
+
 /* Metrics, skill counts and badges: monospace with fixed-width digits. */
 .metric {
   @apply font-mono tabular-nums;

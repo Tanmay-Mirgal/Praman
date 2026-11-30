@@ -7,11 +7,16 @@ import { api, type Me } from "@/lib/api";
 const home = (u: Me["user"]) => (u.role === "student" ? (u.onboardingDone ? "/dashboard" : "/onboarding") : "/officer");
 
 /** Sign-in links for the landing page. A signed-in visitor gets a direct way back into the app instead. */
-export function AuthCta({ variant }: { variant: "nav" | "hero" }) {
+export function AuthCta({ variant, tone = "light" }: { variant: "nav" | "hero"; tone?: "light" | "dark" }) {
   const me = useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/auth/me"), retry: false });
   const signedIn = me.data?.user;
-  const primary = "inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90";
-  const secondary = "inline-flex items-center justify-center gap-2 rounded-lg border border-input bg-card px-5 text-sm font-medium transition-colors hover:bg-accent";
+  const dark = tone === "dark";
+  const primary = dark
+    ? "inline-flex items-center justify-center gap-2 rounded-lg bg-white px-5 text-sm font-medium text-sidebar transition-colors hover:bg-white/90"
+    : "inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90";
+  const secondary = dark
+    ? "inline-flex items-center justify-center gap-2 rounded-lg border border-white/25 px-5 text-sm font-medium text-white transition-colors hover:bg-white/10"
+    : "inline-flex items-center justify-center gap-2 rounded-lg border border-input bg-card px-5 text-sm font-medium transition-colors hover:bg-accent";
 
   if (variant === "nav") {
     return signedIn ? (
@@ -20,7 +25,7 @@ export function AuthCta({ variant }: { variant: "nav" | "hero" }) {
       </Link>
     ) : (
       <div className="flex items-center gap-2">
-        <Link href="/login" className="hidden h-9 items-center px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground sm:inline-flex">
+        <Link href="/login" className={`hidden h-9 items-center px-3 text-sm font-medium transition-colors sm:inline-flex ${dark ? "text-white/60 hover:text-white" : "text-muted-foreground hover:text-foreground"}`}>
           Sign in
         </Link>
         <Link href="/login?mode=register" className={`${primary} h-9`}>
