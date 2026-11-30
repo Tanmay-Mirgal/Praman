@@ -41,6 +41,14 @@
   --blocked: 4 63% 46%; /* #C0342B */
   --blocked-soft: 5 85% 95%; /* #FDE8E6 */
   --blocked-fg: 4 65% 38%; /* #A12B22 */
+  --project: 190 80% 32%; /* #118098 Project-Backed */
+  --project-soft: 187 60% 92%; /* #E0F4F7 */
+  --project-fg: 190 85% 25%; /* #0A6377 */
+  --expired: 25 10% 45%; /* #7E7670 */
+  --expired-soft: 30 12% 93%; /* #F0EEEC */
+  --expired-fg: 25 12% 34%; /* #5F5853 */
+  --surface: 220 14% 96%; /* layer between background and card: muted/40 equivalent, opaque */
+  --shadow-pop: 0 8px 30px hsl(220 17% 7% / 0.12);
 }
 
 /* Dark theme: tokens only. No toggle ships yet; add class="dark" on <html> to try it. */
@@ -85,4 +93,12 @@
   --blocked: 4 82% 68%; /* #F0736B */
   --blocked-soft: 6 44% 14%; /* #331714 */
   --blocked-fg: 4 83% 77%; /* #F59A94 */
+  --project: 188 70% 55%; /* #3CC3D6 */
+  --project-soft: 190 50% 12%; /* #0F2A30 */
+  --project-fg: 188 75% 68%; /* #70D6E4 */
+  --expired: 25 10% 58%; /* #A09790 */
+  --expired-soft: 25 10% 13%; /* #24201E */
+  --expired-fg: 25 12% 70%; /* #BDB4AD */
+  --surface: 225 12% 10%;
+  --shadow-pop: 0 8px 30px hsl(0 0% 0% / 0.5);
 }

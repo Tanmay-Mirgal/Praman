@@ -39,7 +39,7 @@ export function Providers({ children }: { children: ReactNode }) {
             <div
               key={t.id}
               role="status"
-              className={`rounded-md px-3 py-2 text-sm text-white shadow ${t.kind === "error" ? "bg-red-600" : "bg-green-600"}`}
+              className={`rounded-lg border px-3 py-2.5 text-sm shadow-pop ${t.kind === "error" ? "border-blocked/30 bg-blocked-soft text-blocked-fg" : "border-verified/30 bg-verified-soft text-verified-fg"}`}
             >
               {t.message}
             </div>

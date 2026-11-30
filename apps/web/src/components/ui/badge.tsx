@@ -12,6 +12,8 @@ export const badgeVariants = cva("inline-flex shrink-0 items-center gap-1.5 whit
       unverified: "bg-unverified-soft text-unverified-fg",
       attention: "bg-attention-soft text-attention-fg",
       blocked: "bg-blocked-soft text-blocked-fg",
+      project: "bg-project-soft text-project-fg",
+      expired: "bg-expired-soft text-expired-fg",
     },
   },
   defaultVariants: { variant: "neutral" },

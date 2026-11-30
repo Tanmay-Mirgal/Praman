@@ -29,6 +29,9 @@ const config: Config = {
         unverified: status("unverified"),
         attention: status("attention"),
         blocked: status("blocked"),
+        project: status("project"),
+        expired: status("expired"),
+        surface: v("surface"),
         // Deprecated aliases for pages not yet moved to the semantic names above (officer, onboarding, interview room).
         ink: { DEFAULT: v("foreground"), soft: v("muted-foreground") },
         paper: v("background"),
@@ -39,6 +42,7 @@ const config: Config = {
         lapse: { DEFAULT: v("attention"), soft: v("attention-soft") },
         alarm: { DEFAULT: v("blocked"), soft: v("blocked-soft") },
       },
+      boxShadow: { pop: "var(--shadow-pop)" },
       borderRadius: { lg: "var(--radius)", md: "calc(var(--radius) - 2px)", sm: "calc(var(--radius) - 4px)", xl: "calc(var(--radius) + 4px)" },
       fontFamily: {
         sans: ["var(--font-sans)", "ui-sans-serif", "sans-serif"],
