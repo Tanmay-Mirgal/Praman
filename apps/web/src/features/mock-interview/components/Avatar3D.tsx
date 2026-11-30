@@ -148,6 +148,38 @@ function softDisc(inner: string, outer: string) {
   return t;
 }
 
+/** An open mouth seen from the front: dark interior, upper teeth, tongue, a soft lip-coloured rim. */
+function mouthTexture() {
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 64;
+  const g = c.getContext("2d")!;
+  const clip = () => {
+    g.beginPath();
+    g.ellipse(64, 32, 56, 26, 0, 0, Math.PI * 2);
+  };
+  clip();
+  g.fillStyle = "#3a1015";
+  g.fill();
+  g.save();
+  clip();
+  g.clip();
+  g.fillStyle = "#f1ece6"; // upper teeth
+  g.fillRect(0, 0, 128, 17);
+  g.fillStyle = "#b5535c"; // tongue
+  g.beginPath();
+  g.ellipse(64, 62, 34, 15, 0, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+  clip();
+  g.lineWidth = 5;
+  g.strokeStyle = "rgba(150,52,60,0.9)"; // lip edge
+  g.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 function buildRig(source: THREE.Object3D): Rig {
   const root = cloneSkinned(source);
   const bones: Record<string, THREE.Bone> = {};
@@ -169,6 +201,15 @@ function buildRig(source: THREE.Object3D): Rig {
   if (hp && fp && hp.y - fp.y > 0) root.scale.setScalar(1.55 / (hp.y - fp.y));
   root.updateMatrixWorld(true);
 
+  // Mouth anchor, measured on both models: 7 cm below the eye line and 3.5 cm in front of the eyes (lip surface), so it is
+  // placed from the eyes rather than from a fixed head offset (the head bones sit at different heights on the two models).
+  let mouthLocal: THREE.Vector3 | null = null;
+  if (bones.Head && bones.LeftEye && bones.RightEye) {
+    const k = root.scale.x;
+    const eyeMid = bones.LeftEye.getWorldPosition(new THREE.Vector3()).add(bones.RightEye.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5);
+    mouthLocal = bones.Head.worldToLocal(eyeMid.add(new THREE.Vector3(0, -0.07 * k, 0.04 * k)));
+  }
+
   // Pose out of the T-pose, remembering the posed rotation as the base for all animation.
   const base: Record<string, THREE.Quaternion> = {};
   const e = new THREE.Euler();
@@ -189,12 +230,14 @@ function buildRig(source: THREE.Object3D): Rig {
   let mouth: THREE.Mesh | null = null;
   const lids: THREE.Mesh[] = [];
   if (!hasJawMorph && bones.Head) {
-    const tex = softDisc("rgba(48,18,20,1)", "rgba(48,18,20,0)");
-    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false });
-    const geo = new THREE.PlaneGeometry(0.046, 0.026);
+    const tex = mouthTexture();
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, depthTest: false });
+    const geo = new THREE.PlaneGeometry(0.05, 0.03);
     mouth = new THREE.Mesh(geo, mat);
     mouth.name = "mouthOverlay";
-    mouth.position.set(0, 0.04, 0.097);
+    mouth.renderOrder = 5;
+    if (mouthLocal) mouth.position.copy(mouthLocal);
+    else mouth.position.set(0, 0.04, 0.097);
     bones.Head.add(mouth);
     disposables.push(tex, mat, geo);
   }
@@ -395,8 +438,8 @@ function Scene({ persona, agent, analyser, fallbackEnergy, onStatus }: AvatarPro
     // ---- no mouth morphs: the soft mouth shape opens with the audio, and the jaw bone drops if the rig has one
     if (rig.mouth) {
       const mat = rig.mouth.material as THREE.MeshBasicMaterial;
-      mat.opacity = lerp(mat.opacity, clamp01(s.jaw * 1.6), 0.5);
-      rig.mouth.scale.set(1 + s.funnel * -0.3 + s.wide * 0.5, 0.25 + s.jaw * 2.2, 1);
+      mat.opacity = lerp(mat.opacity, clamp01(s.jaw * 4 - 0.05), 0.6);
+      rig.mouth.scale.set(0.8 + s.funnel * -0.3 + s.wide * 0.45, 0.12 + s.jaw * 2.4, 1);
     }
 
     // ---- eye gaze: small saccades around the camera, up and to the side while thinking
