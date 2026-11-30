@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Loading } from "@/components/shared/Loader";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -26,13 +26,15 @@ export function StudentDrivesScreen() {
   return (
     <div className="space-y-5">
       <PageHeader title="Placement drives" hint="Drives sorted by how ready you are. Practice results never decide eligibility." />
-      <div role="tablist" aria-label="Drives" className="flex flex-wrap gap-1">
-        {TABS.map(([id, label]) => (
-          <Button key={id} role="tab" aria-selected={d.tab === id} variant={d.tab === id ? "secondary" : "ghost"} onClick={() => d.setTab(id)} className={d.tab === id ? "font-semibold" : ""}>
-            {label} <span className="metric ml-1 text-muted-foreground">{d.byTab[id].length}</span>
-          </Button>
-        ))}
-      </div>
+      <Tabs value={d.tab} onValueChange={(v) => d.setTab(v as DriveTabId)}>
+        <TabsList aria-label="Drives">
+          {TABS.map(([id, label]) => (
+            <TabsTrigger key={id} value={id}>
+              {label} <span className="metric ml-1.5 text-xs text-muted-foreground">{d.byTab[id].length}</span>
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
       {d.tab === "all" && <DriveFilters value={d.filters} onChange={d.setFilters} />}
       {d.isLoading && <Loading />}
       {!d.isLoading && d.byTab[d.tab].length === 0 && <EmptyState title={TABS.find((t) => t[0] === d.tab)![2]} action={d.tab !== "all" ? { label: "Open Skills", href: "/student/skills" } : undefined} />}

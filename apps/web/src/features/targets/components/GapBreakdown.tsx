@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { NEXT_STEP_TEXT, TIER_WORD, type FitSkill, type Gap, type GapTier } from "../schemas/types";
 
-const DOT: Record<GapTier, string> = { verified: "bg-verified", project_backed: "bg-progress", claimed: "bg-muted-foreground/50", expired: "bg-destructive", missing: "border border-muted-foreground/60 bg-transparent" };
+const DOT: Record<GapTier, string> = { verified: "bg-verified", project_backed: "bg-project", claimed: "bg-muted-foreground/50", expired: "bg-expired", missing: "border border-muted-foreground/60 bg-transparent" };
 const HREF = { refresh: "/student/skills", add: "/profile", verify: "/student/skills" } as const;
 
 /** Each required skill with its tier as a dot and a word (never colour alone), then the one next step. */

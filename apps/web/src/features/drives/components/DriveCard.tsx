@@ -1,4 +1,5 @@
 import { Badge } from "@/components/ui/badge";
+import { MatchMeter } from "@/components/shared/MatchMeter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { AppealState } from "@/features/appeals/components/AppealState";
@@ -22,9 +23,7 @@ export function DriveCard({ d, applying, onApply, onQualify, onAppeal }: { d: St
               {d.ctcLpa ? ` · ${d.ctcLpa} LPA` : ""}
             </p>
           </div>
-          <Badge variant={d.match.bucket === "auto_shortlisted" ? "verified" : d.match.bucket === "borderline" ? "progress" : "neutral"} className="metric">
-            {Math.round(d.match.score)}% match · {BUCKET_LABEL[d.match.bucket]}
-          </Badge>
+          <MatchMeter score={d.match.score} bucket={d.match.bucket} label={BUCKET_LABEL[d.match.bucket]} />
         </div>
         {d.match.mustHave.length > 0 && (
           <div>

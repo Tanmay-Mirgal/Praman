@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
+import { MatchMeter } from "@/components/shared/MatchMeter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { fmtDay } from "@/components/wizard";
@@ -23,9 +24,7 @@ export function CompanyFitCard({ c, rank }: { c: CompanyFit; rank: number }) {
               {c.otherDrives > 0 ? ` · ${c.otherDrives} more ${c.otherDrives === 1 ? "drive" : "drives"} here` : ""}
             </p>
           </div>
-          <Badge variant={c.bucket === "auto_shortlisted" ? "verified" : c.bucket === "borderline" ? "progress" : "neutral"} className="metric">
-            {Math.round(c.score)}% match · {BUCKET_LABEL[c.bucket]}
-          </Badge>
+          <MatchMeter score={c.score} bucket={c.bucket} label={BUCKET_LABEL[c.bucket]} />
         </div>
         {c.academics === "not_met" && <p className="text-muted-foreground">An academic requirement is not met. You can appeal on My Drives.</p>}
         <GapBreakdown skills={c.skills} gap={c.gap} />
