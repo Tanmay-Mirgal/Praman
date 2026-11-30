@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { API_URL, api, type Me } from "@/lib/api";
@@ -18,6 +19,12 @@ const GITHUB_MESSAGES: Record<string, string> = {
   error: "GitHub sign-in failed. Try again or use your email and password.",
 };
 
+const LADDER = [
+  ["Unverified", "bg-unverified", "You listed the skill. Nothing backs it yet."],
+  ["In Progress", "bg-progress", "A project or assessment supports it."],
+  ["Verified", "bg-verified", "A scored test or an officer confirmed it."],
+];
+
 export default function LoginPage() {
   const router = useRouter();
   const qc = useQueryClient();
@@ -31,8 +38,12 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const colleges = useQuery({ queryKey: ["colleges"], queryFn: () => api<{ colleges: Array<{ id: string; name: string }> }>("/auth/colleges") });
   useEffect(() => {
-    const reason = new URLSearchParams(window.location.search).get("github");
+    const params = new URLSearchParams(window.location.search);
+    const reason = params.get("github");
     if (reason) toast(GITHUB_MESSAGES[reason] ?? GITHUB_MESSAGES.error);
+    // The landing page links here with ?mode=register (new student) or ?who=officer.
+    if (params.get("who") === "officer") setWho("officer");
+    else if (params.get("mode") === "register") setMode("register");
   }, []);
   useEffect(() => {
     if (!tenantId && colleges.data?.colleges[0]) setTenantId(colleges.data.colleges[0].id);
@@ -58,44 +69,68 @@ export default function LoginPage() {
     }
   };
 
+  const registering = who === "student" && mode === "register";
+  const demo =
+    who === "student"
+      ? [["New student, College A", "student.a@demo.test"]]
+      : [
+          ["Placement Officer, College A", "officer.a@demo.test"],
+          ["Placement Officer, College B", "officer.b@demo.test"],
+        ];
+
   return (
-    <div className="min-h-screen">
-      <div className="mx-auto grid max-w-5xl gap-10 px-5 py-10 md:grid-cols-[1.1fr_1fr] md:py-20">
-        <section>
-          <div className="flex items-center gap-2.5 text-ink">
-            <SealMark className="h-10 w-10" />
-            <span className="font-display text-3xl font-semibold">Praman</span>
-          </div>
-          <h1 className="mt-8 max-w-md text-4xl font-semibold leading-tight md:text-5xl">Build your profile once. Know which drives you qualify for.</h1>
-          <p className="mt-4 max-w-md text-claim">
-            Students build a placement profile, get a roadmap based on their own work, and see which campus drives they qualify for. Placement officers manage
-            drives, shortlists and interviews in one place.
-          </p>
-          <div className="mt-8 max-w-sm space-y-2 text-sm">
-            {[
-              ["Unverified", "bg-claim", "You listed the skill. Nothing proves it yet."],
-              ["In Progress", "bg-evid", "A project, achievement or assessment supports it."],
-              ["Verified", "bg-seal", "A scored assessment meets the rubric, or an officer confirmed it."],
-            ].map(([n, color, text]) => (
+    <div className="grid min-h-screen lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      <aside className="hidden flex-col justify-between bg-sidebar p-10 text-sidebar-foreground lg:flex">
+        <Link href="/" className="flex items-center gap-2.5 text-white">
+          <SealMark className="size-8 text-white" />
+          <span className="text-xl font-semibold tracking-tight">Praman</span>
+        </Link>
+        <div>
+          <h1 className="max-w-md text-3xl font-semibold leading-tight text-white">Build your profile once. Know which drives you qualify for.</h1>
+          <div className="mt-8 max-w-sm space-y-3 text-sm">
+            {LADDER.map(([n, color, text]) => (
               <div key={n} className="flex items-center gap-3">
-                <span className={`h-2 w-10 shrink-0 rounded-full ${color}`} />
+                <span className={`h-1.5 w-10 shrink-0 rounded-full ${color}`} />
                 <span>
-                  <b>{n}.</b> <span className="text-claim">{text}</span>
+                  <b className="text-white">{n}.</b> <span className="text-sidebar-muted">{text}</span>
                 </span>
               </div>
             ))}
           </div>
-        </section>
+        </div>
+        <p className="text-xs text-sidebar-muted">Verified skills for campus placements.</p>
+      </aside>
 
-        <section className="rounded-xl border border-line bg-white p-5">
+      <main className="flex flex-col px-5 py-8 sm:px-10">
+        <div className="flex items-center justify-between">
+          <Link href="/" className="flex items-center gap-2 lg:hidden">
+            <SealMark className="size-7" />
+            <span className="text-lg font-semibold tracking-tight">Praman</span>
+          </Link>
+          <Link href="/" className="ml-auto text-sm text-muted-foreground transition-colors hover:text-foreground">
+            &larr; Back to home
+          </Link>
+        </div>
+
+        <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-10">
+          <h2 className="text-2xl font-semibold">{registering ? "Create your student account" : "Welcome back"}</h2>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            {registering
+              ? "Use your college email. Your Placement Officer will confirm your academic records."
+              : who === "officer"
+                ? "Sign in with the account your college created for you."
+                : "Sign in to continue to your profile and drives."}
+          </p>
+
           <Tabs
             value={who}
             onValueChange={(w) => {
               setWho(w as Who);
               setMode("signin");
             }}
+            className="mt-6"
           >
-            <TabsList aria-label="I am a" className="mb-4 grid grid-cols-2 gap-1">
+            <TabsList aria-label="I am a" className="mb-5 grid grid-cols-2 gap-1">
               <TabsTrigger value="student" className="text-center">
                 Student
               </TabsTrigger>
@@ -105,15 +140,15 @@ export default function LoginPage() {
             </TabsList>
           </Tabs>
 
-          <form onSubmit={submit} className="space-y-2">
-            {who === "student" && mode === "register" && (
+          <form onSubmit={submit} className="space-y-3">
+            {registering && (
               <>
                 <label className="block text-sm">
-                  <span className="mb-1 block text-claim">Full name</span>
+                  <span className="mb-1 block text-muted-foreground">Full name</span>
                   <Input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} autoComplete="name" />
                 </label>
                 <label className="block text-sm">
-                  <span className="mb-1 block text-claim">Your college</span>
+                  <span className="mb-1 block text-muted-foreground">Your college</span>
                   <Select className="w-full" value={tenantId} onChange={(e) => setTenantId(e.target.value)}>
                     {colleges.data?.colleges.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -125,45 +160,39 @@ export default function LoginPage() {
               </>
             )}
             <label className="block text-sm">
-              <span className="mb-1 block text-claim">Email</span>
+              <span className="mb-1 block text-muted-foreground">Email</span>
               <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
             </label>
             <label className="block text-sm">
-              <span className="mb-1 block text-claim">Password</span>
-              <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={who === "student" && mode === "register" ? 8 : 1} autoComplete={mode === "register" ? "new-password" : "current-password"} />
+              <span className="mb-1 block text-muted-foreground">Password</span>
+              <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={registering ? 8 : 1} autoComplete={registering ? "new-password" : "current-password"} />
             </label>
-            <Button type="submit" disabled={busy} className="w-full">
-              {busy ? "Please wait..." : who === "student" && mode === "register" ? "Create my account" : "Sign in"}
+            <Button type="submit" disabled={busy} size="lg" className="w-full">
+              {busy ? "Please wait..." : registering ? "Create my account" : "Sign in"}
             </Button>
           </form>
 
           {who === "student" && (
             <>
-              <p className="mt-3 text-center text-sm text-claim">
+              <p className="mt-4 text-center text-sm text-muted-foreground">
                 {mode === "signin" ? "New here? " : "Already have an account? "}
                 <Button variant="link" size="sm" className="h-auto" onClick={() => setMode(mode === "signin" ? "register" : "signin")}>
                   {mode === "signin" ? "Create a student account" : "Sign in"}
                 </Button>
               </p>
-              <div className="my-3 flex items-center gap-2 text-xs text-claim">
-                <span className="h-px flex-1 bg-line" /> or <span className="h-px flex-1 bg-line" />
+              <div className="my-4 flex items-center gap-2 text-xs text-muted-foreground">
+                <span className="h-px flex-1 bg-border" /> or <span className="h-px flex-1 bg-border" />
               </div>
-              <Button asChild variant="outline" className="w-full">
+              <Button asChild variant="outline" size="lg" className="w-full">
                 <a href={`${API_URL}/auth/github`}>Sign in with GitHub</a>
               </Button>
             </>
           )}
 
-          <details className="mt-4 text-sm">
-            <summary className="cursor-pointer text-claim">Demo accounts (seeded databases only)</summary>
+          <details className="mt-8 rounded-lg border bg-card p-3 text-sm">
+            <summary className="cursor-pointer text-muted-foreground">Demo accounts (seeded databases only)</summary>
             <ul className="mt-2 space-y-1">
-              {(who === "student"
-                ? [["New student, College A", "student.a@demo.test"]]
-                : [
-                    ["Placement Officer, College A", "officer.a@demo.test"],
-                    ["Placement Officer, College B", "officer.b@demo.test"],
-                  ]
-              ).map(([label, mail]) => (
+              {demo.map(([label, mail]) => (
                 <li key={mail}>
                   <Button
                     type="button"
@@ -181,10 +210,10 @@ export default function LoginPage() {
                 </li>
               ))}
             </ul>
-            <p className="mt-1 text-xs text-claim">Click one to fill the form. Password is demo1234.</p>
+            <p className="mt-1 text-xs text-muted-foreground">Click one to fill the form. Password is demo1234. More officers: officer.a2 to a5 and officer.b2 to b5.</p>
           </details>
-        </section>
-      </div>
+        </div>
+      </main>
     </div>
   );
 }
