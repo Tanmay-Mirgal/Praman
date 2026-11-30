@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -29,13 +29,15 @@ export function SkillInventory({ skills, onOpen }: { skills: TieredSkill[]; onOp
     <Card>
       <CardContent className="space-y-3 py-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div role="tablist" aria-label="Filter skills by tier" className="flex flex-wrap gap-1">
-            {tabs.map(([id, label, n]) => (
-              <Button key={id} role="tab" aria-selected={filter === id} size="sm" variant={filter === id ? "secondary" : "ghost"} onClick={() => setFilter(id)} className={cn(filter === id && "font-semibold")}>
-                {label} <span className="metric ml-1 text-muted-foreground">{n}</span>
-              </Button>
-            ))}
-          </div>
+          <Tabs value={filter} onValueChange={(v) => setFilter(v as Filter)}>
+            <TabsList aria-label="Filter skills by tier" className="gap-4 border-b-0">
+              {tabs.map(([id, label, n]) => (
+                <TabsTrigger key={id} value={id} className="border-b-0 data-[active]:text-foreground">
+                  {label} <span className="metric ml-1.5 rounded-full bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground">{n}</span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
           <label className="relative block w-full sm:w-56">
             <span className="sr-only">Search skills</span>
             <Search aria-hidden className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
@@ -43,13 +45,13 @@ export function SkillInventory({ skills, onOpen }: { skills: TieredSkill[]; onOp
           </label>
         </div>
         {shown.length ? (
-          <ul className="divide-y rounded-lg border">
+          <ul className="divide-y overflow-hidden rounded-xl border bg-card">
             {shown.map((s) => (
               <li key={s.name}>
-                <button type="button" onClick={() => onOpen(s)} className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left hover:bg-secondary/60 focus-visible:bg-secondary/60 focus-visible:outline-none">
+                <button type="button" onClick={() => onOpen(s)} className={cn("flex w-full items-center justify-between gap-3 border-l-2 px-3.5 py-3 text-left transition-colors hover:bg-surface focus-visible:bg-surface focus-visible:outline-none", s.proof?.state === "expired" ? "border-l-expired" : s.tier === "verified" ? "border-l-verified" : s.tier === "project_backed" ? "border-l-project" : "border-l-transparent")}>
                   <span className="min-w-0">
                     <span className="block truncate font-medium">{s.name}</span>
-                    <span className="block text-xs text-muted-foreground">{s.proof?.state === "expired" ? `Expired ${fmtDate(s.proof.expiresAt)}` : s.proof?.state === "expiring" ? `Expires ${fmtDate(s.proof.expiresAt)}` : s.evidences.length ? `${s.evidences.length} ${s.evidences.length === 1 ? "proof" : "proofs"}` : "No proof yet"}</span>
+                    <span className="metric block text-xs text-muted-foreground">{s.proof?.state === "expired" ? `Expired ${fmtDate(s.proof.expiresAt)}` : s.proof?.state === "expiring" ? `Expires ${fmtDate(s.proof.expiresAt)}` : s.evidences.length ? `${s.evidences.length} ${s.evidences.length === 1 ? "proof" : "proofs"}` : "No proof yet"}</span>
                   </span>
                   <TierBadge tier={s.tier} state={s.proof?.state} />
                 </button>

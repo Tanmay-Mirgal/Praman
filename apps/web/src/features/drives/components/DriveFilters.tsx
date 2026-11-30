@@ -3,7 +3,7 @@ import type { DriveFilterState } from "../hooks/useStudentDrives";
 
 export function DriveFilters({ value, onChange }: { value: DriveFilterState; onChange: (v: DriveFilterState) => void }) {
   return (
-    <div className="flex flex-wrap items-end gap-3" role="group" aria-label="Filter drives">
+    <div className="flex flex-wrap items-end gap-3 rounded-xl border bg-surface p-3" role="group" aria-label="Filter drives">
       <label className="text-sm">
         <span className="mb-1 block text-muted-foreground">Role or company</span>
         <Input value={value.role} onChange={(e) => onChange({ ...value, role: e.target.value })} placeholder="e.g. Backend" className="w-48" />

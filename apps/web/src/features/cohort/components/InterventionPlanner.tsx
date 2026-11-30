@@ -25,9 +25,9 @@ export function InterventionPlanner() {
   if (list.length === 0) return <EmptyState compact title="No sessions recommended" description="Nothing stands out right now: either no drives ask for a skill your students lack, or the groups are too small." />;
   return (
     <>
-      <ul className="divide-y rounded-lg border">
+      <ul className="divide-y overflow-hidden rounded-xl border bg-card">
         {list.map((s) => (
-          <li key={s.skill} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 text-sm">
+          <li key={s.skill} className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-3 text-sm transition-colors hover:bg-surface">
             <div className="min-w-0">
               <p className="font-medium">{s.skill}</p>
               <p className="text-muted-foreground">{s.reason}</p>

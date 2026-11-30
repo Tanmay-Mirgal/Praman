@@ -95,19 +95,41 @@ export function OfficerDriveDetailScreen() {
         )}
       </PageHeader>
 
-      <Card>
-        <CardContent className="space-y-1 text-sm">
-          <p>
-            <b>Required:</b> {drive.requiredSkills.join(", ") || "none"} · <b>Preferred:</b> {drive.preferredSkills.join(", ") || "none"}
-          </p>
-          <p>
-            <b>Academic rules:</b> {drive.minCgpa != null ? `CGPA at least ${drive.minCgpa}` : "no CGPA rule"}, {drive.maxBacklogs != null ? `at most ${drive.maxBacklogs} backlog(s)` : "no backlog rule"} (officer-confirmed records only)
-          </p>
-          <p>
-            <b>Interviews:</b> {drive.interviewMinutes} min{drive.interviewer ? ` with ${drive.interviewer}` : ""}. {drive.availability.length} availability window(s).
-          </p>
-        </CardContent>
-      </Card>
+      <section aria-label="Drive summary" className="grid gap-3 md:grid-cols-3">
+        <Card>
+          <CardContent className="space-y-3 text-sm">
+            <p className="metric text-xs uppercase tracking-[0.14em] text-muted-foreground">Skills</p>
+            <div>
+              <p className="mb-1.5 text-xs text-muted-foreground">Required</p>
+              <ul className="flex flex-wrap gap-1.5">
+                {drive.requiredSkills.length ? drive.requiredSkills.map((s) => <li key={s} className="rounded-md bg-primary-soft px-2 py-0.5 text-xs font-medium text-primary">{s}</li>) : <li className="text-muted-foreground">none</li>}
+              </ul>
+            </div>
+            <div>
+              <p className="mb-1.5 text-xs text-muted-foreground">Preferred</p>
+              <ul className="flex flex-wrap gap-1.5">
+                {drive.preferredSkills.length ? drive.preferredSkills.map((s) => <li key={s} className="rounded-md bg-secondary px-2 py-0.5 text-xs">{s}</li>) : <li className="text-muted-foreground">none</li>}
+              </ul>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="space-y-3 text-sm">
+            <p className="metric text-xs uppercase tracking-[0.14em] text-muted-foreground">Academic rules</p>
+            <p className="metric text-2xl font-medium leading-none">{drive.minCgpa != null ? `≥ ${drive.minCgpa}` : "No CGPA rule"}</p>
+            <p className="text-muted-foreground">{drive.maxBacklogs != null ? `At most ${drive.maxBacklogs} backlog(s)` : "No backlog rule"}</p>
+            <p className="text-xs text-muted-foreground">Officer-confirmed records only.</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="space-y-3 text-sm">
+            <p className="metric text-xs uppercase tracking-[0.14em] text-muted-foreground">Interviews</p>
+            <p className="metric text-2xl font-medium leading-none">{drive.interviewMinutes} min</p>
+            <p className="text-muted-foreground">{drive.interviewer ? `With ${drive.interviewer}` : "No interviewer set"}</p>
+            <p className="text-xs text-muted-foreground">{drive.availability.length} availability window(s).</p>
+          </CardContent>
+        </Card>
+      </section>
 
       <ApplicantsBoard driveId={id} defaultCtc={drive.ctcLpa ?? null} applications={applications} onReject={(appId) => reject.mutate(appId)} onCancelInterview={(slotId) => cancel.mutate(slotId)} />
       <AppealsPanel driveId={id} />
@@ -116,7 +138,7 @@ export function OfficerDriveDetailScreen() {
       <Card>
         <CardHeader>
           <CardTitle>Interviews</CardTitle>
-          <p className="text-sm text-claim">Slots use the drive's interview length and availability. Conflicts for the student and the interviewer are checked again when you save.</p>
+          <p className="text-sm text-muted-foreground">Slots use the drive's interview length and availability. Conflicts for the student and the interviewer are checked again when you save.</p>
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
           {shortlisted.length === 0 && !slots ? (
@@ -130,27 +152,27 @@ export function OfficerDriveDetailScreen() {
             <>
               <label className="block max-w-xl text-sm">
                 <span className="mb-1 block text-muted-foreground">Meeting link students will use to join (https only)</span>
-                <input type="url" className="w-full rounded-lg border border-line px-3 py-1.5" value={batchLink} onChange={(e) => setBatchLink(e.target.value)} placeholder="https://meet.google.com/abc-defg-hij" aria-label="Meeting link for these interviews" />
+                <input type="url" className="w-full rounded-lg border border-input bg-card px-3 py-1.5" value={batchLink} onChange={(e) => setBatchLink(e.target.value)} placeholder="https://meet.google.com/abc-defg-hij" aria-label="Meeting link for these interviews" />
                 {!batchLink.trim() && <span className="mt-1 block text-xs text-muted-foreground">No link yet: students will see the interview time and a note that the link will follow.</span>}
               </label>
               <ul className="space-y-2">
                 {slots.map((s, i) => {
                   const bad = problems.find((p) => p.applicationId === s.applicationId);
                   return (
-                    <li key={s.applicationId} className="rounded-lg border border-line bg-white p-3">
+                    <li key={s.applicationId} className="rounded-xl border bg-surface p-3">
                       <div className="flex flex-wrap items-center gap-2">
                         <b className="w-40">{s.name || nameOf(s.applicationId)}</b>
                         {s.start ? (
                           <>
-                            <input type="datetime-local" className="rounded-lg border border-line px-2 py-1" aria-label={`Start for ${nameOf(s.applicationId)}`} value={toLocalInput(s.start)} onChange={(e) => setSlots(slots.map((x, k) => (k === i ? { ...x, start: new Date(e.target.value).toISOString(), end: new Date(new Date(e.target.value).getTime() + (new Date(x.end!).getTime() - new Date(x.start!).getTime())).toISOString() } : x)))} />
-                            <span className="text-claim">until {new Date(s.end!).toLocaleTimeString(undefined, { timeStyle: "short" })}</span>
+                            <input type="datetime-local" className="rounded-lg border border-input bg-card px-2 py-1" aria-label={`Start for ${nameOf(s.applicationId)}`} value={toLocalInput(s.start)} onChange={(e) => setSlots(slots.map((x, k) => (k === i ? { ...x, start: new Date(e.target.value).toISOString(), end: new Date(new Date(e.target.value).getTime() + (new Date(x.end!).getTime() - new Date(x.start!).getTime())).toISOString() } : x)))} />
+                            <span className="text-muted-foreground">until {new Date(s.end!).toLocaleTimeString(undefined, { timeStyle: "short" })}</span>
                           </>
                         ) : (
-                          <span className="text-lapse">No free slot in the availability windows. Add availability to this drive.</span>
+                          <span className="text-attention-fg">No free slot in the availability windows. Add availability to this drive.</span>
                         )}
                       </div>
                       {bad && (
-                        <ul className="mt-1 list-disc pl-5 text-alarm">
+                        <ul className="mt-1 list-disc pl-5 text-blocked-fg">
                           {bad.problems.map((p) => (
                             <li key={p}>{p}</li>
                           ))}

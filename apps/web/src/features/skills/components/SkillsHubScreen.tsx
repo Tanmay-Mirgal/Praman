@@ -76,7 +76,7 @@ function Hub() {
       )}
 
       <section aria-labelledby="bundles-h" className="space-y-3">
-        <h2 id="bundles-h" className="text-lg font-semibold">Stack assessments</h2>
+        <h2 id="bundles-h" className="text-lg font-semibold tracking-tight">Stack assessments</h2>
         {hub.bundles.length ? (
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {hub.bundles.map((b) => <BundleCard key={b.id} bundle={b} highlighted={b.id === hub.nextBundleId} busy={busy} onStart={() => startBundle(b)} />)}
@@ -87,7 +87,7 @@ function Hub() {
       </section>
 
       <section aria-labelledby="inv-h" className="space-y-3">
-        <h2 id="inv-h" className="text-lg font-semibold">Your skills</h2>
+        <h2 id="inv-h" className="text-lg font-semibold tracking-tight">Your skills</h2>
         <SkillInventory skills={hub.skills} onOpen={setOpen} />
       </section>
 

@@ -13,14 +13,14 @@ const STAGE: Record<string, string> = { applied: "Applied. Waiting for the offic
 export function DriveCard({ d, applying, onApply, onQualify, onAppeal }: { d: StudentDriveRow; applying: boolean; onApply: () => void; onQualify: () => void; onAppeal: () => void }) {
   const open = d.open;
   return (
-    <Card>
-      <CardContent className="space-y-3 py-4 text-sm">
+    <Card className="transition-colors hover:border-foreground/25">
+      <CardContent className="space-y-4 py-5 text-sm">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h3 className="text-base font-semibold">{d.company} <span className="font-normal text-muted-foreground">· {d.roleTitle}</span></h3>
+            <h3 className="text-lg font-semibold leading-tight tracking-tight">{d.company} <span className="font-normal text-muted-foreground">· {d.roleTitle}</span></h3>
             <p className="text-muted-foreground">
               Apply by <b className="text-foreground">{fmtDay(d.deadline)}</b>{!open && " (closed)"}
-              {d.ctcLpa ? ` · ${d.ctcLpa} LPA` : ""}
+              {d.ctcLpa ? <span className="metric"> · {d.ctcLpa} LPA</span> : null}
             </p>
           </div>
           <MatchMeter score={d.match.score} bucket={d.match.bucket} label={BUCKET_LABEL[d.match.bucket]} />
@@ -38,9 +38,19 @@ export function DriveCard({ d, applying, onApply, onQualify, onAppeal }: { d: St
             </ul>
           </div>
         )}
+        <ul className="flex flex-wrap gap-1.5" aria-label="Eligibility rules">
+          <li>
+            <Badge variant={d.match.academics === "met" ? "verified" : d.match.academics === "needs_confirmation" ? "attention" : "blocked"}>
+              {d.match.academics === "met" ? "Academics met" : d.match.academics === "needs_confirmation" ? "Academics not yet confirmed" : "Academic rule not met"}
+            </Badge>
+          </li>
+          <li>
+            <Badge variant={open ? "neutral" : "unverified"}>{open ? "Open for applications" : "Closed"}</Badge>
+          </li>
+        </ul>
         {d.match.academics !== "met" && <p className="text-muted-foreground">{d.match.reasons.find((r) => /Academic/.test(r)) ?? ""}</p>}
         {!d.application && <AppealState appeal={d.appeal} appealable={d.appealable} onAppeal={onAppeal} />}
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 border-t pt-4">
           {d.application ? (
             <Badge variant="progress">{STAGE[d.application.stage] ?? d.application.stage}</Badge>
           ) : d.tab === "ready" ? (

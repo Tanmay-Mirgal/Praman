@@ -16,7 +16,7 @@ export function GainReport() {
   return (
     <ul className="space-y-3">
       {rows.map((r) => (
-        <li key={r.id} className="space-y-2 rounded-lg border p-3 text-sm">
+        <li key={r.id} className="space-y-3 rounded-xl border bg-card p-4 text-sm">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <p className="font-semibold">{r.skill} <span className="font-normal text-muted-foreground">· {r.participants} students · {day(r.plannedFor)}</span></p>
@@ -28,8 +28,8 @@ export function GainReport() {
               <span className="metric text-xs text-muted-foreground">Completed {r.completedAt ? day(r.completedAt) : ""}</span>
             )}
           </div>
-          <dl className="grid gap-2 sm:grid-cols-3">
-            <div><dt className="text-xs text-muted-foreground">Verified since</dt><dd className="metric">+{r.gain.verifiedLift} <span className="text-xs text-muted-foreground">({r.gain.verifiedNow}/{r.gain.participants} now)</span></dd></div>
+          <dl className="grid gap-2 sm:grid-cols-3 [&>div]:rounded-lg [&>div]:bg-surface [&>div]:p-2.5">
+            <div><dt className="text-xs text-muted-foreground">Verified since</dt><dd className="metric text-base font-medium">+{r.gain.verifiedLift} <span className="text-xs text-muted-foreground">({r.gain.verifiedNow}/{r.gain.participants} now)</span></dd></div>
             <div>
               <dt className="text-xs text-muted-foreground">Shortlist rate change</dt>
               <dd className="metric">{r.gain.shortlistRateDelta === null ? "Not enough applications" : `${r.gain.shortlistRateDelta > 0 ? "+" : ""}${r.gain.shortlistRateDelta} pts`}</dd>

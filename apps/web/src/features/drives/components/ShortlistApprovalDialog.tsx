@@ -48,7 +48,7 @@ export function ShortlistApprovalDialog({ driveId, ids, onClose }: { driveId: st
         {preview && (
           <div className="mt-4 space-y-4 text-sm">
             {!preview.emailConfigured && (
-              <p role="alert" className="rounded-lg border border-lapse/40 bg-lapse-soft p-3 text-lapse">Email is not set up on this server (SMTP). You can still approve without emailing, then tell students yourself.</p>
+              <p role="alert" className="rounded-lg border border-attention/30 bg-attention-soft p-3 text-attention-fg">Email is not set up on this server (SMTP). You can still approve without emailing, then tell students yourself.</p>
             )}
             <Table>
               <thead>
