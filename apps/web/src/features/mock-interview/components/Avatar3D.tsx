@@ -19,7 +19,7 @@ import { OfficeBackdrop, OfficeChair, StudioLights } from "./AvatarParts";
  */
 
 export interface AvatarProps {
-  persona: Pick<Persona, "attire" | "room">;
+  persona: Pick<Persona, "attire" | "room"> & { gender?: "male" | "female"; avatarUrl?: string };
   agent: Agent;
   analyser: AnalyserNode | null;
   fallbackEnergy: MutableRefObject<number>;
@@ -27,8 +27,10 @@ export interface AvatarProps {
   compact?: boolean;
 }
 
-const MODEL = "/ready_player_me_male_avatar__vrchatgame.glb";
-if (typeof window !== "undefined") useGLTF.preload(MODEL, false);
+const MALE_MODEL = "/ready_player_me_male_avatar__vrchatgame.glb";
+const FEMALE_MODEL = "/ready_player_me_female_avatar__vrchatgame.glb";
+/** The persona's own model, else one matching its gender. */
+const modelFor = (p: AvatarProps["persona"]) => p.avatarUrl ?? (p.gender === "female" ? FEMALE_MODEL : MALE_MODEL);
 
 export function webglAvailable(): boolean {
   try {
@@ -84,7 +86,7 @@ export function Avatar3D(props: AvatarProps) {
       {/* Webcam framing: eye level, chest-up. */}
       <Canvas dpr={[1, 1.5]} frameloop={visible ? "always" : "never"} onCreated={({ gl }) => { gl.toneMappingExposure = 1.0; }} camera={{ fov: props.compact ? 17 : 15, position: [0, -0.07, 1.85], near: 0.05, far: 20 }} gl={{ antialias: true, powerPreference: "high-performance", toneMapping: THREE.ACESFilmicToneMapping }} shadows={false} aria-label="Virtual interviewer" style={{ background: "#8d806f" }}>
         <Suspense fallback={null}>
-          <Scene {...props} />
+          <Scene key={modelFor(props.persona)} {...props} />
         </Suspense>
       </Canvas>
     </Boundary>
@@ -254,7 +256,8 @@ const MORPHS = {
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
-function Scene({ agent, analyser, fallbackEnergy, onStatus }: AvatarProps) {
+function Scene({ persona, agent, analyser, fallbackEnergy, onStatus }: AvatarProps) {
+  const MODEL = modelFor(persona);
   const gltf = useGLTF(MODEL, false);
   const rig = useMemo(() => buildRig(gltf.scene), [gltf.scene]);
   const anchor = useRef<THREE.Group>(null);
@@ -280,7 +283,7 @@ function Scene({ agent, analyser, fallbackEnergy, onStatus }: AvatarProps) {
       rig.dispose();
       useGLTF.clear(MODEL);
     },
-    [rig],
+    [rig, MODEL],
   );
 
   useFrame((state, dt) => {
@@ -320,17 +323,27 @@ function Scene({ agent, analyser, fallbackEnergy, onStatus }: AvatarProps) {
       f1 = band(250, 900);
       f2 = band(1000, 2800);
       fr = band(3500, 8000);
-    } else if (speaking) {
-      energy = fallbackEnergy.current * (0.05 + 0.04 * Math.sin(t * 17)); // browser voice: no audio to analyse, mouth follows word timing only
-      f1 = 0.4;
-      f2 = 0.3 + 0.2 * Math.sin(t * 9);
     }
-    s.energy = lerp(s.energy, energy, energy > s.energy ? 0.6 : 0.28);
-    const open = clamp01((s.energy - 0.008) * 11);
+    // Real audio is only trusted when it is actually audible. The browser's own voice (speechSynthesis) gives no stream to
+    // analyse, and a connected analyser can still read silence, so in both cases a syllable-rate wave drives the mouth.
+    const audible = speaking && energy > 0.01;
+    s.energy = lerp(s.energy, audible ? energy : 0, audible ? (energy > s.energy ? 0.6 : 0.28) : 0.2);
+    let open = clamp01((s.energy - 0.008) * 11);
     const total = f1 + f2 + fr + 1e-4;
-    const rounded = clamp01((f1 / total - 0.45) * 3.2) * open;
-    const spread = clamp01((f2 / total - 0.36) * 3.6) * open;
-    const fric = clamp01((fr / total - 0.2) * 4.5) * open;
+    let rounded = clamp01((f1 / total - 0.45) * 3.2) * open;
+    let spread = clamp01((f2 / total - 0.36) * 3.6) * open;
+    let fric = clamp01((fr / total - 0.2) * 4.5) * open;
+    if (speaking && !audible) {
+      // word-level pauses (slow) x syllables (about 4 to 6 per second) x vowel shape (aa -> O -> E)
+      const gate = clamp01(0.62 + 0.55 * Math.sin(t * 1.7) + 0.25 * Math.sin(t * 0.63 + 1.3) + fallbackEnergy.current * 0.3);
+      const syl = clamp01(0.5 + 0.34 * Math.sin(t * 29) + 0.2 * Math.sin(t * 17.3 + 0.8) + 0.12 * Math.sin(t * 7.1));
+      open = clamp01(syl * gate * 0.95);
+      rounded = clamp01(Math.sin(t * 5.3) * 0.9) * open;
+      spread = clamp01(Math.sin(t * 3.7 + 2) * 0.9) * open;
+      fric = 0;
+      s.energy = lerp(s.energy, open * 0.05, 0.3); // drives the head and brow motion below
+    }
+    fallbackEnergy.current *= Math.exp(-dt * 3); // word-boundary pulse from the browser voice decays here
     s.jaw = lerp(s.jaw, open * (1 - 0.35 * spread - 0.25 * fric) * 0.62, 0.5);
     s.funnel = lerp(s.funnel, rounded * 0.75, 0.45);
     s.wide = lerp(s.wide, spread * 0.6, 0.45);

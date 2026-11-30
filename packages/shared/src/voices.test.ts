@@ -1,20 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { PERSONAS } from "./aimock";
-import { DEFAULT_MALE_VOICE, MALE_VOICES, voiceForPersona } from "./voices";
+import { DEFAULT_MALE_VOICE, FEMALE_VOICES, MALE_VOICES, voiceForPersona } from "./voices";
 
-const ids = MALE_VOICES.map((v) => v.id);
+const maleIds = MALE_VOICES.map((v) => v.id);
+const femaleIds = FEMALE_VOICES.map((v) => v.id);
+const ids = [...maleIds, ...femaleIds];
 
 describe("interviewer voices", () => {
   it("offers a curated list of unique voices with a default that is on it", () => {
-    expect(ids.length).toBeGreaterThanOrEqual(3);
+    expect(maleIds.length).toBeGreaterThanOrEqual(3);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toContain(DEFAULT_MALE_VOICE);
+    expect(maleIds).toContain(DEFAULT_MALE_VOICE);
   });
 
-  it("every interviewer persona is male and speaks with a voice from the list", () => {
+  it("every persona speaks with a voice of its own gender and has a matching model", () => {
     for (const p of PERSONAS) {
-      expect(p.gender).toBe("male");
-      expect(ids).toContain(voiceForPersona(p.id));
+      expect(p.avatarUrl).toContain(p.gender);
+      expect(p.gender === "male" ? maleIds : femaleIds).toContain(voiceForPersona(p.id));
     }
   });
 
@@ -26,7 +28,7 @@ describe("interviewer voices", () => {
   it("personas that existed before (eng-manager, hr) keep their ids and now have male voices", () => {
     for (const id of ["eng-manager", "hr"]) {
       expect(PERSONAS.some((p) => p.id === id)).toBe(true);
-      expect(ids).toContain(voiceForPersona(id));
+      expect(maleIds).toContain(voiceForPersona(id));
     }
   });
 });

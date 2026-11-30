@@ -132,7 +132,7 @@ aiMockRouter.get("/meta", async (_req, res) => {
     difficulties: AIMOCK_DIFFICULTIES,
     languages: AIMOCK_LANGUAGES,
     lengths: AIMOCK_LENGTHS,
-    personas: PERSONAS.map((p) => ({ id: p.id, name: p.name, title: p.title, interviewType: p.interviewType, gender: p.gender, attire: p.attire, room: p.room, avatarPreview: previews[p.id] ?? null })),
+    personas: PERSONAS.map((p) => ({ id: p.id, name: p.name, title: p.title, interviewType: p.interviewType, gender: p.gender, avatarUrl: p.avatarUrl, attire: p.attire, room: p.room, avatarPreview: previews[p.id] ?? null })),
     scoring: DEFAULT_SCORING,
     services: {
       ai: { configured: llmConfigured(), provider: "NVIDIA NIM" },
@@ -445,7 +445,7 @@ aiMockRouter.get("/sessions/:id/interview/prep", async (req, res) => {
   const lens = AIMOCK_LENGTHS[s.config.length as keyof typeof AIMOCK_LENGTHS];
   res.json({
     session: sessionView(s),
-    persona: { id: p.id, name: p.name, title: p.title, interviewType: p.interviewType, attire: p.attire, room: p.room, gender: p.gender, avatarPreview: (await avatarPreviews([p.id]))[p.id] ?? null },
+    persona: { id: p.id, name: p.name, title: p.title, interviewType: p.interviewType, attire: p.attire, room: p.room, gender: p.gender, avatarUrl: p.avatarUrl, avatarPreview: (await avatarPreviews([p.id]))[p.id] ?? null },
     minutes: Math.round((s.rounds?.interview?.plannedSec ?? lens.interviewMinutes * 60) / 60),
     speech: speechStatus(),
     aiConfigured: llmConfigured(),

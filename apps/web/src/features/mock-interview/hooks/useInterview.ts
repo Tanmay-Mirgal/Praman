@@ -10,7 +10,7 @@ export type Agent = "listening" | "thinking" | "speaking" | "waiting" | "reconne
 /** One transcript line. Both the captions and the chat panel render from this single list. */
 export interface Line { id: number; role: "interviewer" | "student"; text: string; interrupted?: boolean; source?: "voice" | "chat" }
 export interface InterviewStageInfo { stage: string; questionIndex: number; maxQuestions: number }
-export interface InterviewOptions { sessionId: string; onEnded: () => void }
+export interface InterviewOptions { sessionId: string; onEnded: () => void; gender?: "male" | "female" }
 
 interface Ready {
   resumed: boolean;
@@ -25,11 +25,14 @@ interface Ready {
 
 const MAX_RETRIES = 8;
 const MALE_VOICE_NAME = /\bmale\b|david|mark|daniel|guy|ravi|alex|james|george|google uk english male|fred|ryan|thomas|oliver|rishi/i;
-const FEMALE_VOICE_NAME = /female|zira|samantha|aria|jenny|susan|heera|veena|karen|moira|tessa|fiona|victoria|hazel|libby|sonia|catherine/i;
+const FEMALE_VOICE_NAME = /female|zira|samantha|aria|jenny|susan|heera|veena|karen|moira|tessa|fiona|victoria|hazel|libby|sonia|catherine|google us english|natasha|emma|michelle/i;
+/** Preferred order for the female fallback voice: the clearest, most natural ones first. */
+const FEMALE_VOICE_PREFERENCE = [/aria/i, /jenny/i, /samantha/i, /google us english/i, /zira/i, /sonia|libby|hazel|karen|moira|tessa|fiona/i];
 
 /** Everything the interview room needs: connection, audio, speech recognition, turn-taking, barge-in, reconnection. */
 export function useInterview(opts: InterviewOptions) {
   const { sessionId } = opts;
+  const female = opts.gender === "female";
   const [phase, setPhase] = useState<RoomPhase>("connecting");
   const [agent, setAgent] = useState<Agent>("waiting");
   const [lines, setLines] = useState<Line[]>([]);
@@ -116,12 +119,18 @@ export function useInterview(opts: InterviewOptions) {
       const s = r.current;
       const u = new SpeechSynthesisUtterance(text);
       const voices = speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang));
-      // Male voices only. Names like "Samantha" are never picked; with no recognisably male voice installed the default
-      // English voice is used at a lower pitch and the room already says it is a fallback voice.
+      // The voice follows the persona's gender. Female: Aria / Jenny / Samantha / Google US English / Zira in that order.
+      // Male: recognisably male names only; with none installed the default voice is used at a lower pitch.
       const want = voices.filter((v) => MALE_VOICE_NAME.test(v.name) && !FEMALE_VOICE_NAME.test(v.name));
-      u.voice = want[0] ?? voices.find((v) => !FEMALE_VOICE_NAME.test(v.name)) ?? voices[0] ?? null;
+      if (female) {
+        const pref = FEMALE_VOICE_PREFERENCE.map((re) => voices.find((v) => re.test(v.name))).find(Boolean);
+        u.voice = pref ?? voices.find((v) => FEMALE_VOICE_NAME.test(v.name)) ?? voices[0] ?? null;
+        u.pitch = pref ? 1.02 : 1.25;
+      } else {
+        u.voice = want[0] ?? voices.find((v) => !FEMALE_VOICE_NAME.test(v.name)) ?? voices[0] ?? null;
+        u.pitch = want[0] ? 0.92 : 0.8;
+      }
       u.rate = 1.02;
-      u.pitch = want[0] ? 0.92 : 0.8;
       u.volume = Math.min(1, volume);
       u.onstart = () => {
         s.browserSpeaking = true;
@@ -143,7 +152,7 @@ export function useInterview(opts: InterviewOptions) {
       s.browserQueue.push(text);
       speechSynthesis.speak(u);
     },
-    [recompute, send, volume],
+    [recompute, send, volume, female],
   );
 
   // ------------------------------------------------------------ turns

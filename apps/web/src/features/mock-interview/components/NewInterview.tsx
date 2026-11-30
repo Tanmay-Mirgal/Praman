@@ -96,8 +96,25 @@ export function NewInterviewDialog({ open, onOpenChange, meta, hasActive }: { op
               </Field>
             </div>
             <Field label="Interviewer">
+              <div className="mb-2 inline-flex rounded-lg border border-border bg-muted/50 p-0.5" role="group" aria-label="Interviewer voice and look">
+                {(["male", "female"] as const).map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    aria-pressed={persona?.gender === g}
+                    onClick={() => {
+                      if (persona?.gender === g) return;
+                      const next = meta.personas.find((p) => p.gender === g && p.title === persona?.title) ?? meta.personas.find((p) => p.gender === g);
+                      if (next) set("persona", next.id);
+                    }}
+                    className={`rounded-md px-3 py-1 text-xs font-medium capitalize transition-colors ${persona?.gender === g ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                  >
+                    {g}
+                  </button>
+                ))}
+              </div>
               <Select className="w-full" value={cfg.persona} onChange={(e) => set("persona", e.target.value)}>
-                {meta.personas.map((p) => <option key={p.id} value={p.id}>{p.name}, {p.title}</option>)}
+                {meta.personas.filter((p) => !persona || p.gender === persona.gender).map((p) => <option key={p.id} value={p.id}>{p.name}, {p.title}</option>)}
               </Select>
               {persona && <p className="mt-1 text-xs text-muted-foreground">{persona.interviewType}. A synthetic interviewer, not a real person.</p>}
             </Field>

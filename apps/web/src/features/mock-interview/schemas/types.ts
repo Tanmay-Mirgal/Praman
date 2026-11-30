@@ -18,7 +18,8 @@ export interface Persona {
   name: string;
   title: string;
   interviewType: string;
-  gender: "male";
+  gender: "male" | "female";
+  avatarUrl?: string;
   attire: { jacket: string; shirt: string; tie: string | null };
   room: "office" | "library" | "studio";
 }

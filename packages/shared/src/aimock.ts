@@ -43,18 +43,21 @@ export interface Persona {
   title: string;
   interviewType: string;
   focus: string; // steers the interviewer prompt
-  gender: "male"; // interviewers are male: voices and personas are a curated male set (voices.ts)
+  gender: "male" | "female"; // picks the 3D model and the voice set (voices.ts)
+  avatarUrl: string; // Ready Player Me GLB served from apps/web/public
   tone: string;
   attire: { jacket: string; shirt: string; tie: string | null };
   room: "office" | "library" | "studio";
 }
 
 export const PERSONAS: Persona[] = [
-  { id: "senior-swe", name: "Alex Morgan", title: "Senior Software Engineer", interviewType: "Technical interview", gender: "male", focus: "engineering depth: design decisions, data structures, debugging and practical coding judgement", tone: "calm, precise, curious", attire: { jacket: "#2b3445", shirt: "#e8edf5", tie: "#7a2630" }, room: "office" },
-  { id: "eng-manager", name: "Rohan Nair", title: "Engineering Manager", interviewType: "Managerial and technical interview", gender: "male", focus: "ownership, trade-offs, collaboration on engineering teams, prioritisation and delivery", tone: "warm but probing", attire: { jacket: "#3b2f45", shirt: "#f3eef7", tie: null }, room: "studio" },
-  { id: "tech-recruiter", name: "Daniel Reed", title: "Technical Recruiter", interviewType: "Screening interview", gender: "male", focus: "role fit, motivation, communication, and a light technical screen of the resume", tone: "friendly and efficient", attire: { jacket: "#4a4f58", shirt: "#ffffff", tie: "#2f5d8a" }, room: "library" },
-  { id: "hr", name: "Vikram Iyer", title: "HR Interviewer", interviewType: "HR and behavioural interview", gender: "male", focus: "teamwork, conflict resolution, leadership, learning ability and professional communication", tone: "gentle, attentive", attire: { jacket: "#22483f", shirt: "#f2f6f4", tie: null }, room: "library" },
-  { id: "ai-specialist", name: "Dr. Arjun Rao", title: "AI/ML Specialist", interviewType: "AI/ML technical interview", gender: "male", focus: "machine learning fundamentals, data handling, model evaluation, and how the student's ML projects were actually built", tone: "thoughtful, academic", attire: { jacket: "#1f3b57", shirt: "#e9f0f6", tie: null }, room: "studio" },
+  { id: "senior-swe", name: "Alex Morgan", title: "Senior Software Engineer", interviewType: "Technical interview", gender: "male", avatarUrl: "/ready_player_me_male_avatar__vrchatgame.glb", focus: "engineering depth: design decisions, data structures, debugging and practical coding judgement", tone: "calm, precise, curious", attire: { jacket: "#2b3445", shirt: "#e8edf5", tie: "#7a2630" }, room: "office" },
+  { id: "eng-manager", name: "Rohan Nair", title: "Engineering Manager", interviewType: "Managerial and technical interview", gender: "male", avatarUrl: "/ready_player_me_male_avatar__vrchatgame.glb", focus: "ownership, trade-offs, collaboration on engineering teams, prioritisation and delivery", tone: "warm but probing", attire: { jacket: "#3b2f45", shirt: "#f3eef7", tie: null }, room: "studio" },
+  { id: "tech-recruiter", name: "Daniel Reed", title: "Technical Recruiter", interviewType: "Screening interview", gender: "male", avatarUrl: "/ready_player_me_male_avatar__vrchatgame.glb", focus: "role fit, motivation, communication, and a light technical screen of the resume", tone: "friendly and efficient", attire: { jacket: "#4a4f58", shirt: "#ffffff", tie: "#2f5d8a" }, room: "library" },
+  { id: "hr", name: "Vikram Iyer", title: "HR Interviewer", interviewType: "HR and behavioural interview", gender: "male", avatarUrl: "/ready_player_me_male_avatar__vrchatgame.glb", focus: "teamwork, conflict resolution, leadership, learning ability and professional communication", tone: "gentle, attentive", attire: { jacket: "#22483f", shirt: "#f2f6f4", tie: null }, room: "library" },
+  { id: "ai-specialist", name: "Dr. Arjun Rao", title: "AI/ML Specialist", interviewType: "AI/ML technical interview", gender: "male", avatarUrl: "/ready_player_me_male_avatar__vrchatgame.glb", focus: "machine learning fundamentals, data handling, model evaluation, and how the student's ML projects were actually built", tone: "thoughtful, academic", attire: { jacket: "#1f3b57", shirt: "#e9f0f6", tie: null }, room: "studio" },
+  { id: "senior-swe-f", name: "Priya Sharma", title: "Senior Software Engineer", interviewType: "Technical interview", gender: "female", avatarUrl: "/ready_player_me_female_avatar__vrchatgame.glb", focus: "engineering depth: design decisions, data structures, debugging and practical coding judgement", tone: "calm, precise, encouraging", attire: { jacket: "#2b3445", shirt: "#e8edf5", tie: null }, room: "office" },
+  { id: "tech-recruiter-f", name: "Emily Carter", title: "Technical Recruiter", interviewType: "Screening interview", gender: "female", avatarUrl: "/ready_player_me_female_avatar__vrchatgame.glb", focus: "role fit, motivation, communication, and a light technical screen of the resume", tone: "friendly and efficient", attire: { jacket: "#4a4f58", shirt: "#ffffff", tie: null }, room: "office" },
 ];
 export const personaById = (id: string): Persona => PERSONAS.find((p) => p.id === id) ?? PERSONAS[0];
 
