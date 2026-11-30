@@ -4,10 +4,10 @@ import { fmtClock } from "../format";
 import { cn } from "@/lib/utils";
 
 /** Countdown to the planned end. Turns amber for the last two minutes and says so once, politely, for screen readers. */
-export function InterviewTimer({ elapsed, planned, wrapping }: { elapsed: number; planned: number; wrapping: boolean }) {
+export function InterviewTimer({ elapsed, planned, wrapping, className }: { elapsed: number; planned: number; wrapping: boolean; className?: string }) {
   const c = interviewClock(elapsed, planned);
   return (
-    <div className="text-right">
+    <div className={className ?? "text-right"}>
       <p className={cn("font-mono text-lg tabular-nums", c.warn && "text-amber-300")} role="timer" aria-label={`Time remaining ${fmtClock(c.remainingSec)}`}>
         {fmtClock(c.remainingSec)}
         <span className="text-white/45"> left</span>
