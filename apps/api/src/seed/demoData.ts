@@ -97,6 +97,9 @@ const ARCHS: Arch[] = [
   },
 ];
 
+const FIRST = ["Aarav", "Vivaan", "Aditya", "Arjun", "Rohan", "Kabir", "Ishaan", "Reyansh", "Siddharth", "Karan", "Rahul", "Nikhil", "Varun", "Harsh", "Yash", "Pranav", "Tanmay", "Omkar", "Sahil", "Dhruv", "Aniket", "Mandar", "Saurabh", "Pratik", "Akash", "Diya", "Ananya", "Priya", "Neha", "Kavya", "Isha", "Meera", "Sneha", "Pooja", "Riya", "Shruti", "Tanvi", "Aishwarya", "Sana", "Nidhi", "Anjali", "Divya", "Pallavi", "Harnisha", "Simran", "Aditi", "Mansi", "Rutuja", "Sakshi", "Prachi"];
+const LAST = ["Sharma", "Patil", "Deshmukh", "Kulkarni", "Joshi", "Mehta", "Nair", "Iyer", "Singh", "Khan", "Das", "Gaikwad", "Shelar", "Pawar", "Jadhav", "Bhosale", "Naik", "Reddy", "Rao", "Gupta", "Verma", "Chopra", "Banerjee", "Menon", "Shah", "Desai", "Kapoor", "Bose", "Thakur", "More", "Kale", "Chavan", "Shinde", "Mishra", "Yadav", "Pillai", "Sinha", "Agarwal", "Malhotra", "Bhat"];
+
 const BRANCHES = ["CSE", "CSE", "CSE", "IT", "IT", "ECE", "ECE", "EEE", "MECH"];
 
 interface DriveSpec {
@@ -175,10 +178,14 @@ export async function seedDemoTenant(opts: DemoOptions): Promise<Record<string, 
   const paperDocs: unknown[] = [];
   const signoffDocs: unknown[] = [];
 
+  const usedNames = new Set<string>();
   for (let i = 0; i < opts.students; i++) {
     const _id = new Types.ObjectId();
-    const name = `Student${i}`;
-    const email = `student${i}.${suffix}@synthetic.test`;
+    let name = "";
+    do name = `${pick(r, FIRST)} ${pick(r, LAST)}`;
+    while (usedNames.has(name));
+    usedNames.add(name);
+    const email = `${name.toLowerCase().replace(/\s+/g, ".")}.${i}.${suffix}@synthetic.test`;
     const q = Math.pow(r(), 0.7);
     const arch = pick(r, ARCHS);
     const branch = pick(r, BRANCHES);
