@@ -14,7 +14,7 @@ import { StageBadge } from "./StageBadge";
 import { MessageSquare } from "lucide-react";
 
 const AGENT_LABEL: Record<Agent, string> = { listening: "Listening", thinking: "Thinking", speaking: "Speaking", waiting: "Waiting for your response", reconnecting: "Reconnecting" };
-const AGENT_DOT: Record<Agent, string> = { listening: "bg-seal", thinking: "bg-lapse", speaking: "bg-evid", waiting: "bg-white/50", reconnecting: "bg-alarm" };
+const AGENT_DOT: Record<Agent, string> = { listening: "bg-verified", thinking: "bg-attention", speaking: "bg-progress", waiting: "bg-white/50", reconnecting: "bg-blocked" };
 
 export function InterviewRoom({ sessionId, persona }: { sessionId: string; persona: Persona & { name: string; title: string } }) {
   const router = useRouter();
@@ -69,7 +69,7 @@ export function InterviewRoom({ sessionId, persona }: { sessionId: string; perso
   const connected = iv.phase === "live";
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#0b0f1a] text-white" role="application" aria-label="Interview room">
+    <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-sidebar text-white" role="application" aria-label="Interview room">
       <div className="relative flex min-h-0 flex-1">
       <div className="relative min-h-0 min-w-0 flex-1">
         {/* the interviewer */}
@@ -77,7 +77,7 @@ export function InterviewRoom({ sessionId, persona }: { sessionId: string; perso
           {iv.avatar.status === "live" && iv.avatar.video ? (
             <AvatarVideo track={iv.avatar.video} name={persona.name} />
           ) : iv.avatar.status === "connecting" ? (
-            <div className="flex h-full items-center justify-center bg-[#0b0f1a] text-sm text-white/60">Connecting to the interviewer...</div>
+            <div className="flex h-full items-center justify-center bg-sidebar text-sm text-white/60">Connecting to the interviewer...</div>
           ) : head !== "failed" ? (
             <Avatar3D persona={persona} agent={iv.agent} analyser={iv.analyser} fallbackEnergy={iv.fallbackEnergy} onStatus={setHead} />
           ) : (
@@ -102,7 +102,7 @@ export function InterviewRoom({ sessionId, persona }: { sessionId: string; perso
             <div className="rounded-xl bg-black/45 px-3.5 py-2 text-right backdrop-blur">
               <InterviewTimer elapsed={iv.elapsed} planned={iv.planned} wrapping={iv.stage.stage === "WRAPPING_UP" || iv.stage.stage === "COMPLETED"} />
               <p className="flex items-center justify-end gap-1.5 text-xs text-white/65">
-                <span className={cn("h-1.5 w-1.5 rounded-full", connected ? "bg-seal" : iv.phase === "reconnecting" || iv.phase === "connecting" ? "bg-lapse animate-pulse" : "bg-alarm")} aria-hidden />
+                <span className={cn("h-1.5 w-1.5 rounded-full", connected ? "bg-verified" : iv.phase === "reconnecting" || iv.phase === "connecting" ? "bg-attention animate-pulse" : "bg-blocked")} aria-hidden />
                 {connected ? "Connected" : iv.phase === "connecting" ? "Connecting" : iv.phase === "reconnecting" ? "Reconnecting" : iv.phase === "ended" ? "Ended" : "Disconnected"}
               </p>
             </div>
@@ -138,7 +138,7 @@ export function InterviewRoom({ sessionId, persona }: { sessionId: string; perso
       </div>
 
       {iv.phase === "error" && (
-        <div className="border-t border-white/10 bg-alarm/20 px-4 py-3 text-center text-sm" role="alert">
+        <div className="border-t border-white/10 bg-blocked/20 px-4 py-3 text-center text-sm" role="alert">
           {iv.error}
           <div className="mt-2 flex justify-center gap-2">
             <Button variant="outline" className="border-white/30 bg-transparent text-white hover:bg-white/10" onClick={iv.retryNow}>Try again</Button>
@@ -184,7 +184,7 @@ export function InterviewRoom({ sessionId, persona }: { sessionId: string; perso
 
       <Dialog open={confirmEnd} onOpenChange={setConfirmEnd}>
         <DialogContent title="End the interview now?">
-          <p className="text-sm text-ink/80">The interview will close and your report will be prepared from what has been said so far. A very short conversation may not be enough to score fairly.</p>
+          <p className="text-sm text-foreground/80">The interview will close and your report will be prepared from what has been said so far. A very short conversation may not be enough to score fairly.</p>
           <div className="mt-4 flex justify-end gap-2">
             <DialogClose render={<Button variant="outline" />}>Keep going</DialogClose>
             <Button variant="destructive" onClick={() => { setConfirmEnd(false); iv.end(); }}>End interview</Button>
@@ -205,7 +205,7 @@ function AvatarVideo({ track, name }: { track: MediaStreamTrack; name: string })
 }
 
 function Chip({ tone, children, onClose }: { tone: "amber" | "red" | "gray"; children: React.ReactNode; onClose?: () => void }) {
-  const t = { amber: "bg-lapse/25 text-amber-100", red: "bg-alarm/35 text-red-50", gray: "bg-white/15 text-white/90" }[tone];
+  const t = { amber: "bg-attention/25 text-amber-100", red: "bg-blocked/35 text-red-50", gray: "bg-white/15 text-white/90" }[tone];
   return (
     <p className={cn("max-w-xl rounded-full px-4 py-1.5 text-center text-xs backdrop-blur", t)}>
       {children}
@@ -216,7 +216,7 @@ function Chip({ tone, children, onClose }: { tone: "amber" | "red" | "gray"; chi
 
 function Control({ on, label, off, onClick, children }: { on: boolean; label: string; off: string; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button onClick={onClick} aria-label={label} aria-pressed={on} title={on ? label : off} className={cn("flex h-11 w-11 items-center justify-center rounded-full border transition-colors", on ? "border-white/20 bg-white/10 hover:bg-white/20" : "border-alarm/50 bg-alarm/30 hover:bg-alarm/40")}>
+    <button onClick={onClick} aria-label={label} aria-pressed={on} title={on ? label : off} className={cn("flex h-11 w-11 items-center justify-center rounded-full border transition-colors", on ? "border-white/20 bg-white/10 hover:bg-white/20" : "border-blocked/50 bg-blocked/30 hover:bg-blocked/40")}>
       {children}
     </button>
   );
@@ -226,7 +226,7 @@ function MicMeter({ level }: { level: number }) {
   const v = Math.min(1, level * 9);
   return (
     <div className="flex h-5 w-16 items-end gap-0.5" role="img" aria-label="Microphone level">
-      {Array.from({ length: 8 }, (_, i) => <span key={i} className={cn("w-1.5 rounded-sm transition-all", v > i / 8 ? "bg-seal" : "bg-white/15")} style={{ height: `${30 + i * 10}%` }} />)}
+      {Array.from({ length: 8 }, (_, i) => <span key={i} className={cn("w-1.5 rounded-sm transition-all", v > i / 8 ? "bg-verified" : "bg-white/15")} style={{ height: `${30 + i * 10}%` }} />)}
     </div>
   );
 }
@@ -245,7 +245,7 @@ function VoiceOnly({ persona, agent, level }: { persona: { name: string; title: 
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4 bg-gradient-to-b from-[#121a2e] to-[#0b0f1a]" role="status" aria-label={`${persona.name}, voice-only interviewer: ${AGENT_LABEL[agent]}`}>
       <div
-        className={cn("flex h-36 w-36 items-center justify-center rounded-full border-2 font-display text-5xl transition-shadow", agent === "speaking" ? "animate-pulse border-evid shadow-[0_0_48px_rgba(36,87,197,0.55)]" : agent === "thinking" ? "border-lapse/60" : "border-white/20")}
+        className={cn("flex h-36 w-36 items-center justify-center rounded-full border-2 font-display text-5xl transition-shadow", agent === "speaking" ? "animate-pulse border-progress shadow-[0_0_48px_rgba(36,87,197,0.55)]" : agent === "thinking" ? "border-attention/60" : "border-white/20")}
         style={heard > 0 ? { boxShadow: `0 0 ${12 + heard * 40}px rgba(61,140,100,${0.25 + heard * 0.4})` } : undefined}
       >
         {initials}

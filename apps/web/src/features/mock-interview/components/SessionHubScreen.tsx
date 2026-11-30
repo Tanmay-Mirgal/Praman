@@ -37,10 +37,14 @@ export function SessionHubScreen() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <Link href="/student/practice" className="text-xs text-evid underline underline-offset-2">AI Mock Interview</Link>
-        <h1 className="mt-1 text-2xl font-semibold">{s.config.role}</h1>
-        <p className="text-sm text-claim">{s.config.difficulty} · {s.config.language} · interviewer {s.persona.name}, {s.persona.title}</p>
+      <div className="border-b pb-4">
+        <Link href="/student/practice" className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">AI Mock Interview</Link>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight">{s.config.role}</h1>
+        <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
+          <span className="capitalize">{s.config.difficulty}</span>
+          <span className="metric">{s.config.language}</span>
+          <span>Interviewer {s.persona.name}, {s.persona.title}</span>
+        </p>
       </div>
       <Card>
         <CardContent className="space-y-4">

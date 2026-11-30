@@ -24,12 +24,12 @@ export function RoomScreen() {
   if (!hasMic) return null;
   if (prep.isError) {
     return (
-      <div className="fixed inset-0 flex flex-col items-center justify-center gap-3 bg-[#0b0f1a] p-6 text-center text-white">
+      <div className="fixed inset-0 flex flex-col items-center justify-center gap-3 bg-sidebar p-6 text-center text-white">
         <p>This interview is not open for joining right now.</p>
         <Link className="underline" href={`/student/practice/${id}`}>Back to the overview</Link>
       </div>
     );
   }
-  if (!prep.data) return <div className="fixed inset-0 flex items-center justify-center bg-[#0b0f1a] text-sm text-white/70">Joining the room...</div>;
+  if (!prep.data) return <div className="fixed inset-0 flex items-center justify-center bg-sidebar text-sm text-white/70">Joining the room...</div>;
   return <InterviewRoom sessionId={id} persona={prep.data.persona as Persona & { name: string; title: string }} />;
 }

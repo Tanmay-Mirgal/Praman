@@ -72,10 +72,10 @@ export function NewInterviewDialog({ open, onOpenChange, meta, hasActive }: { op
             }}
           >
             {rec.data && (
-              <div className="rounded-lg border border-evid/25 bg-evid-soft p-3 text-xs text-ink/80">
-                <p className="font-medium text-evid">Suggested for you</p>
+              <div className="rounded-lg border border-progress/25 bg-progress-soft p-3 text-xs text-foreground/80">
+                <p className="font-medium text-progress">Suggested for you</p>
                 <ul className="mt-1 list-disc space-y-0.5 pl-4">{rec.data.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
-                <p className="mt-1 text-claim">{rec.data.label}</p>
+                <p className="mt-1 text-muted-foreground">{rec.data.label}</p>
               </div>
             )}
             <Field label="Target job role">
@@ -99,14 +99,14 @@ export function NewInterviewDialog({ open, onOpenChange, meta, hasActive }: { op
               <Select className="w-full" value={cfg.persona} onChange={(e) => set("persona", e.target.value)}>
                 {meta.personas.map((p) => <option key={p.id} value={p.id}>{p.name}, {p.title}</option>)}
               </Select>
-              {persona && <p className="mt-1 text-xs text-claim">{persona.interviewType}. A synthetic interviewer, not a real person.</p>}
+              {persona && <p className="mt-1 text-xs text-muted-foreground">{persona.interviewType}. A synthetic interviewer, not a real person.</p>}
             </Field>
             <Field label="Interview round length">
               <Select className="w-full" value={String(cfg.interviewMinutes ?? "")} onChange={(e) => setCfg((c) => (c ? { ...c, interviewMinutes: e.target.value ? (Number(e.target.value) as MockConfig["interviewMinutes"]) : undefined } : c))}>
                 <option value="">Use the length preset{len ? ` (${len.interviewMinutes} min)` : ""}</option>
                 {[15, 20, 25, 30].map((m) => <option key={m} value={m}>{m} minutes</option>)}
               </Select>
-              <p className="mt-1 text-xs text-claim">How long the live interview runs. You get a two-minute warning before it wraps up.</p>
+              <p className="mt-1 text-xs text-muted-foreground">How long the live interview runs. You get a two-minute warning before it wraps up.</p>
             </Field>
             <Field label="Length">
               <Select className="w-full" value={cfg.length} onChange={(e) => set("length", e.target.value as MockConfig["length"])}>
@@ -115,17 +115,17 @@ export function NewInterviewDialog({ open, onOpenChange, meta, hasActive }: { op
                 ))}
               </Select>
               {len && (
-                <p className="mt-1 text-xs text-claim">
+                <p className="mt-1 text-xs text-muted-foreground">
                   Round 1: {len.aptitudeQuestions} questions, {len.aptitudeMinutes} min. Round 2: {len.codingChallenges} coding {len.codingChallenges === 1 ? "challenge" : "challenges"}, {len.codingMinutes} min. Round 3: {len.interviewMinutes} min conversation.
                 </p>
               )}
             </Field>
 
-            {hasActive && !confirmAbandon && <p className="text-xs text-lapse">You have an interview in progress. Starting a new one asks you to abandon it first.</p>}
+            {hasActive && !confirmAbandon && <p className="text-xs text-attention">You have an interview in progress. Starting a new one asks you to abandon it first.</p>}
             {confirmAbandon && (
-              <div className="rounded-lg border border-lapse/30 bg-lapse-soft p-3 text-sm" role="alert">
+              <div className="rounded-lg border border-attention/30 bg-attention-soft p-3 text-sm" role="alert">
                 <p className="font-medium">Abandon your current attempt?</p>
-                <p className="mt-0.5 text-ink/80">Your unfinished interview will be closed and cannot be reopened. Finished attempts and their reports are kept.</p>
+                <p className="mt-0.5 text-foreground/80">Your unfinished interview will be closed and cannot be reopened. Finished attempts and their reports are kept.</p>
                 <div className="mt-2 flex gap-2">
                   <Button type="button" variant="destructive" disabled={create.isPending} onClick={() => create.mutate(true)}>Abandon and start new</Button>
                   <Button type="button" variant="outline" onClick={() => setConfirmAbandon(false)}>Keep current</Button>

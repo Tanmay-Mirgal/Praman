@@ -9,10 +9,10 @@ import { retryUpload, useRecordingStatus } from "../services/recordingUploader";
  */
 export function RecordingPlayer({ sessionId, available, bytes }: { sessionId: string; available: boolean; bytes?: number }) {
   const rec = useRecordingStatus(sessionId);
-  if (rec.status === "saving") return <p className="text-sm text-claim" role="status">Saving recording...</p>;
+  if (rec.status === "saving") return <p className="text-sm text-muted-foreground" role="status">Saving recording...</p>;
   if (rec.status === "failed") {
     return (
-      <p className="flex flex-wrap items-center gap-2 text-sm text-alarm" role="alert">
+      <p className="flex flex-wrap items-center gap-2 text-sm text-blocked" role="alert">
         {rec.error ?? "The recording could not be saved."}
         <Button size="sm" variant="outline" onClick={() => void retryUpload()}>Try again</Button>
       </p>
@@ -23,7 +23,7 @@ export function RecordingPlayer({ sessionId, available, bytes }: { sessionId: st
     <div className="space-y-1">
       {/* credentials are needed in development, where the API is on another origin */}
       <audio controls preload="none" crossOrigin="use-credentials" className="w-full" src={`${API_URL}/aimock/sessions/${sessionId}/interview/recording`} aria-label="Interview recording" />
-      {bytes ? <p className="text-xs text-claim">{(bytes / 1024 / 1024).toFixed(1)} MB, stored privately. Delete the attempt to remove it.</p> : null}
+      {bytes ? <p className="text-xs text-muted-foreground">{(bytes / 1024 / 1024).toFixed(1)} MB, stored privately. Delete the attempt to remove it.</p> : null}
     </div>
   );
 }

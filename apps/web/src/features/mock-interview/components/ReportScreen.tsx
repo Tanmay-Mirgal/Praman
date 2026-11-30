@@ -91,10 +91,17 @@ export function ReportScreen() {
 
   return (
     <div className="space-y-6">
-      <header>
-        <Link href="/student/practice" className="text-xs text-evid underline underline-offset-2">AI Mock Interview</Link>
-        <h1 className="mt-1 text-3xl font-semibold">Performance report</h1>
-        <p className="text-sm text-claim">{r.config.role} · {r.config.difficulty} · {new Date(r.generatedAt).toLocaleDateString()}</p>
+      <header className="relative overflow-hidden rounded-2xl border border-sidebar-border bg-sidebar p-6 text-sidebar-foreground md:p-8">
+        <div className="bg-grid-dark pointer-events-none absolute inset-0" />
+        <div className="pointer-events-none absolute -right-16 -top-20 size-64 rounded-full bg-primary/30 blur-3xl" />
+        <div className="relative">
+          <Link href="/student/practice" className="text-xs text-white/50 underline-offset-2 hover:text-white hover:underline">AI Mock Interview</Link>
+          <p className="metric mt-3 text-xs uppercase tracking-[0.18em] text-white/50">Evaluation report</p>
+          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-white md:text-4xl">Performance report</h1>
+          <p className="mt-2 text-sm text-sidebar-muted">
+            {r.config.role} · <span className="capitalize">{r.config.difficulty}</span> · <span className="metric">{new Date(r.generatedAt).toLocaleDateString()}</span>
+          </p>
+        </div>
       </header>
 
       <Card>
@@ -107,23 +114,23 @@ export function ReportScreen() {
             <div className="min-w-[16rem] flex-1 space-y-3">
               <div className="flex items-center gap-2">
                 <Badge variant={q.status === "would_qualify" ? "verified" : q.status === "would_not_qualify" ? "attention" : "unverified"}>{q.status === "would_qualify" ? "Would have qualified" : q.status === "would_not_qualify" ? "Would not have qualified" : "Incomplete"}</Badge>
-                <span className="text-xs text-claim">Simulated outcome</span>
+                <span className="text-xs text-muted-foreground">Simulated outcome</span>
               </div>
-              <p className="text-sm text-ink/80">{q.note}</p>
-              <p className="text-xs text-claim">Readiness is overall pulled toward your weakest round: 70% overall + 30% lowest round.</p>
+              <p className="text-sm text-foreground/80">{q.note}</p>
+              <p className="text-xs text-muted-foreground">Readiness is overall pulled toward your weakest round: 70% overall + 30% lowest round.</p>
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
             {(["aptitude", "coding", "interview"] as const).map((k, i) => (
-              <div key={k} className="rounded-lg border border-line p-3">
-                <div className="flex items-baseline justify-between"><span className="text-xs text-claim">Round {i + 1} · {ROUND_TITLES[i]}</span><span className="text-xs text-claim">weight {Math.round((w[k] ?? 0) * 100)}%</span></div>
+              <div key={k} className="rounded-lg border border-border p-3">
+                <div className="flex items-baseline justify-between"><span className="text-xs text-muted-foreground">Round {i + 1} · {ROUND_TITLES[i]}</span><span className="text-xs text-muted-foreground">weight {Math.round((w[k] ?? 0) * 100)}%</span></div>
                 <p className="mt-1 font-display text-2xl font-semibold">{pct(rounds[k])}</p>
                 {rounds[k] !== null && <Bar value={rounds[k] as number} tone={toneFor(rounds[k] as number)} className="mt-1.5" />}
-                <p className="mt-1.5 text-xs text-claim">{q.rounds[k] === "pass" ? `Above the simulated ${cut[k]}% cut-off` : q.rounds[k] === "fail" ? `Below the simulated ${cut[k]}% cut-off` : "Not scored"}</p>
+                <p className="mt-1.5 text-xs text-muted-foreground">{q.rounds[k] === "pass" ? `Above the simulated ${cut[k]}% cut-off` : q.rounds[k] === "fail" ? `Below the simulated ${cut[k]}% cut-off` : "Not scored"}</p>
               </div>
             ))}
           </div>
-          <p className="text-xs text-claim">Weights are {Math.round((r.scoring.configuredWeights.aptitude) * 100)} / {Math.round(r.scoring.configuredWeights.coding * 100)} / {Math.round(r.scoring.configuredWeights.interview * 100)} for aptitude / coding / interview. If a round has no score, the others are re-weighted rather than guessed.</p>
+          <p className="text-xs text-muted-foreground">Weights are {Math.round((r.scoring.configuredWeights.aptitude) * 100)} / {Math.round(r.scoring.configuredWeights.coding * 100)} / {Math.round(r.scoring.configuredWeights.interview * 100)} for aptitude / coding / interview. If a round has no score, the others are re-weighted rather than guessed.</p>
         </CardContent>
       </Card>
 
@@ -139,8 +146,8 @@ export function ReportScreen() {
       {!r.rubric?.length && (r.recording?.available || savingRecording) && <Card><CardContent><RecordingPlayer sessionId={id} available={Boolean(r.recording?.available)} bytes={r.recording?.bytes} /></CardContent></Card>}
 
       <section className="grid gap-4 md:grid-cols-2" aria-label="Strengths and weaknesses">
-        <Card><CardContent><h2 className="mb-2 font-sans text-sm font-semibold">Strongest skills</h2>{r.summary.strongest.length ? <ul className="list-disc space-y-1 pl-5 text-sm">{r.summary.strongest.map((x: string) => <li key={x}>{x}</li>)}</ul> : <p className="text-sm text-claim">No area reached 65% yet.</p>}</CardContent></Card>
-        <Card><CardContent><h2 className="mb-2 font-sans text-sm font-semibold">Weakest skills</h2>{r.summary.weakest.length ? <ul className="list-disc space-y-1 pl-5 text-sm">{r.summary.weakest.map((x: string) => <li key={x}>{x}</li>)}</ul> : <p className="text-sm text-claim">Nothing fell below 55%.</p>}</CardContent></Card>
+        <Card><CardContent><h2 className="mb-2 font-sans text-sm font-semibold">Strongest skills</h2>{r.summary.strongest.length ? <ul className="list-disc space-y-1 pl-5 text-sm">{r.summary.strongest.map((x: string) => <li key={x}>{x}</li>)}</ul> : <p className="text-sm text-muted-foreground">No area reached 65% yet.</p>}</CardContent></Card>
+        <Card><CardContent><h2 className="mb-2 font-sans text-sm font-semibold">Weakest skills</h2>{r.summary.weakest.length ? <ul className="list-disc space-y-1 pl-5 text-sm">{r.summary.weakest.map((x: string) => <li key={x}>{x}</li>)}</ul> : <p className="text-sm text-muted-foreground">Nothing fell below 55%.</p>}</CardContent></Card>
       </section>
 
       <Card>
@@ -150,13 +157,13 @@ export function ReportScreen() {
             <ul className="space-y-2.5">
               {r.competencies.map((c: any, i: number) => (
                 <li key={i} className="grid grid-cols-[minmax(0,12rem)_1fr_auto] items-center gap-3 text-sm">
-                  <span className="truncate" title={c.name}>{c.name}<span className="ml-1.5 text-[11px] text-claim">{c.source}</span></span>
+                  <span className="truncate" title={c.name}>{c.name}<span className="ml-1.5 text-[11px] text-muted-foreground">{c.source}</span></span>
                   <Bar value={c.percent} tone={toneFor(c.percent)} />
                   <span className="w-10 text-right tabular-nums text-xs">{c.percent}%</span>
                 </li>
               ))}
             </ul>
-          ) : <p className="text-sm text-claim">Not enough scored evidence to break down.</p>}
+          ) : <p className="text-sm text-muted-foreground">Not enough scored evidence to break down.</p>}
         </CardContent>
       </Card>
 
@@ -165,7 +172,7 @@ export function ReportScreen() {
         <Card>
           <CardContent>
             <h2 className="mb-2 font-sans text-sm font-semibold">Practise next</h2>
-            <ul className="flex flex-wrap gap-2" aria-label="Recommended next practice topics">{r.nextPractice.map((t: string) => <li key={t} className="rounded-full border border-line bg-paper px-3 py-1 text-sm">{t}</li>)}</ul>
+            <ul className="flex flex-wrap gap-2" aria-label="Recommended next practice topics">{r.nextPractice.map((t: string) => <li key={t} className="rounded-full border border-border bg-background px-3 py-1 text-sm">{t}</li>)}</ul>
           </CardContent>
         </Card>
       )}
@@ -173,24 +180,24 @@ export function ReportScreen() {
       <Section title="Round 1 · Aptitude assessment">
         {r.aptitude ? (
           <div className="space-y-3 text-sm">
-            <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">{[["Questions", r.aptitude.total], ["Correct", r.aptitude.correct], ["Incorrect", r.aptitude.incorrect], ["Unattempted", r.aptitude.unattempted], ["Accuracy", pct(r.aptitude.accuracy)], ["Time used", fmtClock(r.aptitude.timing.usedSec)]].map(([k, v]) => <div key={String(k)}><p className="text-xs text-claim">{k}</p><p className="font-display text-xl font-semibold">{v}</p></div>)}</div>
+            <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">{[["Questions", r.aptitude.total], ["Correct", r.aptitude.correct], ["Incorrect", r.aptitude.incorrect], ["Unattempted", r.aptitude.unattempted], ["Accuracy", pct(r.aptitude.accuracy)], ["Time used", fmtClock(r.aptitude.timing.usedSec)]].map(([k, v]) => <div key={String(k)}><p className="text-xs text-muted-foreground">{k}</p><p className="font-display text-xl font-semibold">{v}</p></div>)}</div>
             <Table><thead><tr><Th>Topic</Th><Th>Correct</Th><Th className="w-1/2">Score</Th></tr></thead><tbody>{Object.entries(r.aptitude.byTopic).map(([k, v]: [string, any]) => { const p = v.marksTotal ? (v.marks / v.marksTotal) * 100 : 0; return <tr key={k}><Td>{k}</Td><Td>{v.correct}/{v.total}</Td><Td><Bar value={p} tone={toneFor(p)} /></Td></tr>; })}</tbody></Table>
-            {r.aptitude.analysis && <p className="rounded-lg bg-paper p-3">{r.aptitude.analysis.summary} <span className="text-claim">{r.aptitude.analysis.reasoning}</span></p>}
-            <Link className="text-evid underline underline-offset-2" href={`/student/practice/${id}/aptitude`}>Review every question with explanations</Link>
+            {r.aptitude.analysis && <p className="rounded-lg bg-background p-3">{r.aptitude.analysis.summary} <span className="text-muted-foreground">{r.aptitude.analysis.reasoning}</span></p>}
+            <Link className="text-progress underline underline-offset-2" href={`/student/practice/${id}/aptitude`}>Review every question with explanations</Link>
           </div>
-        ) : <p className="text-sm text-claim">Not taken.</p>}
+        ) : <p className="text-sm text-muted-foreground">Not taken.</p>}
       </Section>
 
       <Section title="Round 2 · Machine coding test">
         {r.coding?.items?.length ? (
           <div className="space-y-4 text-sm">
             {r.coding.items.map((it: any) => (
-              <div key={it.challengeId} className="space-y-2 rounded-lg border border-line p-3">
-                <div className="flex flex-wrap items-baseline justify-between gap-2"><b>{it.title}</b><span className="text-claim">{it.submitted ? `${it.passed} passed · ${it.total - it.passed} failed · ${Math.round(it.score.total)}%` : "Not submitted"}</span></div>
+              <div key={it.challengeId} className="space-y-2 rounded-lg border border-border p-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2"><b>{it.title}</b><span className="text-muted-foreground">{it.submitted ? `${it.passed} passed · ${it.total - it.passed} failed · ${Math.round(it.score.total)}%` : "Not submitted"}</span></div>
                 {it.evaluation?.status === "ready" && (
                   <>
                     <p>{it.evaluation.data.summary}</p>
-                    <p className="text-xs text-claim">Complexity: observed time {it.evaluation.data.observedTimeComplexity}, space {it.evaluation.data.observedSpaceComplexity}; expected time {it.expected.time}, space {it.expected.space}.</p>
+                    <p className="text-xs text-muted-foreground">Complexity: observed time {it.evaluation.data.observedTimeComplexity}, space {it.evaluation.data.observedSpaceComplexity}; expected time {it.expected.time}, space {it.expected.space}.</p>
                     <div className="grid gap-3 sm:grid-cols-2">
                       <List title="Mistakes" items={it.evaluation.data.mistakes} />
                       <List title="Suggested improvements" items={it.evaluation.data.improvements} />
@@ -199,43 +206,43 @@ export function ReportScreen() {
                 )}
               </div>
             ))}
-            <p className="text-xs text-claim">Test results come from executing your code in a sandbox; the AI review explains and grades quality but cannot override them.</p>
+            <p className="text-xs text-muted-foreground">Test results come from executing your code in a sandbox; the AI review explains and grades quality but cannot override them.</p>
           </div>
-        ) : <p className="text-sm text-claim">{r.coding?.skipped ? "Skipped: no code runner was available, so this round has no score and the other rounds were re-weighted." : "Not taken."}</p>}
+        ) : <p className="text-sm text-muted-foreground">{r.coding?.skipped ? "Skipped: no code runner was available, so this round has no score and the other rounds were re-weighted." : "Not taken."}</p>}
       </Section>
 
       <Section title="Round 3 · AI interview">
         <div className="space-y-4 text-sm">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {[["Duration", r.interview.durationSec ? fmtClock(r.interview.durationSec) : "-"], ["Questions asked", r.interview.questionsAsked], ["Your answers", r.interview.answersGiven], ["Transcript reliability", ev?.transcriptReliability ?? "-"]].map(([k, v]) => <div key={String(k)}><p className="text-xs text-claim">{k}</p><p className="font-display text-xl font-semibold capitalize">{v}</p></div>)}
+            {[["Duration", r.interview.durationSec ? fmtClock(r.interview.durationSec) : "-"], ["Questions asked", r.interview.questionsAsked], ["Your answers", r.interview.answersGiven], ["Transcript reliability", ev?.transcriptReliability ?? "-"]].map(([k, v]) => <div key={String(k)}><p className="text-xs text-muted-foreground">{k}</p><p className="font-display text-xl font-semibold capitalize">{v}</p></div>)}
           </div>
           {ev?.insufficient ? <Notice tone="amber" title="Not enough to evaluate">{ev.reason}</Notice> : ev && (
             <>
               <div>
-                <h3 className="mb-2 font-sans text-xs font-semibold uppercase tracking-wide text-claim">Category scores (with evidence from your answers)</h3>
+                <h3 className="mb-2 font-sans text-xs font-semibold uppercase tracking-wide text-muted-foreground">Category scores (with evidence from your answers)</h3>
                 <ul className="space-y-3">
                   {ev.categories.map((c: any) => (
-                    <li key={c.category} className="rounded-lg border border-line p-3">
+                    <li key={c.category} className="rounded-lg border border-border p-3">
                       <div className="flex items-center justify-between"><b>{LABEL[c.category] ?? c.category}</b>{c.score === null ? <Badge>Insufficient evidence</Badge> : <span className="tabular-nums">{c.score}/10</span>}</div>
-                      <p className="mt-1 text-claim">{c.summary}</p>
-                      {c.evidence.map((e: any, i: number) => <p key={i} className="mt-1 border-l-2 border-line pl-3 text-xs"><span className="italic">“{e.quote}”</span> <span className="text-claim">— {e.note}</span></p>)}
+                      <p className="mt-1 text-muted-foreground">{c.summary}</p>
+                      {c.evidence.map((e: any, i: number) => <p key={i} className="mt-1 border-l-2 border-border pl-3 text-xs"><span className="italic">“{e.quote}”</span> <span className="text-muted-foreground">— {e.note}</span></p>)}
                     </li>
                   ))}
                 </ul>
-                <p className="mt-2 text-xs text-claim">Every quote above was checked against your stored transcript. Accent, appearance, background noise and speech-recognition errors are not scored.</p>
+                <p className="mt-2 text-xs text-muted-foreground">Every quote above was checked against your stored transcript. Accent, appearance, background noise and speech-recognition errors are not scored.</p>
               </div>
               {!!ev.questions.length && (
                 <div>
-                  <h3 className="mb-2 font-sans text-xs font-semibold uppercase tracking-wide text-claim">Question by question</h3>
+                  <h3 className="mb-2 font-sans text-xs font-semibold uppercase tracking-wide text-muted-foreground">Question by question</h3>
                   <ul className="space-y-3">
                     {ev.questions.map((x: any, i: number) => (
-                      <li key={i} className="rounded-lg border border-line p-3">
+                      <li key={i} className="rounded-lg border border-border p-3">
                         <div className="flex flex-wrap items-center justify-between gap-2"><b>{x.question}</b><Badge variant={x.verdict === "strong" ? "verified" : x.verdict === "adequate" ? "progress" : x.verdict === "weak" ? "attention" : "unverified"}>{x.verdict}{x.score !== null ? ` · ${x.score}/10` : ""}</Badge></div>
-                        <p className="mt-1"><span className="text-claim">You said: </span>{x.answerSummary}</p>
+                        <p className="mt-1"><span className="text-muted-foreground">You said: </span>{x.answerSummary}</p>
                         <p className="mt-1">{x.feedback}</p>
-                        {x.good && <p className="mt-1 text-xs"><b className="text-seal">Good: </b>{x.good}</p>}
-                        {x.missing && <p className="mt-1 text-xs"><b className="text-alarm">Missing: </b>{x.missing}</p>}
-                        {x.improvedAnswer && <p className="mt-2 rounded-md bg-seal-soft p-2 text-xs"><b>A stronger answer: </b>{x.improvedAnswer}</p>}
+                        {x.good && <p className="mt-1 text-xs"><b className="text-verified">Good: </b>{x.good}</p>}
+                        {x.missing && <p className="mt-1 text-xs"><b className="text-blocked">Missing: </b>{x.missing}</p>}
+                        {x.improvedAnswer && <p className="mt-2 rounded-md bg-verified-soft p-2 text-xs"><b>A stronger answer: </b>{x.improvedAnswer}</p>}
                       </li>
                     ))}
                   </ul>
@@ -251,17 +258,17 @@ export function ReportScreen() {
               <p><b>Communication feedback. </b>{ev.communicationFeedback}</p>
             </>
           )}
-          {r.interview.latency?.turns > 0 && <p className="text-xs text-claim">Measured response delay in this session: median {r.interview.latency.clientMedianMs !== null ? `${(r.interview.latency.clientMedianMs / 1000).toFixed(1)} s` : "n/a"} from the end of your speech to the interviewer&apos;s first audible words ({r.interview.latency.turns} turns).</p>}
+          {r.interview.latency?.turns > 0 && <p className="text-xs text-muted-foreground">Measured response delay in this session: median {r.interview.latency.clientMedianMs !== null ? `${(r.interview.latency.clientMedianMs / 1000).toFixed(1)} s` : "n/a"} from the end of your speech to the interviewer&apos;s first audible words ({r.interview.latency.turns} turns).</p>}
           {r.interview.transcriptStored && (
-            <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
-              <span className="text-xs text-claim">Your transcript is stored for this report. No audio or video was ever stored.</span>
+            <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3">
+              <span className="text-xs text-muted-foreground">Your transcript is stored for this report. No audio or video was ever stored.</span>
               <Button variant="outline" disabled={delTranscript.isPending} onClick={() => confirm("Delete the stored transcript? Quotes and answer summaries in this report will be removed. Scores stay.") && delTranscript.mutate()}>Delete transcript</Button>
             </div>
           )}
         </div>
       </Section>
 
-      <p className="text-xs text-claim">{r.notice}</p>
+      <p className="text-xs text-muted-foreground">{r.notice}</p>
       <div className="flex flex-wrap gap-2 pb-8">
         <Button onClick={() => router.push("/student/practice")}>Back to dashboard</Button>
         <Button asChild variant="outline"><Link href="/student/roadmap">Open my roadmap</Link></Button>
@@ -287,7 +294,7 @@ function List({ title, items }: { title: string; items: string[] }) {
   if (!items?.length) return null;
   return (
     <div>
-      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-claim">{title}</p>
+      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</p>
       <ul className="list-disc space-y-1 pl-5">{items.map((x, i) => <li key={i}>{x}</li>)}</ul>
     </div>
   );
@@ -295,11 +302,11 @@ function List({ title, items }: { title: string; items: string[] }) {
 
 function Improvement({ imp, id }: { imp: R; id: string }) {
   return (
-    <Card className="border-seal/40">
+    <Card className="border-verified/40">
       <CardContent className="space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-sans text-base font-semibold">Your improvement plan</h2>
-          <span className="text-xs text-claim">{imp.source === "ai" ? "AI-written from your measured results" : `Built from your weakest measured areas${imp.reason ? ` (${imp.reason})` : ""}`}</span>
+          <span className="text-xs text-muted-foreground">{imp.source === "ai" ? "AI-written from your measured results" : `Built from your weakest measured areas${imp.reason ? ` (${imp.reason})` : ""}`}</span>
         </div>
         <p className="text-sm">{imp.summary}</p>
         <div className="grid gap-4 text-sm sm:grid-cols-2">
@@ -311,12 +318,12 @@ function Improvement({ imp, id }: { imp: R; id: string }) {
         </div>
         {!!imp.resources?.length && (
           <div>
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-claim">Learning resources</p>
-            <ul className="space-y-1 text-sm">{imp.resources.map((x: any) => <li key={x.url}><a className="text-evid underline underline-offset-2" href={x.url} target="_blank" rel="noreferrer noopener">{x.title}</a> <span className="text-xs text-claim">{x.provider}{x.verified ? "" : " · search link"}</span></li>)}</ul>
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Learning resources</p>
+            <ul className="space-y-1 text-sm">{imp.resources.map((x: any) => <li key={x.url}><a className="text-progress underline underline-offset-2" href={x.url} target="_blank" rel="noreferrer noopener">{x.title}</a> <span className="text-xs text-muted-foreground">{x.provider}{x.verified ? "" : " · search link"}</span></li>)}</ul>
           </div>
         )}
-        <div className={cn("flex flex-wrap items-center justify-between gap-3 rounded-lg bg-seal-soft p-3 text-sm")}>
-          <span>{imp.nextMockNote} <span className="text-claim">These items were also added to your roadmap without changing your progress there.</span></span>
+        <div className={cn("flex flex-wrap items-center justify-between gap-3 rounded-lg bg-verified-soft p-3 text-sm")}>
+          <span>{imp.nextMockNote} <span className="text-muted-foreground">These items were also added to your roadmap without changing your progress there.</span></span>
           <Button asChild><Link href="/student/practice" onClick={() => void id}>Start next mock interview</Link></Button>
         </div>
       </CardContent>

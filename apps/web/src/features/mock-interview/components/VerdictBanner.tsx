@@ -6,10 +6,10 @@ export function VerdictBanner({ verdict, passed, total, maxTimeMs, maxMemoryKb, 
   if (!verdict) return null;
   const good = verdict === "Accepted";
   return (
-    <div className={cn("mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md border px-3 py-2 font-sans", good ? "border-seal/40 bg-seal-soft text-seal" : "border-alarm/40 bg-alarm-soft text-alarm")} role="status">
+    <div className={cn("mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-lg border border-l-4 px-3.5 py-2.5 font-sans", good ? "border-verified/40 border-l-verified bg-verified-soft text-verified-fg" : "border-blocked/40 border-l-blocked bg-blocked-soft text-blocked-fg")} role="status">
       <span className="text-base font-semibold">{verdict}</span>
-      <span className="text-xs">{passed}/{total} {final ? "tests" : "visible tests"} passed</span>
-      <span className="ml-auto text-xs opacity-80">{maxTimeMs} ms · {Math.round(maxMemoryKb / 1024)} MB</span>
+      <span className="metric text-xs">{passed}/{total} {final ? "tests" : "visible tests"} passed</span>
+      <span className="metric ml-auto text-xs opacity-80">{maxTimeMs} ms · {Math.round(maxMemoryKb / 1024)} MB</span>
     </div>
   );
 }

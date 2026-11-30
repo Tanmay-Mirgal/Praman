@@ -33,7 +33,7 @@ export function ChatPanel({ lines, onSend, canSend, interviewerName, onClose }: 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3" role="log" aria-live="polite" aria-label="Conversation so far">
         {lines.length === 0 && <p className="text-sm text-white/55">The conversation appears here. You can answer by voice or by typing below.</p>}
         {lines.map((l) => (
-          <div key={l.id} className={cn("max-w-[90%] rounded-xl px-3 py-2 text-sm leading-snug", l.role === "student" ? "ml-auto bg-evid/30" : "bg-white/10")}>
+          <div key={l.id} className={cn("max-w-[90%] rounded-xl px-3 py-2 text-sm leading-snug", l.role === "student" ? "ml-auto bg-progress/30" : "bg-white/10")}>
             <p className="mb-0.5 text-[11px] text-white/55">{l.role === "student" ? `You${l.source === "chat" ? " (typed)" : ""}` : interviewerName}</p>
             <p className="whitespace-pre-line">{l.text}</p>
           </div>

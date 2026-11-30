@@ -41,12 +41,15 @@ export function RoundSteps({ s }: { s: SessionView }) {
   return (
     <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Progress">
       {steps.map((x) => (
-        <li key={x.n} aria-current={x.state === "active" ? "step" : undefined} className={cn("rounded-lg border px-3 py-2", x.state === "done" ? "border-seal/30 bg-seal-soft" : x.state === "active" ? "border-evid/40 bg-evid-soft" : "border-line bg-white")}>
-          <div className="flex items-center gap-2 text-sm font-medium">
-            <span className={cn("flex h-5 w-5 items-center justify-center rounded-full text-[11px]", x.state === "done" ? "bg-seal text-white" : x.state === "active" ? "bg-evid text-white" : "bg-claim-soft text-claim")} aria-hidden>{x.state === "done" ? "✓" : x.n}</span>
+        <li key={x.n} aria-current={x.state === "active" ? "step" : undefined} className={cn("relative overflow-hidden rounded-xl border px-3.5 py-3 transition-colors", x.state === "done" ? "border-verified/30 bg-verified-soft" : x.state === "active" ? "border-primary/40 bg-primary-soft" : "bg-surface")}>
+          <div className="flex items-center gap-2.5 text-sm font-medium">
+            <span className={cn("metric flex size-5 shrink-0 items-center justify-center rounded-full text-[11px]", x.state === "done" ? "bg-verified text-white" : x.state === "active" ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground")} aria-hidden>
+              {x.state === "done" ? "\u2713" : x.n}
+            </span>
             {x.title}
           </div>
-          <p className="mt-0.5 pl-7 text-xs text-claim">{x.note}</p>
+          <p className="metric mt-1 pl-[1.875rem] text-xs text-muted-foreground">{x.note}</p>
+          <span aria-hidden className={cn("absolute inset-x-0 bottom-0 h-0.5", x.state === "done" ? "bg-verified" : x.state === "active" ? "bg-primary" : "bg-transparent")} />
         </li>
       ))}
     </ol>

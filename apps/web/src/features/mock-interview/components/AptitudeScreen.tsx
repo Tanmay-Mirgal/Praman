@@ -42,7 +42,7 @@ export function AptitudeScreen() {
         <Card>
           <CardContent className="space-y-4">
             <h2 className="font-sans text-lg font-semibold">Before you begin</h2>
-            <ul className="list-disc space-y-1.5 pl-5 text-sm text-ink/80">
+            <ul className="list-disc space-y-1.5 pl-5 text-sm text-foreground/80">
               <li>{s.rounds.aptitude.questions} questions generated fresh for you, covering quantitative, logical, verbal, data interpretation, analytical and problem-solving skills.</li>
               <li>You have {s.rounds.aptitude.minutes} minutes. The clock runs on the server, so refreshing the page does not reset it. The test submits itself when time runs out.</li>
               <li>One question at a time. You can move back and forth, mark questions for review and clear a response. Answers are saved as you go.</li>
@@ -65,7 +65,7 @@ function Shell({ title, back, children }: { title: string; back: string; childre
   return (
     <div className="mx-auto max-w-3xl space-y-4 p-4 md:p-8">
       <div>
-        <Link href={back} className="text-xs text-evid underline underline-offset-2">Back to overview</Link>
+        <Link href={back} className="text-xs text-progress underline underline-offset-2">Back to overview</Link>
         <h1 className="mt-1 text-2xl font-semibold">{title}</h1>
       </div>
       {children}
@@ -209,33 +209,33 @@ function Exam({ session, onDone }: { session: SessionView; onDone: () => void })
   const low = remaining <= 300;
 
   return (
-    <div className="flex min-h-screen flex-col bg-paper">
-      <header className="sticky top-0 z-10 border-b border-line bg-white">
+    <div className="flex min-h-screen flex-col bg-background">
+      <header className="sticky top-0 z-10 border-b border-border bg-card">
         <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-2.5">
           <div className="min-w-0">
-            <p className="text-xs text-claim">Round 1 · Aptitude assessment</p>
+            <p className="text-xs text-muted-foreground">Round 1 · Aptitude assessment</p>
             <p className="truncate text-sm font-medium">Question {idx + 1} of {expectedTotal}</p>
           </div>
           <div className="hidden flex-1 md:block" aria-hidden>
             <Bar value={(stats.answered / Math.max(1, expectedTotal)) * 100} tone="seal" />
-            <p className="mt-1 text-[11px] text-claim">{stats.answered} answered · {expectedTotal - stats.answered} left · {stats.marked} marked</p>
+            <p className="mt-1 text-[11px] text-muted-foreground">{stats.answered} answered · {expectedTotal - stats.answered} left · {stats.marked} marked</p>
           </div>
-          <div className={cn("ml-auto rounded-lg border px-3 py-1.5 font-mono text-lg tabular-nums", low ? "border-alarm/40 bg-alarm-soft text-alarm" : "border-line bg-paper")} role="timer" aria-label={`Time remaining ${fmtClock(remaining)}`}>
+          <div className={cn("ml-auto rounded-lg border px-3 py-1.5 font-mono text-lg tabular-nums", low ? "border-blocked/40 bg-blocked-soft text-blocked" : "border-border bg-background")} role="timer" aria-label={`Time remaining ${fmtClock(remaining)}`}>
             {fmtClock(remaining)}
           </div>
           <Button onClick={() => { flush(); setConfirm(true); }} disabled={submitting}>Submit</Button>
         </div>
       </header>
 
-      {generation?.status === "partial" && <div className="bg-lapse-soft px-4 py-1.5 text-center text-xs text-lapse" role="status">Only {generation.loaded} of {generation.target} questions could be prepared. Your score counts the questions you were given.</div>}
-      {saveErr && <div className="bg-lapse-soft px-4 py-1.5 text-center text-xs text-lapse" role="alert">Your last change could not be saved. Check your connection; it will be saved on your next click.</div>}
+      {generation?.status === "partial" && <div className="bg-attention-soft px-4 py-1.5 text-center text-xs text-attention" role="status">Only {generation.loaded} of {generation.target} questions could be prepared. Your score counts the questions you were given.</div>}
+      {saveErr && <div className="bg-attention-soft px-4 py-1.5 text-center text-xs text-attention" role="alert">Your last change could not be saved. Check your connection; it will be saved on your next click.</div>}
 
       <div className="mx-auto grid w-full max-w-6xl flex-1 gap-4 p-4 md:grid-cols-[1fr_17rem]">
         <main className="flex min-w-0 flex-col">
           <Card className="flex-1">
             <CardContent className="space-y-5">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-claim">
-                <span className="rounded bg-claim-soft px-2 py-0.5">{cur.category}</span>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <span className="rounded bg-secondary px-2 py-0.5">{cur.category}</span>
                 <span>{cur.topic}</span>
                 <span className="ml-auto">{cur.marks} {cur.marks === 1 ? "mark" : "marks"} · about {Math.round(cur.expectedSeconds / 5) * 5}s</span>
               </div>
@@ -245,9 +245,9 @@ function Exam({ session, onDone }: { session: SessionView; onDone: () => void })
                 {cur.options.map((o, i) => {
                   const on = sel[cur.qid] === i;
                   return (
-                    <label key={i} className={cn("flex cursor-pointer items-start gap-3 rounded-lg border px-4 py-3 text-[15px] transition-colors", on ? "border-evid bg-evid-soft" : "border-line bg-white hover:bg-paper")}>
+                    <label key={i} className={cn("flex cursor-pointer items-start gap-3 rounded-lg border px-4 py-3 text-[15px] transition-colors", on ? "border-progress bg-progress-soft" : "border-border bg-card hover:bg-background")}>
                       <input type="radio" className="sr-only" name={`q-${cur.qid}`} checked={on} onChange={() => choose(i)} />
-                      <span className={cn("mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-medium", on ? "border-evid bg-evid text-white" : "border-line text-claim")} aria-hidden>{"ABCD"[i]}</span>
+                      <span className={cn("mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-medium", on ? "border-progress bg-progress text-white" : "border-border text-muted-foreground")} aria-hidden>{"ABCD"[i]}</span>
                       <span>{o}</span>
                     </label>
                   );
@@ -264,39 +264,39 @@ function Exam({ session, onDone }: { session: SessionView; onDone: () => void })
             )}
             <Button variant="ghost" onClick={toggleMark} aria-pressed={Boolean(marked[cur.qid])}>{marked[cur.qid] ? "Unmark review" : "Mark for review"}</Button>
             <Button variant="ghost" onClick={clear} disabled={sel[cur.qid] === null || sel[cur.qid] === undefined}>Clear response</Button>
-            <span className="ml-auto hidden text-xs text-claim lg:block"><Kbd>1-4</Kbd> choose · <Kbd>←</Kbd><Kbd>→</Kbd> move · <Kbd>M</Kbd> mark</span>
+            <span className="ml-auto hidden text-xs text-muted-foreground lg:block"><Kbd>1-4</Kbd> choose · <Kbd>←</Kbd><Kbd>→</Kbd> move · <Kbd>M</Kbd> mark</span>
           </div>
         </main>
 
-        <aside aria-label="Question palette" className="rounded-xl border border-line bg-white p-4 md:sticky md:top-20 md:self-start">
+        <aside aria-label="Question palette" className="rounded-xl border border-border bg-card p-4 md:sticky md:top-20 md:self-start">
           <h2 className="mb-2 font-sans text-sm font-semibold">Questions</h2>
           <div className="grid grid-cols-6 gap-1.5 md:grid-cols-5">
             {qs.map((x, i) => {
               const a = sel[x.qid] !== null && sel[x.qid] !== undefined;
               return (
                 <button key={x.qid} onClick={() => go(i)} aria-label={`Question ${i + 1}${a ? ", answered" : ", unanswered"}${marked[x.qid] ? ", marked for review" : ""}`} aria-current={i === idx ? "true" : undefined}
-                  className={cn("relative h-9 rounded-md border text-xs font-medium transition-colors", i === idx ? "border-ink bg-ink text-white" : a ? "border-seal/50 bg-seal-soft text-seal" : "border-line bg-white text-claim hover:bg-paper", marked[x.qid] && "ring-2 ring-lapse ring-offset-1")}>
+                  className={cn("relative h-9 rounded-md border text-xs font-medium transition-colors", i === idx ? "border-foreground bg-sidebar text-white" : a ? "border-verified/50 bg-verified-soft text-verified" : "border-border bg-card text-muted-foreground hover:bg-background", marked[x.qid] && "ring-2 ring-attention ring-offset-1")}>
                   {i + 1}
                 </button>
               );
             })}
             {preparing && Array.from({ length: Math.max(0, expectedTotal - qs.length) }, (_, i) => (
-              <span key={`pending-${i}`} aria-label={`Question ${qs.length + i + 1}, still being prepared`} className="h-9 animate-pulse rounded-md border border-dashed border-line bg-paper" />
+              <span key={`pending-${i}`} aria-label={`Question ${qs.length + i + 1}, still being prepared`} className="h-9 animate-pulse rounded-md border border-dashed border-border bg-background" />
             ))}
           </div>
-          <dl className="mt-4 space-y-1 text-xs text-claim">
-            <div className="flex items-center gap-2"><span className="h-3 w-3 rounded border border-seal/50 bg-seal-soft" />Answered ({stats.answered})</div>
-            <div className="flex items-center gap-2"><span className="h-3 w-3 rounded border border-line bg-white" />Not answered ({stats.unanswered})</div>
-            <div className="flex items-center gap-2"><span className="h-3 w-3 rounded ring-2 ring-lapse" />Marked for review ({stats.marked})</div>
+          <dl className="mt-4 space-y-1 text-xs text-muted-foreground">
+            <div className="flex items-center gap-2"><span className="h-3 w-3 rounded border border-verified/50 bg-verified-soft" />Answered ({stats.answered})</div>
+            <div className="flex items-center gap-2"><span className="h-3 w-3 rounded border border-border bg-card" />Not answered ({stats.unanswered})</div>
+            <div className="flex items-center gap-2"><span className="h-3 w-3 rounded ring-2 ring-attention" />Marked for review ({stats.marked})</div>
           </dl>
         </aside>
       </div>
 
       <Dialog open={confirm} onOpenChange={setConfirm}>
         <DialogContent title="Submit the assessment?">
-          <p className="text-sm text-ink/80">You have answered {stats.answered} of {expectedTotal} questions{stats.marked ? `, and ${stats.marked} are marked for review` : ""}. You cannot change answers after submitting.</p>
-          {preparing && qs.length < expectedTotal && <p className="mt-2 text-sm text-lapse">Only {qs.length} of {expectedTotal} questions are ready. Submitting now scores the {qs.length} you were given.</p>}
-          {stats.unanswered > 0 && <p className="mt-2 text-sm text-lapse">{stats.unanswered} {stats.unanswered === 1 ? "question is" : "questions are"} unanswered.</p>}
+          <p className="text-sm text-foreground/80">You have answered {stats.answered} of {expectedTotal} questions{stats.marked ? `, and ${stats.marked} are marked for review` : ""}. You cannot change answers after submitting.</p>
+          {preparing && qs.length < expectedTotal && <p className="mt-2 text-sm text-attention">Only {qs.length} of {expectedTotal} questions are ready. Submitting now scores the {qs.length} you were given.</p>}
+          {stats.unanswered > 0 && <p className="mt-2 text-sm text-attention">{stats.unanswered} {stats.unanswered === 1 ? "question is" : "questions are"} unanswered.</p>}
           <div className="mt-4 flex justify-end gap-2">
             <DialogClose render={<Button variant="outline" />}>Keep working</DialogClose>
             <Button disabled={submitting} onClick={() => { setConfirm(false); void submit(false); }}>{submitting ? "Submitting..." : "Submit now"}</Button>
@@ -329,7 +329,7 @@ function ResultView({ session }: { session: SessionView }) {
               <ScoreRing value={r.percent} label="Score" size={112} />
               <dl className="grid flex-1 grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
                 {[["Questions", r.total], ["Correct", r.correct], ["Incorrect", r.incorrect], ["Unattempted", r.unattempted], ["Accuracy", pct(r.accuracy)], ["Time used", fmtClock(r.timing.usedSec)]].map(([k, v]) => (
-                  <div key={String(k)}><dt className="text-xs text-claim">{k}</dt><dd className="font-display text-xl font-semibold">{v}</dd></div>
+                  <div key={String(k)}><dt className="text-xs text-muted-foreground">{k}</dt><dd className="font-display text-xl font-semibold">{v}</dd></div>
                 ))}
               </dl>
             </CardContent>
@@ -349,7 +349,7 @@ function ResultView({ session }: { session: SessionView }) {
                   })}
                 </tbody>
               </Table>
-              <p className="mt-2 text-xs text-claim">Time: you used {pct(r.timing.ratio * 100)} of the time the questions were expected to take ({fmtClock(r.timing.avgPerQuestionSec)} on average per question).</p>
+              <p className="mt-2 text-xs text-muted-foreground">Time: you used {pct(r.timing.ratio * 100)} of the time the questions were expected to take ({fmtClock(r.timing.avgPerQuestionSec)} on average per question).</p>
             </CardContent>
           </Card>
           <Card>
@@ -361,10 +361,10 @@ function ResultView({ session }: { session: SessionView }) {
                   <p><b>Reasoning: </b>{res.data.analysis.data.reasoning}</p>
                   <p><b>Time management: </b>{res.data.analysis.data.timeManagement}</p>
                   {!!res.data.analysis.data.practiceAreas.length && <div><b>Practise next</b><ul className="mt-1 list-disc pl-5">{res.data.analysis.data.practiceAreas.map((x) => <li key={x}>{x}</li>)}</ul></div>}
-                  <p className="text-xs text-claim">AI-generated explanation of your measured results. The scores above come from the answer key.</p>
+                  <p className="text-xs text-muted-foreground">AI-generated explanation of your measured results. The scores above come from the answer key.</p>
                 </div>
               ) : res.data?.analysis?.status === "failed" ? (
-                <p className="text-sm text-claim">The AI analysis could not be produced. Your scores above are unaffected.</p>
+                <p className="text-sm text-muted-foreground">The AI analysis could not be produced. Your scores above are unaffected.</p>
               ) : <Loader compact title="Analysing your answers" />}
             </CardContent>
           </Card>
@@ -375,13 +375,13 @@ function ResultView({ session }: { session: SessionView }) {
                 {res.data!.review.map((q) => (
                   <li key={q.qid} className="py-2">
                     <button className="flex w-full items-start gap-3 text-left text-sm" aria-expanded={open === q.qid} onClick={() => setOpen(open === q.qid ? null : q.qid)}>
-                      <span className={cn("mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] text-white", q.status === "correct" ? "bg-seal" : q.status === "incorrect" ? "bg-alarm" : "bg-claim")} aria-label={q.status}>{q.status === "correct" ? "✓" : q.status === "incorrect" ? "✗" : "–"}</span>
-                      <span className="flex-1"><span className="text-xs text-claim">{q.order}. {q.topic}</span><br />{q.statement}</span>
+                      <span className={cn("mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] text-white", q.status === "correct" ? "bg-verified" : q.status === "incorrect" ? "bg-blocked" : "bg-secondary")} aria-label={q.status}>{q.status === "correct" ? "✓" : q.status === "incorrect" ? "✗" : "–"}</span>
+                      <span className="flex-1"><span className="text-xs text-muted-foreground">{q.order}. {q.topic}</span><br />{q.statement}</span>
                     </button>
                     {open === q.qid && (
                       <div className="ml-8 mt-2 space-y-1 text-sm">
-                        {q.options.map((o, i) => <p key={i} className={cn(i === q.correctIndex ? "font-medium text-seal" : i === q.selected ? "text-alarm" : "text-claim")}>{"ABCD"[i]}. {o}{i === q.correctIndex ? " (correct)" : i === q.selected ? " (your answer)" : ""}</p>)}
-                        <p className="mt-2 rounded-lg bg-paper p-3 text-ink/80">{q.explanation}</p>
+                        {q.options.map((o, i) => <p key={i} className={cn(i === q.correctIndex ? "font-medium text-verified" : i === q.selected ? "text-blocked" : "text-muted-foreground")}>{"ABCD"[i]}. {o}{i === q.correctIndex ? " (correct)" : i === q.selected ? " (your answer)" : ""}</p>)}
+                        <p className="mt-2 rounded-lg bg-background p-3 text-foreground/80">{q.explanation}</p>
                       </div>
                     )}
                   </li>

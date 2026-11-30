@@ -181,9 +181,9 @@ function Lobby({ id, prep, resumed }: { id: string; prep: Prep; resumed: boolean
   return (
     <div className="space-y-5">
       <div>
-        <Link href={`/student/practice/${id}`} className="text-xs text-evid underline underline-offset-2">Back to overview</Link>
+        <Link href={`/student/practice/${id}`} className="text-xs text-progress underline underline-offset-2">Back to overview</Link>
         <h1 className="mt-1 text-2xl font-semibold">Round 3 · Interview lobby</h1>
-        <p className="text-sm text-claim">{resumed ? "Your interview is still open. Check your setup and rejoin where you left off." : "Check your setup, then enter the interview room."}</p>
+        <p className="text-sm text-muted-foreground">{resumed ? "Your interview is still open. Check your setup and rejoin where you left off." : "Check your setup, then enter the interview room."}</p>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
@@ -201,7 +201,7 @@ function Lobby({ id, prep, resumed }: { id: string; prep: Prep; resumed: boolean
           </div>
           <CardContent className="space-y-2 text-sm">
             <p><b>{p.interviewType}</b> · about {prep.minutes} minutes</p>
-            <p className="text-claim">{p.name} is a synthetic interviewer, not a real person. The conversation is generated live from what you say and from your approved profile: resume, skills, projects and the GitHub repositories you selected.</p>
+            <p className="text-muted-foreground">{p.name} is a synthetic interviewer, not a real person. The conversation is generated live from what you say and from your approved profile: resume, skills, projects and the GitHub repositories you selected.</p>
           </CardContent>
         </Card>
 
@@ -220,7 +220,7 @@ function Lobby({ id, prep, resumed }: { id: string; prep: Prep; resumed: boolean
               <Check ok={camState === "on"} neutral={camState !== "on"} title="Camera (optional)" detail={camState === "on" ? "Shown to you only. It is never recorded, stored or sent anywhere." : camState === "unavailable" ? "Camera unavailable. You can continue in microphone-only mode." : "Skip it to use microphone-only mode."}>
                 <Button variant="outline" onClick={toggleCam} disabled={camState === "asking"}>{camState === "on" ? "Turn off" : "Turn on camera"}</Button>
               </Check>
-              {camState === "on" && <video ref={video} autoPlay playsInline muted className="h-28 w-48 -scale-x-100 rounded-lg border border-line bg-black object-cover" aria-label="Camera preview" />}
+              {camState === "on" && <video ref={video} autoPlay playsInline muted className="h-28 w-48 -scale-x-100 rounded-lg border border-border bg-black object-cover" aria-label="Camera preview" />}
               <Check ok={speakerOk === true} neutral={speakerOk === null} title="Speakers" detail="Play a tone and check you can hear it. Headphones are recommended so the interviewer does not echo.">
                 <div className="flex gap-1.5">
                   <Button variant="outline" onClick={testSpeaker}>Play test tone</Button>
@@ -239,28 +239,28 @@ function Lobby({ id, prep, resumed }: { id: string; prep: Prep; resumed: boolean
           <Card>
             <CardContent className="space-y-3 text-sm">
               <h2 className="font-sans text-sm font-semibold">Before you start</h2>
-              <ul className="list-disc space-y-1 pl-5 text-ink/80">
+              <ul className="list-disc space-y-1 pl-5 text-foreground/80">
                 <li>Speak naturally. The interviewer listens until you pause, and you can interrupt it.</li>
                 <li>It asks follow-up questions based on what you actually say, so answer in your own words.</li>
                 <li>The room goes full screen and hides the rest of Praman. No scores are shown during the interview.</li>
                 <li>It is practice. Nothing here affects your real placement eligibility, and you can end it at any time.</li>
               </ul>
-              <label className="flex items-start gap-2.5 rounded-lg border border-line p-3">
+              <label className="flex items-start gap-2.5 rounded-lg border border-border p-3">
                 <input type="checkbox" className="mt-1" checked={c1} disabled={chatOnly} onChange={(e) => setC1(e.target.checked)} />
                 <span><b>Microphone consent{chatOnly ? " (not needed in chat-only mode)" : " (required)"}.</b> I agree to use my microphone. My speech is transcribed as I talk{prep.speech.asr === "riva" ? " by NVIDIA Riva" : " by my browser"}, and the text is sent to an AI service to produce the interviewer&apos;s replies.</span>
               </label>
-              <label className="flex items-start gap-2.5 rounded-lg border border-line p-3">
+              <label className="flex items-start gap-2.5 rounded-lg border border-border p-3">
                 <input type="checkbox" className="mt-1" checked={c2} onChange={(e) => setC2(e.target.checked)} />
                 <span><b>Transcript storage (required).</b> I agree that the conversation transcript is saved so it can be evaluated and shown in my report. <b>Video is never recorded or stored.</b> Audio is recorded only if I tick the option below. I can delete the transcript later from my report.</span>
               </label>
-              <label className="flex items-start gap-2.5 rounded-lg border border-line p-3">
+              <label className="flex items-start gap-2.5 rounded-lg border border-border p-3">
                 <input type="checkbox" className="mt-1" checked={record} onChange={(e) => setRecord(e.target.checked)} />
                 <span><b>Record my audio (optional).</b> Save the interview audio (my voice and the interviewer's) privately so I can replay it from my history. Only I can play it, it is limited to 25 MB, and deleting the attempt or my account deletes it. I can leave this unticked and the interview works exactly the same.</span>
               </label>
-              {err && <p className="text-alarm" role="alert">{errorText(err)}</p>}
+              {err && <p className="text-blocked" role="alert">{errorText(err)}</p>}
               <div className="flex items-center gap-3 pt-1">
                 <Button className="px-6 py-2.5" disabled={!canStart || starting} onClick={start}>{starting ? "Entering..." : resumed ? "Rejoin interview" : "Start interview"}</Button>
-                {!canStart && <span className="text-xs text-claim">{micState !== "ok" && !chatOnly ? "Allow the microphone, or continue with chat only." : (!chatOnly && !c1) || !c2 ? "Tick the required consents to continue." : ""}</span>}
+                {!canStart && <span className="text-xs text-muted-foreground">{micState !== "ok" && !chatOnly ? "Allow the microphone, or continue with chat only." : (!chatOnly && !c1) || !c2 ? "Tick the required consents to continue." : ""}</span>}
               </div>
             </CardContent>
           </Card>
@@ -274,7 +274,7 @@ function Meter({ level }: { level: number }) {
   const v = Math.min(1, level * 9);
   return (
     <div className="flex h-6 w-28 items-end gap-0.5" role="img" aria-label="Microphone level">
-      {Array.from({ length: 12 }, (_, i) => <span key={i} className={cn("w-1.5 rounded-sm", v > i / 12 ? "bg-seal" : "bg-claim-soft")} style={{ height: `${25 + i * 6}%` }} />)}
+      {Array.from({ length: 12 }, (_, i) => <span key={i} className={cn("w-1.5 rounded-sm", v > i / 12 ? "bg-verified" : "bg-secondary")} style={{ height: `${25 + i * 6}%` }} />)}
     </div>
   );
 }
@@ -282,10 +282,10 @@ function Meter({ level }: { level: number }) {
 function Check({ ok, fail, neutral, title, detail, children }: { ok?: boolean; fail?: boolean; neutral?: boolean; title: string; detail: string; children?: React.ReactNode }) {
   return (
     <div className="flex items-start gap-3">
-      <span className={cn("mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] text-white", fail ? "bg-alarm" : ok ? "bg-seal" : neutral ? "bg-claim" : "bg-claim")} aria-hidden>{fail ? "!" : ok ? "✓" : "·"}</span>
+      <span className={cn("mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] text-white", fail ? "bg-blocked" : ok ? "bg-verified" : neutral ? "bg-secondary" : "bg-secondary")} aria-hidden>{fail ? "!" : ok ? "✓" : "·"}</span>
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium">{title}</p>
-        <p className="text-xs text-claim">{detail}</p>
+        <p className="text-xs text-muted-foreground">{detail}</p>
       </div>
       <div className="shrink-0">{children}</div>
     </div>

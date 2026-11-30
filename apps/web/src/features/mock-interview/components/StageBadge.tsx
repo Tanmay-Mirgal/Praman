@@ -16,7 +16,7 @@ const LABEL: Record<string, string> = {
 export function StageBadge({ stage, questionIndex, maxQuestions }: { stage: string; questionIndex: number; maxQuestions: number }) {
   const label = LABEL[stage] ?? "In progress";
   return (
-    <p className={cn("mt-1 flex items-center gap-1.5 text-xs", stage === "LISTENING_OR_TYPING" ? "text-seal" : "text-white/65")}>
+    <p className={cn("mt-1 flex items-center gap-1.5 text-xs", stage === "LISTENING_OR_TYPING" ? "text-verified" : "text-white/65")}>
       <span className="font-medium">{label}</span>
       {questionIndex > 0 && stage !== "COMPLETED" && stage !== "WRAPPING_UP" && maxQuestions > 0 && <span className="text-white/45">· question {Math.min(questionIndex, maxQuestions)} of up to {maxQuestions}</span>}
     </p>

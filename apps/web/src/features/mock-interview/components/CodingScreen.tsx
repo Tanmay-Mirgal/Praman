@@ -21,7 +21,7 @@ import { useCodingDeck } from "@/features/mock-interview/hooks/useCodingDeck";
 import type { CodingGeneration, RunVerdict } from "@/features/mock-interview/schemas/types";
 import { cn } from "@/lib/utils";
 
-const Monaco = dynamic(() => import("@monaco-editor/react"), { ssr: false, loading: () => <div className="flex h-full items-center justify-center text-sm text-claim">Loading editor...</div> });
+const Monaco = dynamic(() => import("@monaco-editor/react"), { ssr: false, loading: () => <div className="flex h-full items-center justify-center text-sm text-muted-foreground">Loading editor...</div> });
 
 interface TestRow { index: number; public: boolean; passed: boolean; status: string; timeMs: number; memoryKb: number; expected?: string; actual?: string; stdout?: string; stderr?: string }
 interface Run { kind: "tests" | "custom"; verdict: RunVerdict | null; compile: { ok: boolean; output: string }; results: TestRow[]; passed: number; total: number; maxTimeMs: number; maxMemoryKb: number }
@@ -65,7 +65,7 @@ export function CodingScreen() {
   if (s.rounds.coding.skipped && ["CODING_COMPLETED", "INTERVIEW_LOBBY", "INTERVIEW_IN_PROGRESS", "INTERVIEW_COMPLETED", "EVALUATING", "COMPLETED"].includes(s.state)) {
     return (
       <div className="mx-auto max-w-3xl space-y-4 p-4 md:p-8">
-        <Link href={`/student/practice/${id}`} className="text-xs text-evid underline underline-offset-2">Back to overview</Link>
+        <Link href={`/student/practice/${id}`} className="text-xs text-progress underline underline-offset-2">Back to overview</Link>
         <Notice tone="amber" title="Round 2 was skipped">The code runner was not available, so the coding round was skipped and has no score. You can take a full attempt, including Round 2, once it is available.</Notice>
       </div>
     );
@@ -76,13 +76,13 @@ export function CodingScreen() {
   return (
     <div className="mx-auto max-w-3xl space-y-4 p-4 md:p-8">
       <div>
-        <Link href={`/student/practice/${id}`} className="text-xs text-evid underline underline-offset-2">Back to overview</Link>
+        <Link href={`/student/practice/${id}`} className="text-xs text-progress underline underline-offset-2">Back to overview</Link>
         <h1 className="mt-1 text-2xl font-semibold">Round 2 · Machine coding test</h1>
       </div>
       {s.state === "APTITUDE_COMPLETED" && (
         <Card>
           <CardContent className="space-y-4">
-            <ul className="list-disc space-y-1.5 pl-5 text-sm text-ink/80">
+            <ul className="list-disc space-y-1.5 pl-5 text-sm text-foreground/80">
               <li>{s.rounds.coding.challenges} {s.rounds.coding.challenges === 1 ? "challenge" : "challenges"}, {s.rounds.coding.minutes} minutes in total, written for {s.config.role} in your language of choice ({s.config.language}).</li>
               <li>Programs read from standard input and print to standard output. <b>Run code</b> checks the visible tests; <b>Submit solution</b> also runs hidden tests and counts once.</li>
               <li>Your code runs in an isolated sandbox with time, memory and output limits and no network. It never runs on Praman&apos;s servers.</li>
@@ -96,7 +96,7 @@ export function CodingScreen() {
                 <Button variant="outline" disabled={skip.isPending} onClick={() => skip.mutate()}>{skip.isPending ? "Moving on..." : "Skip Round 2 for now and go to the interview"}</Button>
               )}
             </div>
-            {ex && !(ex.configured && ex.reachable) && <p className="text-xs text-claim">Skipping leaves Round 2 unscored. Your report will say so, and the other rounds are re-weighted instead of guessing a coding score.</p>}
+            {ex && !(ex.configured && ex.reachable) && <p className="text-xs text-muted-foreground">Skipping leaves Round 2 unscored. Your report will say so, and the other rounds are re-weighted instead of guessing a coding score.</p>}
           </CardContent>
         </Card>
       )}
@@ -256,47 +256,47 @@ function Workspace({ session, meta, onChange }: { session: SessionView; meta: Me
   const ready = Boolean(ch);
 
   return (
-    <div className="flex h-screen flex-col bg-paper">
-      <header className="flex flex-wrap items-center gap-3 border-b border-line bg-white px-4 py-2">
-        <p className="text-xs text-claim">Round 2 · Machine coding</p>
+    <div className="flex h-screen flex-col bg-background">
+      <header className="flex flex-wrap items-center gap-3 border-b border-border bg-card px-4 py-2">
+        <p className="text-xs text-muted-foreground">Round 2 · Machine coding</p>
         <nav className="flex gap-1" aria-label="Challenges">
           {(d?.challenges ?? []).map((c, i) => (
             <button key={c.id} onClick={() => { setActive(i); setRun(null); setConsoleText("Run your code to see output here."); }} aria-current={i === active ? "true" : undefined}
-              className={cn("rounded-md border px-3 py-1 text-sm", i === active ? "border-ink bg-ink text-white" : "border-line bg-white hover:bg-paper")}>
+              className={cn("rounded-md border px-3 py-1 text-sm", i === active ? "border-foreground bg-sidebar text-white" : "border-border bg-card hover:bg-background")}>
               {i + 1}. {c.title.length > 24 ? `${c.title.slice(0, 22)}…` : c.title}{subs[c.id] ? " ✓" : ""}
             </button>
           ))}
           {generating && Array.from({ length: Math.max(0, (d?.generation.challengesTotal ?? Math.max(1, session.rounds.coding.challenges)) - (d?.challenges.length ?? 0)) }, (_, i) => (
-            <span key={`pending-${i}`} aria-label={`Challenge ${(d?.challenges.length ?? 0) + i + 1}, still being prepared`} className="animate-pulse rounded-md border border-dashed border-line bg-paper px-3 py-1 text-sm text-claim">{(d?.challenges.length ?? 0) + i + 1}. Preparing...</span>
+            <span key={`pending-${i}`} aria-label={`Challenge ${(d?.challenges.length ?? 0) + i + 1}, still being prepared`} className="animate-pulse rounded-md border border-dashed border-border bg-background px-3 py-1 text-sm text-muted-foreground">{(d?.challenges.length ?? 0) + i + 1}. Preparing...</span>
           ))}
         </nav>
-        <p className="text-xs text-claim" aria-live="polite">{ready ? `${submittedCount}/${d!.challenges.length} submitted${mySub ? " · this one is final" : ""}` : "Challenge in preparation"}</p>
+        <p className="text-xs text-muted-foreground" aria-live="polite">{ready ? `${submittedCount}/${d!.challenges.length} submitted${mySub ? " · this one is final" : ""}` : "Challenge in preparation"}</p>
         <div className="ml-auto flex items-center gap-2">
           {d ? (
-            <div className={cn("rounded-md border px-2.5 py-1 font-mono text-sm tabular-nums", remaining <= 300 ? "border-alarm/40 bg-alarm-soft text-alarm" : "border-line bg-paper")} role="timer" aria-label={`Time remaining ${fmtClock(remaining)}`}>{fmtClock(remaining)}</div>
+            <div className={cn("rounded-md border px-2.5 py-1 font-mono text-sm tabular-nums", remaining <= 300 ? "border-blocked/40 bg-blocked-soft text-blocked" : "border-border bg-background")} role="timer" aria-label={`Time remaining ${fmtClock(remaining)}`}>{fmtClock(remaining)}</div>
           ) : (
-            <div className="rounded-md border border-line bg-paper px-2.5 py-1 text-xs text-claim" role="timer" aria-label="The clock starts when the challenge is ready">Clock starts when the challenge is ready</div>
+            <div className="rounded-md border border-border bg-background px-2.5 py-1 text-xs text-muted-foreground" role="timer" aria-label="The clock starts when the challenge is ready">Clock starts when the challenge is ready</div>
           )}
           <Button variant="outline" disabled={!ready} onClick={() => setFinish(true)}>Finish round</Button>
         </div>
       </header>
 
       <div className="grid min-h-0 flex-1 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <section className="flex min-h-0 flex-col border-r border-line bg-white" aria-label="Problem">
-          <div className="flex gap-1 border-b border-line px-3 pt-2" role="tablist">
+        <section className="flex min-h-0 flex-col border-r border-border bg-card" aria-label="Problem">
+          <div className="flex gap-1 border-b border-border px-3 pt-2" role="tablist">
             {(["problem", "examples", "tests"] as const).map((t) => (
-              <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cn("rounded-t-md px-3 py-1.5 text-sm capitalize", tab === t ? "border-b-2 border-ink font-medium" : "text-claim")}>{t === "tests" ? "Test cases" : t}</button>
+              <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cn("rounded-t-md px-3 py-1.5 text-sm capitalize", tab === t ? "border-b-2 border-foreground font-medium" : "text-muted-foreground")}>{t === "tests" ? "Test cases" : t}</button>
             ))}
           </div>
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 text-sm">
             {!ch && <ProblemSkeleton pending />}
             {ch && tab === "problem" && (
               <>
-                <div><h2 className="font-sans text-lg font-semibold">{ch.title}</h2><p className="text-xs text-claim">{ch.topic} · expected {ch.expectedTimeComplexity} time, {ch.expectedSpaceComplexity} space</p></div>
+                <div><h2 className="font-sans text-lg font-semibold">{ch.title}</h2><p className="text-xs text-muted-foreground">{ch.topic} · expected {ch.expectedTimeComplexity} time, {ch.expectedSpaceComplexity} space</p></div>
                 <p className="whitespace-pre-line leading-relaxed">{ch.statement}</p>
-                <div><h3 className="font-sans text-xs font-semibold uppercase tracking-wide text-claim">Input</h3><p className="mt-1 whitespace-pre-line">{ch.inputSpec}</p></div>
-                <div><h3 className="font-sans text-xs font-semibold uppercase tracking-wide text-claim">Output</h3><p className="mt-1 whitespace-pre-line">{ch.outputSpec}</p></div>
-                <div><h3 className="font-sans text-xs font-semibold uppercase tracking-wide text-claim">Constraints</h3><ul className="mt-1 list-disc pl-5">{ch.constraints.map((c) => <li key={c}>{c}</li>)}</ul><p className="mt-1 text-xs text-claim">Limits: {ch.limits.timeMs / 1000}s per test, {ch.limits.memoryMb} MB.</p></div>
+                <div><h3 className="font-sans text-xs font-semibold uppercase tracking-wide text-muted-foreground">Input</h3><p className="mt-1 whitespace-pre-line">{ch.inputSpec}</p></div>
+                <div><h3 className="font-sans text-xs font-semibold uppercase tracking-wide text-muted-foreground">Output</h3><p className="mt-1 whitespace-pre-line">{ch.outputSpec}</p></div>
+                <div><h3 className="font-sans text-xs font-semibold uppercase tracking-wide text-muted-foreground">Constraints</h3><ul className="mt-1 list-disc pl-5">{ch.constraints.map((c) => <li key={c}>{c}</li>)}</ul><p className="mt-1 text-xs text-muted-foreground">Limits: {ch.limits.timeMs / 1000}s per test, {ch.limits.memoryMb} MB.</p></div>
               </>
             )}
             {ch && tab === "examples" && ch.samples.map((x, i) => (
@@ -304,12 +304,12 @@ function Workspace({ session, meta, onChange }: { session: SessionView; meta: Me
                 <p className="font-medium">Example {i + 1}</p>
                 <Pre label="Input" text={x.input} />
                 <Pre label="Output" text={x.output} />
-                {x.explanation && <p className="text-claim">{x.explanation}</p>}
+                {x.explanation && <p className="text-muted-foreground">{x.explanation}</p>}
               </div>
             ))}
             {ch && tab === "tests" && (
               <>
-                <p className="text-claim">{ch.publicTests.length} visible tests. {ch.hiddenTestCount} more are hidden and run when you submit.</p>
+                <p className="text-muted-foreground">{ch.publicTests.length} visible tests. {ch.hiddenTestCount} more are hidden and run when you submit.</p>
                 {ch.publicTests.map((t) => (
                   <div key={t.index} className="space-y-1"><p className="font-medium">Test {t.index + 1}</p><Pre label="Input" text={t.input} /><Pre label="Expected output" text={t.expected} /></div>
                 ))}
@@ -319,7 +319,7 @@ function Workspace({ session, meta, onChange }: { session: SessionView; meta: Me
         </section>
 
         <section className="flex min-h-0 flex-col" aria-label="Editor and output">
-          <div className="flex flex-wrap items-center gap-2 border-b border-line bg-white px-3 py-2">
+          <div className="flex flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-2">
             <label className="sr-only" htmlFor="lang">Programming language</label>
             <Select id="lang" value={lang} disabled={locked} onChange={(e) => { setLang(e.target.value); if (ch) saveDraft(ch.id, e.target.value, codes[`${ch.id}:${e.target.value}`] ?? ""); }}>
               {meta.languages.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
@@ -330,7 +330,7 @@ function Workspace({ session, meta, onChange }: { session: SessionView; meta: Me
               <Button disabled={busy !== null || locked || !ready} title={ready ? undefined : "Available when the challenge is ready"} onClick={() => doSubmit()}>{busy === "submit" ? "Submitting..." : locked ? "Submitted" : "Submit solution"}</Button>
             </div>
           </div>
-          <div className="min-h-0 flex-[3] border-b border-line bg-[#1e1e1e]">
+          <div className="min-h-0 flex-[3] border-b border-border bg-[#1e1e1e]">
             <Monaco
               height="100%"
               language={monacoLang}
@@ -340,28 +340,28 @@ function Workspace({ session, meta, onChange }: { session: SessionView; meta: Me
               options={{ minimap: { enabled: false }, fontSize: 14, tabSize: 4, insertSpaces: true, autoIndent: "full", formatOnPaste: true, automaticLayout: true, scrollBeyondLastLine: false, readOnly: locked, wordWrap: "on", padding: { top: 10 }, ariaLabel: "Code editor" }}
             />
           </div>
-          <div className="flex min-h-0 flex-[2] flex-col bg-white">
-            <div className="flex items-center gap-1 border-b border-line px-3 pt-1.5" role="tablist">
+          <div className="flex min-h-0 flex-[2] flex-col bg-card">
+            <div className="flex items-center gap-1 border-b border-border px-3 pt-1.5" role="tablist">
               {(["console", "tests"] as const).map((t) => (
-                <button key={t} role="tab" aria-selected={out === t} onClick={() => setOut(t)} className={cn("rounded-t-md px-3 py-1 text-sm", out === t ? "border-b-2 border-ink font-medium" : "text-claim")}>{t === "console" ? "Console" : `Test results${run && run.kind === "tests" ? ` (${run.passed}/${run.total})` : ""}`}</button>
+                <button key={t} role="tab" aria-selected={out === t} onClick={() => setOut(t)} className={cn("rounded-t-md px-3 py-1 text-sm", out === t ? "border-b-2 border-foreground font-medium" : "text-muted-foreground")}>{t === "console" ? "Console" : `Test results${run && run.kind === "tests" ? ` (${run.passed}/${run.total})` : ""}`}</button>
               ))}
-              {run && <span className="ml-auto pb-1 text-xs text-claim">{run.maxTimeMs} ms · {Math.round(run.maxMemoryKb / 1024)} MB</span>}
+              {run && <span className="ml-auto pb-1 text-xs text-muted-foreground">{run.maxTimeMs} ms · {Math.round(run.maxMemoryKb / 1024)} MB</span>}
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-3 font-mono text-xs">
               {run && <VerdictBanner verdict={run.verdict} passed={run.passed} total={run.total} maxTimeMs={run.maxTimeMs} maxMemoryKb={run.maxMemoryKb} final={Boolean(mySub) && run.kind === "tests" && run.total > (ch?.publicTests.length ?? 0)} />}
               {out === "console" && (
                 <>
                   <pre className="whitespace-pre-wrap">{consoleText}</pre>
-                  <div className="mt-3 border-t border-line pt-2 font-sans">
-                    <label className="text-xs text-claim" htmlFor="stdin">Custom input (optional)</label>
+                  <div className="mt-3 border-t border-border pt-2 font-sans">
+                    <label className="text-xs text-muted-foreground" htmlFor="stdin">Custom input (optional)</label>
                     <div className="mt-1 flex gap-2">
-                      <textarea id="stdin" rows={2} value={custom} onChange={(e) => setCustom(e.target.value)} className="flex-1 rounded-md border border-line p-2 font-mono text-xs" placeholder="Type input here, then press Run with input" />
+                      <textarea id="stdin" rows={2} value={custom} onChange={(e) => setCustom(e.target.value)} className="flex-1 rounded-md border border-border p-2 font-mono text-xs" placeholder="Type input here, then press Run with input" />
                       <Button variant="outline" disabled={busy !== null || locked || !ready} onClick={() => doRun(true)}>Run with input</Button>
                     </div>
                   </div>
                 </>
               )}
-              {out === "tests" && (!run || !ch ? <p className="font-sans text-claim">Run your code to see test results.</p> : !run.compile.ok ? <pre className="whitespace-pre-wrap text-alarm">Compilation failed{"\n\n"}{run.compile.output}</pre> : <TestList run={run} ch={ch} />)}
+              {out === "tests" && (!run || !ch ? <p className="font-sans text-muted-foreground">Run your code to see test results.</p> : !run.compile.ok ? <pre className="whitespace-pre-wrap text-blocked">Compilation failed{"\n\n"}{run.compile.output}</pre> : <TestList run={run} ch={ch} />)}
             </div>
             {mySub && <SubmissionBar sub={mySub} />}
           </div>
@@ -370,7 +370,7 @@ function Workspace({ session, meta, onChange }: { session: SessionView; meta: Me
 
       <Dialog open={finish} onOpenChange={setFinish}>
         <DialogContent title="Finish the coding round?">
-          <p className="text-sm text-ink/80">{submittedCount} of {d?.challenges.length ?? 0} challenges are submitted. Challenges you did not submit score zero, and you cannot return to this round.</p>
+          <p className="text-sm text-foreground/80">{submittedCount} of {d?.challenges.length ?? 0} challenges are submitted. Challenges you did not submit score zero, and you cannot return to this round.</p>
           <div className="mt-4 flex justify-end gap-2">
             <DialogClose render={<Button variant="outline" />}>Keep working</DialogClose>
             <Button onClick={() => { setFinish(false); void finishRound(); }}>Finish round</Button>
@@ -384,8 +384,8 @@ function Workspace({ session, meta, onChange }: { session: SessionView; meta: Me
 function Pre({ label, text }: { label: string; text: string }) {
   return (
     <div>
-      <p className="text-xs text-claim">{label}</p>
-      <pre className="mt-0.5 overflow-x-auto rounded-md border border-line bg-paper p-2 font-mono text-xs">{text}</pre>
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <pre className="mt-0.5 overflow-x-auto rounded-md border border-border bg-background p-2 font-mono text-xs">{text}</pre>
     </div>
   );
 }
@@ -397,16 +397,16 @@ function TestList({ run, ch }: { run: Run; ch: Challenge }) {
       {run.results.map((r) => {
         const t = r.public ? ch.publicTests[r.index] : undefined;
         return (
-          <li key={r.index} className="rounded-md border border-line">
+          <li key={r.index} className="rounded-md border border-border">
             <button className="flex w-full items-center gap-2 px-3 py-1.5 text-left" onClick={() => setOpen(open === r.index ? null : r.index)} aria-expanded={open === r.index}>
-              <span className={cn("flex h-4 w-4 items-center justify-center rounded-full text-[10px] text-white", r.passed ? "bg-seal" : "bg-alarm")} aria-hidden>{r.passed ? "✓" : "✗"}</span>
+              <span className={cn("flex h-4 w-4 items-center justify-center rounded-full text-[10px] text-white", r.passed ? "bg-verified" : "bg-blocked")} aria-hidden>{r.passed ? "✓" : "✗"}</span>
               <span>{r.public ? `Test ${r.index + 1}` : `Hidden test ${r.index - ch.publicTests.length + 1}`}</span>
-              <span className="text-xs text-claim">{r.passed ? "Passed" : r.status === "ok" ? "Wrong Answer" : (STATUS_TEXT[r.status] ?? "Failed")}</span>
-              <span className="ml-auto text-xs text-claim">{r.timeMs} ms · {Math.round(r.memoryKb / 1024)} MB</span>
+              <span className="text-xs text-muted-foreground">{r.passed ? "Passed" : r.status === "ok" ? "Wrong Answer" : (STATUS_TEXT[r.status] ?? "Failed")}</span>
+              <span className="ml-auto text-xs text-muted-foreground">{r.timeMs} ms · {Math.round(r.memoryKb / 1024)} MB</span>
             </button>
             {open === r.index && (
-              <div className="space-y-1 border-t border-line p-3">
-                {r.public && t ? (<><Pre label="Input" text={t.input} /><Pre label="Expected" text={t.expected} /><Pre label="Your output" text={r.actual || r.stdout || "(empty)"} />{r.stderr && <Pre label="Error output" text={r.stderr} />}</>) : <p className="text-xs text-claim">Hidden tests show only whether they passed.</p>}
+              <div className="space-y-1 border-t border-border p-3">
+                {r.public && t ? (<><Pre label="Input" text={t.input} /><Pre label="Expected" text={t.expected} /><Pre label="Your output" text={r.actual || r.stdout || "(empty)"} />{r.stderr && <Pre label="Error output" text={r.stderr} />}</>) : <p className="text-xs text-muted-foreground">Hidden tests show only whether they passed.</p>}
               </div>
             )}
           </li>
@@ -419,7 +419,7 @@ function TestList({ run, ch }: { run: Run; ch: Challenge }) {
 function SubmissionBar({ sub }: { sub: Sub }) {
   const pending = sub.evaluation?.status === "pending";
   return (
-    <div className="border-t border-line bg-paper px-3 py-2 text-xs" role="status">
+    <div className="border-t border-border bg-background px-3 py-2 text-xs" role="status">
       <b>Final submission:</b> {sub.passed}/{sub.total} tests passed (visible and hidden). {pending ? "AI review in progress..." : sub.evaluation?.status === "failed" ? "AI review unavailable; your score uses test results only." : sub.score ? `Score ${Math.round(sub.score.total)}%.` : ""}
     </div>
   );
@@ -440,7 +440,7 @@ function Results({ session }: { session: SessionView }) {
   return (
     <div className="mx-auto max-w-3xl space-y-4 p-4 md:p-8">
       <div>
-        <Link href={`/student/practice/${session.id}`} className="text-xs text-evid underline underline-offset-2">Back to overview</Link>
+        <Link href={`/student/practice/${session.id}`} className="text-xs text-progress underline underline-offset-2">Back to overview</Link>
         <h1 className="mt-1 text-2xl font-semibold">Round 2 · Your results</h1>
       </div>
       {!r ? <Loader title="Reviewing your code" sub="The AI reviewer is checking your submissions against the executed test results." /> : (
@@ -449,8 +449,8 @@ function Results({ session }: { session: SessionView }) {
             <CardContent className="flex flex-wrap items-center gap-6">
               <ScoreRing value={r.percent} label="Score" size={112} />
               <dl className="grid flex-1 grid-cols-3 gap-4 text-sm">
-                <div><dt className="text-xs text-claim">Submitted</dt><dd className="font-display text-xl font-semibold">{r.submitted}/{r.challenges}</dd></div>
-                <div><dt className="text-xs text-claim">Tests passed</dt><dd className="font-display text-xl font-semibold">{r.passed}/{r.total}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">Submitted</dt><dd className="font-display text-xl font-semibold">{r.submitted}/{r.challenges}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">Tests passed</dt><dd className="font-display text-xl font-semibold">{r.passed}/{r.total}</dd></div>
               </dl>
             </CardContent>
           </Card>
@@ -462,26 +462,26 @@ function Results({ session }: { session: SessionView }) {
               <CardContent className="space-y-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h2 className="font-sans text-base font-semibold">{it.title}</h2>
-                  <span className="text-sm text-claim">{it.submitted ? `${it.passed}/${it.total} tests · ${Math.round(it.score.total)}%` : "Not submitted: scored 0"}</span>
+                  <span className="text-sm text-muted-foreground">{it.submitted ? `${it.passed}/${it.total} tests · ${Math.round(it.score.total)}%` : "Not submitted: scored 0"}</span>
                 </div>
                 {it.submitted && (
                   <>
                     <div className="grid gap-2 text-sm sm:grid-cols-2">
                       {([["Functional correctness (executed tests)", it.score.functional, it.score.weights.functional], ["Algorithm efficiency", it.score.dims.efficiency, it.score.weights.efficiency], ["Code quality", it.score.dims.quality, it.score.weights.quality], ["Edge-case handling", it.score.dims.edgeCases, it.score.weights.edgeCases], ["Best practices", it.score.dims.bestPractices, it.score.weights.bestPractices]] as const).map(([k, v, w]) => (
-                        <div key={k}><div className="flex justify-between text-xs"><span>{k}</span><span className="text-claim">{Math.round(v)}% · weight {w}%</span></div><Bar value={v} tone={toneFor(v)} className="mt-1" /></div>
+                        <div key={k}><div className="flex justify-between text-xs"><span>{k}</span><span className="text-muted-foreground">{Math.round(v)}% · weight {w}%</span></div><Bar value={v} tone={toneFor(v)} className="mt-1" /></div>
                       ))}
                     </div>
-                    {it.score.capped && <p className="text-xs text-claim">AI-assessed dimensions are capped by how many tests passed, so well-written code that fails tests cannot score high.</p>}
+                    {it.score.capped && <p className="text-xs text-muted-foreground">AI-assessed dimensions are capped by how many tests passed, so well-written code that fails tests cannot score high.</p>}
                     {it.evaluation?.status === "ready" && it.evaluation.data ? (
-                      <div className="space-y-2 rounded-lg bg-paper p-3 text-sm">
+                      <div className="space-y-2 rounded-lg bg-background p-3 text-sm">
                         <p>{it.evaluation.data.summary}</p>
-                        <p className="text-xs text-claim">Observed: time {it.evaluation.data.observedTimeComplexity}, space {it.evaluation.data.observedSpaceComplexity}. Expected: time {it.expected.time}, space {it.expected.space}.</p>
+                        <p className="text-xs text-muted-foreground">Observed: time {it.evaluation.data.observedTimeComplexity}, space {it.evaluation.data.observedSpaceComplexity}. Expected: time {it.expected.time}, space {it.expected.space}.</p>
                         {!!it.evaluation.data.mistakes.length && <div><b>Mistakes</b><ul className="list-disc pl-5">{it.evaluation.data.mistakes.map((m) => <li key={m}>{m}</li>)}</ul></div>}
                         {!!it.evaluation.data.potentialBugs.length && <div><b>Potential bugs</b><ul className="list-disc pl-5">{it.evaluation.data.potentialBugs.map((m) => <li key={m}>{m}</li>)}</ul></div>}
                         {!!it.evaluation.data.improvements.length && <div><b>Suggested improvements</b><ul className="list-disc pl-5">{it.evaluation.data.improvements.map((m) => <li key={m}>{m}</li>)}</ul></div>}
-                        <p className="text-xs text-claim">AI-generated review. Pass/fail comes only from executing your code.</p>
+                        <p className="text-xs text-muted-foreground">AI-generated review. Pass/fail comes only from executing your code.</p>
                       </div>
-                    ) : it.evaluation?.status === "failed" ? <p className="text-xs text-claim">The AI review was unavailable. Your score uses executed tests only.</p> : null}
+                    ) : it.evaluation?.status === "failed" ? <p className="text-xs text-muted-foreground">The AI review was unavailable. Your score uses executed tests only.</p> : null}
                   </>
                 )}
               </CardContent>
