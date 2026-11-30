@@ -25,6 +25,7 @@ const schema = new Schema(
     suggestedBy: { type: String, enum: ["ai", "fixture", "officer"], default: "officer" },
     publishedAt: Date,
     publishedBy: { type: Schema.Types.ObjectId, ref: "User" },
+    isSynthetic: { type: Boolean, default: false }, // demo seed data, replaced on the next seed
   },
   { timestamps: true },
 );

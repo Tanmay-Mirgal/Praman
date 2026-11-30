@@ -28,7 +28,7 @@ const { attachInterviewSocket } = await import("../modules/aimock/ws");
 const { startSweeper } = await import("../modules/aimock/lifecycle");
 
 await connectDb();
-const { credentials: creds } = await seedDatabase({ reset: true });
+const { credentials: creds } = await seedDatabase({ reset: true, demo: true });
 const server = createApp().listen(config.port, () => console.log(`Praman API (local, in-memory DB) on :${config.port}`));
 attachInterviewSocket(server);
 startSweeper();

@@ -7,6 +7,7 @@ import { requireRole } from "../../middleware/rbac";
 import { notFound, parseObjectId } from "../../util/errors";
 import { append } from "../audit/audit";
 import { confirmSkill } from "./confirm";
+import { analyticsRouter } from "./analytics";
 import { buildProfileView } from "../profile/router";
 import { publishedDemand } from "../cohort/service";
 import { loadStudentContexts } from "../drives/matching";
@@ -14,6 +15,7 @@ import { normSkill, sameSkill } from "@praman/shared";
 
 export const officerRouter = Router();
 officerRouter.use(requireAuth, requireRole("officer"));
+officerRouter.use(analyticsRouter); // GET /api/officer/analytics
 
 const students = () => User.find({ role: "student", erasedAt: { $exists: false }, isPreviousBatch: { $ne: true } });
 

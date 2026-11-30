@@ -8,6 +8,7 @@ import { Application, Drive, Profile, Roadmap, Skill, TargetRole, Tenant, User }
 import { append } from "../modules/audit/audit";
 import { hasCredential, setCredential } from "../modules/auth/identity";
 import { buildRoadmapContext } from "../modules/roadmap/router";
+import { seedDemoTenant } from "./demoData";
 
 /**
  * Idempotent: running it again only adds what is missing. It never drops data unless `--reset` is passed explicitly,
@@ -16,6 +17,9 @@ import { buildRoadmapContext } from "../modules/roadmap/router";
 
 export interface SeedOptions {
   studentsPerTenant?: number;
+  /** Fills each college with a full demo cohort (students, drives, applications, interviews, sign-offs...). Off for tests. */
+  demo?: boolean;
+  demoStudents?: number;
   reset?: boolean;
   log?: (msg: string) => void;
 }
@@ -29,18 +33,18 @@ export interface Credential {
 
 const PASSWORD = "demo1234";
 const TENANTS = [
-  { name: "Demo College A", suffix: "a" },
-  { name: "Demo College B", suffix: "b" },
+  { name: "Demo College A", suffix: "a", officers: ["Dr. Anita Deshmukh", "Rajesh Kulkarni", "Priya Venkatesan", "Sandeep Bhatt", "Neha Choudhary"] },
+  { name: "Demo College B", suffix: "b", officers: ["Dr. Suresh Menon", "Kavita Joshi", "Amit Banerjee", "Farah Siddiqui", "Vikram Rathore"] },
 ];
 const DAY = 24 * 3600 * 1000;
 
 const SYNTH = [
-  { name: "Aarav Mehta", branch: "CSE", role: "Backend Developer", skills: ["JavaScript", "Node.js", "Express", "Git"], project: { title: "Campus Notes API", skills: ["Node.js", "Express", "REST APIs"], contribution: "Built the REST endpoints and JWT auth" } },
-  { name: "Diya Nair", branch: "IT", role: "Data Analyst", skills: ["Python", "Pandas", "SQL", "Excel"], project: { title: "Sales Dashboard", skills: ["Python", "Pandas", "Data Analysis"], contribution: "Cleaned the dataset and built the monthly report" } },
-  { name: "Kabir Singh", branch: "CSE", role: "Full-Stack Developer", skills: ["JavaScript", "React", "Node.js", "MongoDB"], project: { title: "Hostel Mess App", skills: ["React", "MongoDB"], contribution: "Wrote the React front end and the order flow" } },
-  { name: "Meera Iyer", branch: "ECE", role: "Backend Developer", skills: ["Java", "SQL", "Git"], project: { title: "Library System", skills: ["Java", "SQL"], contribution: "Designed the schema and the borrowing logic" } },
-  { name: "Rohan Das", branch: "CSE", role: "Software Engineer", skills: ["C++", "Data Structures", "Git"], project: { title: "Maze Solver", skills: ["C++", "Data Structures"], contribution: "Implemented BFS and A* search" } },
-  { name: "Sana Khan", branch: "IT", role: "Frontend Developer", skills: ["HTML", "CSS", "JavaScript"], project: { title: "Portfolio Site", skills: ["HTML", "CSS"], contribution: "Designed and coded the responsive layout" } },
+  { name: "Student0", branch: "CSE", role: "Backend Developer", skills: ["JavaScript", "Node.js", "Express", "Git"], project: { title: "Campus Notes API", skills: ["Node.js", "Express", "REST APIs"], contribution: "Built the REST endpoints and JWT auth" } },
+  { name: "Student1", branch: "IT", role: "Data Analyst", skills: ["Python", "Pandas", "SQL", "Excel"], project: { title: "Sales Dashboard", skills: ["Python", "Pandas", "Data Analysis"], contribution: "Cleaned the dataset and built the monthly report" } },
+  { name: "Student2", branch: "CSE", role: "Full-Stack Developer", skills: ["JavaScript", "React", "Node.js", "MongoDB"], project: { title: "Hostel Mess App", skills: ["React", "MongoDB"], contribution: "Wrote the React front end and the order flow" } },
+  { name: "Student3", branch: "ECE", role: "Backend Developer", skills: ["Java", "SQL", "Git"], project: { title: "Library System", skills: ["Java", "SQL"], contribution: "Designed the schema and the borrowing logic" } },
+  { name: "Student4", branch: "CSE", role: "Software Engineer", skills: ["C++", "Data Structures", "Git"], project: { title: "Maze Solver", skills: ["C++", "Data Structures"], contribution: "Implemented BFS and A* search" } },
+  { name: "Student5", branch: "IT", role: "Frontend Developer", skills: ["HTML", "CSS", "JavaScript"], project: { title: "Portfolio Site", skills: ["HTML", "CSS"], contribution: "Designed and coded the responsive layout" } },
 ];
 
 export async function seedDatabase(opts: SeedOptions = {}) {
@@ -79,13 +83,24 @@ export async function seedDatabase(opts: SeedOptions = {}) {
         if (!(await hasCredential(String(user._id)))) await setCredential(String(user._id), passwordHash); // sign-in lives in Better Auth's account row
         return user;
       };
-      const officer = await mk(`officer.${t.suffix}@demo.test`, `Placement Officer ${t.suffix.toUpperCase()}`, { role: "officer" });
+      const officer = await mk(`officer.${t.suffix}@demo.test`, opts.demo ? t.officers[0] : `Placement Officer ${t.suffix.toUpperCase()}`, { role: "officer" });
+      if (opts.demo) await User.updateOne({ _id: officer._id }, { $set: { name: t.officers[0] } });
       credentials.push({ tenant: t.name, role: "officer", email: officer.email!, password: PASSWORD });
+      // Five placement officers per college in demo mode: officer.a@ is the first, then officer.a2@ ... officer.a5@.
+      const team = [{ _id: officer._id, name: t.officers[0] }];
+      if (opts.demo) {
+        for (let k = 1; k < t.officers.length; k++) {
+          const extra = await mk(`officer.${t.suffix}${k + 1}@demo.test`, t.officers[k], { role: "officer" });
+          await User.updateOne({ _id: extra._id }, { $set: { name: t.officers[k] } });
+          credentials.push({ tenant: t.name, role: "officer", email: extra.email!, password: PASSWORD });
+          team.push({ _id: extra._id, name: t.officers[k] });
+        }
+      }
       // A brand-new student account for walking through onboarding.
       const fresh = await mk(`student.${t.suffix}@demo.test`, `New Student ${t.suffix.toUpperCase()}`, { role: "student", collegeEmail: `student.${t.suffix}@demo.test` });
       credentials.push({ tenant: t.name, role: "student", email: fresh.email!, password: PASSWORD });
 
-      if ((await Drive.countDocuments()) === 0) {
+      if (!opts.demo && (await Drive.countDocuments()) === 0) {
         const L = t.suffix.toUpperCase();
         await Drive.create([
           { company: `Acme Corp (${L})`, roleTitle: "Backend Engineer", jdText: "Backend engineer with Node.js, Express and SQL. Docker is a plus.", deadline: new Date(Date.now() + 14 * DAY), status: "published", requiredSkills: ["Node.js", "Express", "SQL"], preferredSkills: ["Docker"], minCgpa: 7, maxBacklogs: 0, interviewMinutes: 30, interviewer: "Ms. Rao", availability: [{ start: new Date(Date.now() + 16 * DAY), end: new Date(Date.now() + 16 * DAY + 4 * 3600 * 1000) }], publishedAt: new Date(), suggestedBy: "officer" },
@@ -96,7 +111,8 @@ export async function seedDatabase(opts: SeedOptions = {}) {
 
       // Synthetic classmates so the officer dashboard has something to show. They cannot sign in.
       let n = 0;
-      for (const s of SYNTH.slice(0, perTenant)) {
+      if (opts.demo) await seedDemoTenant({ suffix: t.suffix, students: opts.demoStudents ?? 120, officers: team, log });
+      else for (const s of SYNTH.slice(0, perTenant)) {
         const email = `${s.name.toLowerCase().replace(/\s+/g, ".")}.${t.suffix}@synthetic.test`;
         if (await User.findOne({ email })) continue;
         n++;
@@ -130,8 +146,9 @@ export async function seedDatabase(opts: SeedOptions = {}) {
 
 async function main() {
   const reset = process.argv.includes("--reset");
+  const demo = !process.argv.includes("--basic"); // the CLI seeds the full demo cohort by default
   await connectDb();
-  const { credentials } = await seedDatabase({ reset, log: console.log });
+  const { credentials } = await seedDatabase({ reset, demo, log: console.log });
   console.log("\nDemo credentials:");
   for (const c of credentials) console.log(`  ${c.tenant.padEnd(16)} ${c.role.padEnd(9)} ${c.email} / ${c.password}`);
   await mongoose.disconnect();
