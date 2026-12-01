@@ -1,136 +1,207 @@
+<div align="center">
+
 # Praman
 
-A campus placement MVP with exactly two roles.
+**Evidence-based campus placement platform.**
+Students prove their skills. Placement officers run drives. Eligibility is decided by rules, never by a model.
 
-> A student builds their profile once, gets a roadmap based on their own work, and sees which campus drives they qualify for.
-> The Placement Officer manages those drives, shortlists and interviews in one place.
+![Node](https://img.shields.io/badge/Node-20%2B-339933?logo=node.js&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-14-000000?logo=next.js&logoColor=white)
+![Express](https://img.shields.io/badge/Express-4-000000?logo=express&logoColor=white)
+![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose%208-47A248?logo=mongodb&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-vitest-6E9F18?logo=vitest&logoColor=white)
 
-No Docker anywhere.
+[Features](#features) · [Workflow](#workflow) · [Architecture](#architecture) · [Quick start](#quick-start) · [Configuration](#configuration) · [Rules](#rules-the-code-enforces) · [Docs](#documentation)
+
+</div>
+
+---
+
+## Overview
+
+Praman is a campus-placement MVP with exactly two roles.
+
+| Role | Purpose |
+| --- | --- |
+| **Student** | Builds a profile once, gets a roadmap based on their own work, sees which campus drives they qualify for and why. |
+| **Placement Officer** | Publishes drives from a pasted JD, confirms academic records and skills, approves shortlists, schedules interviews, tracks the cohort. |
+
+Design principles:
+
+- **Evidence over claims.** A skill is only *Verified* by a passed assessment or an officer's confirmation. Resume mentions, repo languages and AI inference never verify anything.
+- **AI assists, rules decide.** Models write roadmaps, parse JDs and generate practice questions. They never decide eligibility, a skill tier or a shortlist.
+- **Multi-tenant by construction.** Every query is scoped to the user's college. One college can never see another's students, drives or resumes.
+- **Honest failure.** Missing credentials surface as explicit states (`503 ai_not_configured`, labelled offline roadmap), never fake output.
 
 ## Features
 
 ### Student
 
-| Area | What it does |
+| Area | What you get |
 | --- | --- |
-| Onboarding | 7-step wizard, one screen per step, progress saved. Resume PDF upload with deterministic suggestions, academics, skills, projects, GitHub import |
-| Skill profile | Evidence-based tiers (Claimed, Project-backed, Verified), computed every time, proofs expire after one year, per-skill history |
-| GitHub | OAuth through Better Auth; repo picker validates ownership and non-fork on the server; repo contents are read only after the student confirms |
-| Roadmap | Personal AI roadmap built from the student's own evidence ledger, with milestones, an offline template when no model key is set, and an "update available" flag when the profile changes |
-| Target companies | Pick target companies/roles and see a gap breakdown against them |
-| Drives | Every published drive with a plain-language eligibility explanation, apply, appeal a failed CGPA/backlog/branch rule, 10-minute drive qualifier when one or two verified skills short |
-| Practice | Stack assessments and single-skill tests that can verify a skill |
-| AI Mock Interview | 3 rounds (aptitude, machine coding in an external sandbox, live voice interview with a 3D interviewer) plus a report. Practice only, never affects eligibility |
-| Interviews | Scheduled interview slots confirmed by the officer |
-| Sign-off request | Ask an officer to sign off a skill |
-| Badges / proof links | Public proof link showing only the verified skills the student picked, can be switched off |
-| Privacy | Consent, data export and erase |
+| **Onboarding** | 7-step wizard, one screen per step, progress saved. Resume PDF upload with deterministic suggestions. |
+| **Skill profile** | Three trust tiers (Claimed, Project-backed, Verified), computed from evidence every time. Proofs expire after a year. Per-skill history. |
+| **GitHub import** | OAuth sign-in or connect. Ownership and non-fork are validated on the server. Repo contents are read only after the student confirms. |
+| **AI roadmap** | Personal plan built from the student's own evidence, with milestones and an "update available" flag when the profile changes. Labelled offline template when no model key is set. |
+| **Target companies** | Choose target companies and see a gap breakdown against each. |
+| **Drives** | Every published drive with a plain-language eligibility explanation. Apply, appeal a failed CGPA/backlog/branch rule, or take a 10-minute qualifier when one or two verified skills short. |
+| **Practice** | Stack assessments and single-skill tests that can verify a skill. |
+| **AI Mock Interview** | Three rounds: aptitude, machine coding in an external sandbox, and a live voice interview with a 3D interviewer. Ends with a report. Practice only, never affects eligibility. |
+| **Interviews** | Confirmed interview slots, with a Join button when the slot is near. |
+| **Sign-off requests** | Ask an officer to sign off a skill. |
+| **Proof links** | Public link showing only the verified skills the student picked. Can be switched off. |
+| **Privacy** | Consent controls, data export and erase. |
 
 ### Placement Officer
 
-| Area | What it does |
+| Area | What you get |
 | --- | --- |
-| Drives | Paste a JD, AI suggests must-have and good-to-have skills and cutoffs, the officer reviews and publishes |
-| Students | Cohort list, confirm academic records (CGPA, backlogs, branch) and skills |
-| Shortlist | Ranked proposal with a reason per candidate, review first, approve, then emails are queued |
-| Interviews | Conflict-free slot suggestions, confirm, students see them |
-| Sign-offs and appeals | Approve or decline skill sign-offs and eligibility appeals |
-| Cohort and analytics | Heatmap by branch/batch (groups under 3 never shown as percentages), recruiter demand against verified students, training sessions with before/after results |
-| Reports | Placement reports for the college |
-| Audit | Hash-chained audit log and a `Decision` row for every application |
+| **Drives** | Paste a JD, AI suggests must-have and good-to-have skills and cutoffs, the officer reviews and publishes. |
+| **Students** | Cohort list. Confirm CGPA, backlogs, branch and skills. |
+| **Shortlist** | Ranked proposal with a reason per candidate. Always reviewed before approval. |
+| **Emails** | Approval queues one email per student in MongoDB, sent by a Nodemailer worker with retries and backoff. |
+| **Interviews** | Conflict-free slot suggestions, conflicts re-checked on confirm. |
+| **Sign-offs and appeals** | Approve or decline skill sign-offs and eligibility appeals. |
+| **Cohort and analytics** | Heatmap by branch and batch, recruiter demand against verified students, training sessions with before/after results. |
+| **Reports** | College-level placement reports. |
+| **Audit** | Hash-chained audit log, plus a `Decision` row for every application. |
 
 ## Workflow
 
+```mermaid
+flowchart LR
+    subgraph S[Student]
+        A[Register / sign in] --> B[7-step onboarding]
+        B --> C[Skill profile<br/>Claimed / Project-backed]
+        C --> D[Practice, skill tests,<br/>mock interview]
+        C --> E[AI roadmap<br/>and target companies]
+        D --> F[View drives<br/>and eligibility]
+        E --> F
+        F --> G[Apply]
+        G --> L[See interview slot]
+    end
+    subgraph O[Placement Officer]
+        H[Confirm CGPA,<br/>backlogs, skills] --> F
+        I[Paste JD -> AI suggests skills<br/>-> review -> publish drive] --> F
+        G --> J[Shortlist proposal<br/>review -> approve]
+        J --> K[Emails queued<br/>+ interview slots confirmed]
+        K --> L
+    end
+    D -. verified skill .-> C
+    H -. officer confirmation .-> C
 ```
-Student                                         Officer
--------                                         -------
-register / sign in
-  -> 7-step onboarding (resume, academics,
-     skills, projects, GitHub)
-  -> skill profile (Claimed / Project-backed)
-  -> practice, skill tests, mock interview
-     (can make a skill Verified)         <----  confirms CGPA, backlogs, skills,
-  -> AI roadmap, target companies               approves sign-offs and appeals
-                                                paste JD -> AI suggests skills
-                                                -> review -> publish drive
-  -> sees drives + eligibility explanation
-  -> applies  (Decision + audit entry)
-                                                shortlist proposal (read-only)
-                                                -> review -> approve
-                                                -> emails queued (Nodemailer worker)
-                                                interview slots -> confirm
-  -> sees interview slot
-                                                cohort heatmap, demand, reports
+
+1. **Sign in.** A Better Auth session cookie (8 h). Every request runs inside the user's college.
+2. **Onboard.** Each wizard step saves on its own; students resume at the first missing step.
+3. **Build evidence.** GitHub repos, assessments, skill tests and officer confirmations move a skill up a tier.
+4. **Publish drives.** The JD is parsed by AI as a suggestion only; the officer edits and publishes.
+5. **Check eligibility and apply.** Published rules plus officer-confirmed academics decide the result. Each application records a `Decision` and an audit entry.
+6. **Shortlist and interview.** Propose, review, approve, queue emails, suggest slots, confirm.
+
+## Architecture
+
+npm workspaces monorepo.
+
+```
+packages/shared   Pure TypeScript domain logic: skill status, eligibility, shortlist,
+                  slots, resume extraction, roadmap template, interview state machine, zod schemas
+apps/api          Express + Mongoose: tenant plugin, modules/*, AI gateway (src/ai), interview WebSocket
+apps/web          Next.js 14 App Router UI: wizard, student pages, officer pages, 3D interviewer
+docs/             AI Mock Interview deep-dive
 ```
 
-1. **Sign in**: Better Auth session cookie (8 h). Every request runs inside the user's college (`tenantId`), so a college never sees another's data.
-2. **Onboard**: each wizard step saves on its own and the student resumes at the first missing step.
-3. **Build evidence**: GitHub repos, assessments, skill tests and officer confirmations move a skill up a tier. AI inference and resume mentions never verify anything.
-4. **Publish drives**: the officer's JD is parsed by AI as a suggestion only; the officer edits and publishes.
-5. **Eligibility and apply**: published rules plus officer-confirmed academics decide the result, never a model.
-6. **Shortlist and interviews**: propose, review, approve, queue emails, suggest slots, confirm.
+| Layer | Technology |
+| --- | --- |
+| Web | Next.js 14, Tailwind, React Query, Radix, React Three Fiber, Monaco |
+| API | Express 4, Mongoose 8, Better Auth, Nodemailer, WebSocket |
+| AI | NVIDIA NIM through the OpenAI SDK, with cache and offline fallback; NVIDIA Riva for speech |
+| Code execution | External Piston / Judge0 sandbox |
+| Data | MongoDB (Atlas or local), GridFS for optional interview audio |
+| Quality | Vitest, `mongodb-memory-server`, ESLint, Prettier |
 
-## Rules the code enforces (covered by tests)
+Decision logic lives in `packages/shared`, not in route handlers. See [ARCHITECTURE.md](ARCHITECTURE.md) and [DECISIONS.md](DECISIONS.md) for details.
 
-1. Skills have three trust tiers, computed from evidence every time and never stored: **Claimed** (listed, nothing verifies it), **Project-backed** (a GitHub-imported repo that uses it) and **Verified** (a passed skill test, stack assessment or drive qualifier, a mock result that meets the rubric, or a Placement Officer's confirmation). The older Self-declared / Evidence linked / Verified status is still returned. A resume mention, repository language, typed project, roadmap tick or AI inference never verifies a skill. A mock interview or a roadmap repository submission can make a skill Project-backed (from transcript-verified quotes, or a validated own repo), never Verified. Proofs last a year: an expired skill counts as Claimed until a test or officer sign-off renews it; evidence with no date never expires.
-2. GitHub: nothing is selected for the student. Ownership and `fork === false` are validated on the server for the picker, direct `owner/repo` submission and any GitHub link typed into a project. Repository contents are read only after the student confirms the selection.
-3. Eligibility uses published drive rules and officer-confirmed academic records (CGPA, backlogs, branch). A missing record is "Needs confirmation". A drive's must-have skills are matched by tier weight (verified 1.0, project-backed 0.7, claimed 0.25, missing 0): 80% or more with no missing must-have is Auto-shortlisted, 60% or more Borderline, otherwise Below threshold. Good-to-have skills only rank. Students can apply when they are at least Borderline; one or two verified skills short, a 10-minute drive qualifier opens the drive. A practice attempt never affects eligibility. A student can appeal a failed CGPA, backlog or branch rule (never a skill gap); only an officer's accepted appeal lifts that gate, for that one drive, and it is recorded in the decision and audit log.
-4. Every query is scoped to the user's college (`tenantPlugin`). Officers cannot see another college's students, drives or resumes.
-5. AI is used for roadmap writing, JD parsing (must-have and good-to-have skills, cutoffs: the officer reviews before publishing), assessment questions (each checked by an independent solve) and mock-interview questions/grading. It never decides eligibility, a tier or a shortlist bucket. Without a model key the app says so instead of faking output.
-6. Approving a shortlist always shows a review first. Confirming queues one email per student in MongoDB (unique per college, drive, student and template) before the officer gets a 202; a Nodemailer worker sends with retries and backoff and recovers stale locks. Without SMTP settings the API answers `503 email_not_configured`. Delivery is at-least-once: a crash after the server accepted a message but before it was recorded can repeat one email.
-7. Officers decide sign-offs: a student can ask for a skill to be signed off, the officer approves or declines, and an approval is a normal officer confirmation. There is no mentor role.
-8. Officer planning views read only this college: a cohort heatmap by branch/batch (groups under 3 students are never shown as percentages), recruiter demand from the college's own published drives against verified students, and planned training sessions with before/after results that are labelled as a change, not a cause.
-9. Each skill has a history (proofs added, expired, renewed, sign-offs) visible only to the student. A public proof link shows only the verified skills the student picked and can be turned off; turning links off stops every earlier link.
+## Quick start
 
-## Prerequisites
-
-- Node 20+ and npm 10+
-- MongoDB: an Atlas cluster or a local `mongod`
-- Tests need no setup: `mongodb-memory-server` downloads a `mongod` binary on first run into `.cache/` (set `MONGOMS_MD5_CHECK=false` is already configured in `apps/api/vitest.config.ts`).
-
-## Setup
+**Prerequisites:** Node 20+, npm 10+, and MongoDB (Atlas cluster or local `mongod`). There is no Docker.
 
 ```powershell
 npm install
 Copy-Item .env.example .env   # then fill it in
+npm run seed                  # idempotent demo data
+npm run dev                   # API on :4000, web on :3000
 ```
 
-| Variable | Notes |
-| --- | --- |
-| `MONGODB_URI` | Atlas connection string, or `mongodb://127.0.0.1:27017/praman` |
-| `JWT_SECRET` | any long random string (signs the interview WebSocket tickets and public proof links) |
-| `BETTER_AUTH_SECRET` | encrypts the stored GitHub access token. Set it explicitly in production and keep it stable; falls back to `JWT_SECRET` |
-| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` / `BETTER_AUTH_URL` | GitHub OAuth app run through Better Auth (scopes `read:user user:email`). Callback URL to register on GitHub: `<BETTER_AUTH_URL>/api/auth/callback/github` (production: the Vercel origin). Optional: without them students use manual projects |
-| `NVIDIA_API_KEY` / `NVIDIA_MODEL` | optional. Without a key the roadmap and JD suggestions use labelled offline templates |
-| `WEB_ORIGIN` / `API_PORT` | `http://localhost:3000` / `4000` |
-| `AI_CACHE_ONLY` | `true` = never call NVIDIA, use cache and offline templates |
-
-## Run
+No MongoDB handy? Run the API on a throw-away in-memory database, already seeded:
 
 ```powershell
-npm run migrate:auth   # one-off, idempotent: moves passwords and GitHub links from older databases into Better Auth (see DECISIONS.md)
-npm run seed          # idempotent: only adds what is missing. `-- --reset` is the only way it drops data
-npm run dev           # API on :4000 and web on :3000
-npm test              # vitest (api + shared)
-npm run typecheck
-npm run build -w @praman/web
+npm run dev:local -w @praman/api
+npm run dev -w @praman/web
 ```
 
-The seed never runs automatically and never resets a database unless you pass `--reset`.
-Demo logins (password `demo1234`): `officer.a@demo.test`, `officer.b@demo.test`, and a brand-new student `student.a@demo.test` for walking through onboarding. Students can also register themselves on the login page.
+**Demo logins** (password `demo1234`)
+
+| Account | Role |
+| --- | --- |
+| `officer.a@demo.test` | Officer, college A |
+| `officer.b@demo.test` | Officer, college B (for isolation checks) |
+| `student.a@demo.test` | Brand-new student, walk through onboarding |
+
+The seed fills each college with a synthetic cohort (120 students, officers, drives, applications, interviews, offers). `npm run seed -- --reset` is the only command that drops data.
+
+### Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | API and web together |
+| `npm test` | Vitest for api and shared |
+| `npm run typecheck` | Shared, api and web |
+| `npm run lint` / `npm run format` | ESLint / Prettier |
+| `npm run build -w @praman/web` | Production web build |
+| `npm run migrate:auth` | One-off, idempotent: legacy passwords and GitHub links into Better Auth |
+
+Tests need no setup: `mongodb-memory-server` downloads `mongod` into `.cache/` on first run, and AI is forced to cache-only so no network is touched.
+
+## Configuration
+
+Copy `.env.example` to `.env` at the repo root.
+
+| Variable | Purpose |
+| --- | --- |
+| `MONGODB_URI` | Atlas string or `mongodb://127.0.0.1:27017/praman` |
+| `JWT_SECRET` | Signs interview WebSocket tickets and public proof links |
+| `BETTER_AUTH_SECRET` | Encrypts the stored GitHub token. Keep it stable in production; falls back to `JWT_SECRET` |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` / `BETTER_AUTH_URL` | Optional GitHub OAuth. Callback: `<BETTER_AUTH_URL>/api/auth/callback/github` |
+| `NVIDIA_API_KEY` / `NVIDIA_MODEL` | Optional. Without a key, labelled offline templates are used |
+| `AI_CACHE_ONLY` | `true` = never call NVIDIA |
+| `WEB_ORIGIN` / `API_PORT` | `http://localhost:3000` / `4000` |
+
+SMTP settings enable email (without them the API answers `503 email_not_configured`). A Piston/Judge0 URL enables mock-interview Round 2 (without it Round 2 shows a not-configured state and can be skipped).
+
+## Rules the code enforces
+
+All of these are covered by tests.
+
+1. **Skill tiers are computed, never stored.** *Claimed*, *Project-backed* (a validated GitHub repo or transcript-verified mock evidence) and *Verified* (passed skill test, stack assessment, drive qualifier, or officer confirmation). Proofs last a year; an expired skill counts as Claimed until renewed.
+2. **GitHub is never auto-selected.** Ownership and `fork === false` are validated server-side for the picker, direct `owner/repo` and any GitHub link typed into a project.
+3. **Eligibility uses published rules and officer-confirmed academics only.** Must-have skills are matched by tier weight (verified 1.0, project-backed 0.7, claimed 0.25, missing 0): 80%+ with no missing must-have is *Auto-shortlisted*, 60%+ is *Borderline*, otherwise *Below threshold*. A student can appeal a failed CGPA, backlog or branch rule (never a skill gap); only an accepted appeal lifts that gate, for that one drive, and it is audited.
+4. **College isolation.** `tenantPlugin` filters every query and throws if no tenant context exists.
+5. **AI is advisory.** Output is untrusted, zod-validated, and never decides eligibility, a tier or a shortlist bucket.
+6. **Shortlists are reviewed first.** Confirming queues one email per student (unique per college, drive, student and template) before the officer gets a `202`. Delivery is at-least-once.
+7. **Sign-offs are officer decisions.** An approval is a normal officer confirmation. There is no mentor role.
+8. **Planning views are privacy-aware.** Groups under 3 students are never shown as percentages; training results are labelled as a change, not a cause.
+9. **Proof links are controlled.** A public link shows only the verified skills the student picked, and turning links off stops every earlier link.
+
+## Documentation
+
+| File | Contents |
+| --- | --- |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Modules, data flow, security properties |
+| [DECISIONS.md](DECISIONS.md) | Why things are built the way they are |
+| [docs/AI_MOCK_INTERVIEW.md](docs/AI_MOCK_INTERVIEW.md) | Mock interview deep-dive |
+| [CLAUDE.md](CLAUDE.md) | Contributor and agent guide |
 
 ## Existing data
 
-The redesign is compatible with existing databases. Old students open the wizard at their first missing step. Skills they already had are carried over as Self-declared entries. Old collections (viva sessions, attestations, mail, credentials and so on) are left untouched but no longer used. Mentor and recruiter accounts remain in the database but can no longer sign in.
-
-Databases created before Better Auth owned sessions need `npm run migrate:auth` once (re-run it after deploying; it only adds rows and is idempotent). Everyone signs in once more, and students who had connected GitHub keep GitHub sign-in but press **Connect GitHub** again before repositories can be listed.
-
-## Layout
-
-```
-packages/shared   pure logic: skill status, eligibility, shortlist, slots, resume extraction, roadmap template
-apps/api          Express + Mongoose (tenant plugin, decision history, modules/*), AI gateway in src/ai
-apps/web          Next.js App Router UI (wizard, student dashboard, officer pages)
-```
-
-See `DECISIONS.md` for design choices and `ARCHITECTURE.md` for how the pieces fit.
+Compatible with older databases: old students open the wizard at their first missing step, and earlier skills carry over as Claimed. Mentor and recruiter accounts remain in the database but cannot sign in. Databases from before Better Auth need `npm run migrate:auth` once; everyone signs in again, and students press **Connect GitHub** again before repositories can be listed.
