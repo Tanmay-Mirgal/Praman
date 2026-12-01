@@ -5,10 +5,70 @@ A campus placement MVP with exactly two roles.
 > A student builds their profile once, gets a roadmap based on their own work, and sees which campus drives they qualify for.
 > The Placement Officer manages those drives, shortlists and interviews in one place.
 
-- **Student**: guided 7-step onboarding (one screen per step, progress saved), a dashboard built from their own saved data, a personal AI roadmap, practice assessments, and campus drives with a plain-language eligibility explanation.
-- **Placement Officer**: publishes drives from a pasted JD (AI suggests skills, the officer reviews), confirms academic records, approves shortlists, schedules conflict-free interviews, and tracks cohort progress.
-
 No Docker anywhere.
+
+## Features
+
+### Student
+
+| Area | What it does |
+| --- | --- |
+| Onboarding | 7-step wizard, one screen per step, progress saved. Resume PDF upload with deterministic suggestions, academics, skills, projects, GitHub import |
+| Skill profile | Evidence-based tiers (Claimed, Project-backed, Verified), computed every time, proofs expire after one year, per-skill history |
+| GitHub | OAuth through Better Auth; repo picker validates ownership and non-fork on the server; repo contents are read only after the student confirms |
+| Roadmap | Personal AI roadmap built from the student's own evidence ledger, with milestones, an offline template when no model key is set, and an "update available" flag when the profile changes |
+| Target companies | Pick target companies/roles and see a gap breakdown against them |
+| Drives | Every published drive with a plain-language eligibility explanation, apply, appeal a failed CGPA/backlog/branch rule, 10-minute drive qualifier when one or two verified skills short |
+| Practice | Stack assessments and single-skill tests that can verify a skill |
+| AI Mock Interview | 3 rounds (aptitude, machine coding in an external sandbox, live voice interview with a 3D interviewer) plus a report. Practice only, never affects eligibility |
+| Interviews | Scheduled interview slots confirmed by the officer |
+| Sign-off request | Ask an officer to sign off a skill |
+| Badges / proof links | Public proof link showing only the verified skills the student picked, can be switched off |
+| Privacy | Consent, data export and erase |
+
+### Placement Officer
+
+| Area | What it does |
+| --- | --- |
+| Drives | Paste a JD, AI suggests must-have and good-to-have skills and cutoffs, the officer reviews and publishes |
+| Students | Cohort list, confirm academic records (CGPA, backlogs, branch) and skills |
+| Shortlist | Ranked proposal with a reason per candidate, review first, approve, then emails are queued |
+| Interviews | Conflict-free slot suggestions, confirm, students see them |
+| Sign-offs and appeals | Approve or decline skill sign-offs and eligibility appeals |
+| Cohort and analytics | Heatmap by branch/batch (groups under 3 never shown as percentages), recruiter demand against verified students, training sessions with before/after results |
+| Reports | Placement reports for the college |
+| Audit | Hash-chained audit log and a `Decision` row for every application |
+
+## Workflow
+
+```
+Student                                         Officer
+-------                                         -------
+register / sign in
+  -> 7-step onboarding (resume, academics,
+     skills, projects, GitHub)
+  -> skill profile (Claimed / Project-backed)
+  -> practice, skill tests, mock interview
+     (can make a skill Verified)         <----  confirms CGPA, backlogs, skills,
+  -> AI roadmap, target companies               approves sign-offs and appeals
+                                                paste JD -> AI suggests skills
+                                                -> review -> publish drive
+  -> sees drives + eligibility explanation
+  -> applies  (Decision + audit entry)
+                                                shortlist proposal (read-only)
+                                                -> review -> approve
+                                                -> emails queued (Nodemailer worker)
+                                                interview slots -> confirm
+  -> sees interview slot
+                                                cohort heatmap, demand, reports
+```
+
+1. **Sign in**: Better Auth session cookie (8 h). Every request runs inside the user's college (`tenantId`), so a college never sees another's data.
+2. **Onboard**: each wizard step saves on its own and the student resumes at the first missing step.
+3. **Build evidence**: GitHub repos, assessments, skill tests and officer confirmations move a skill up a tier. AI inference and resume mentions never verify anything.
+4. **Publish drives**: the officer's JD is parsed by AI as a suggestion only; the officer edits and publishes.
+5. **Eligibility and apply**: published rules plus officer-confirmed academics decide the result, never a model.
+6. **Shortlist and interviews**: propose, review, approve, queue emails, suggest slots, confirm.
 
 ## Rules the code enforces (covered by tests)
 

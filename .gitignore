@@ -8,10 +8,4 @@ coverage
 .cache
 .next-build
 .superpowers/
-
-# pitch video
-video/node_modules/
-video/out/
-video/raw/
-video/audio/
-video/.cache/
+*.tsbuildinfo
